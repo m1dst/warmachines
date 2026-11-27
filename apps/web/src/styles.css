@@ -869,6 +869,59 @@ progress {
 .table tbody tr:first-child th {
   color: var(--c-amber);
 }
+.options-table th[scope='row'] {
+  min-width: 11em;
+}
+.options-table__what {
+  display: block;
+  font-weight: 400;
+  margin-top: 2px;
+}
+.options-table td {
+  vertical-align: top;
+}
+/* The leaderboard highlights its first row; this table must not. */
+.options-table tbody tr:first-child th,
+.options-table tbody tr:first-child td {
+  color: inherit;
+}
+.options-table__list {
+  margin: 0;
+  padding-left: 1.1em;
+}
+/* Phones: one block per option, each value labelled, instead of a squeezed four-column table. */
+@media (max-width: 720px) {
+  .options-table thead {
+    display: none;
+  }
+  .options-table,
+  .options-table tbody,
+  .options-table tr,
+  .options-table th,
+  .options-table td {
+    display: block;
+    width: 100%;
+  }
+  .options-table tr {
+    border-bottom: 1px solid var(--c-line);
+    padding: 10px 0;
+  }
+  .options-table th[scope='row'],
+  .options-table td {
+    border: 0;
+    padding: 4px 0;
+    min-width: 0;
+  }
+  .options-table td::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.72rem;
+    font-weight: 400;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--c-muted);
+  }
+}
 .num {
   text-align: right !important;
   font-family: var(--font-mono);

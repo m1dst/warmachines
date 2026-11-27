@@ -18,6 +18,9 @@ export function Help() {
       <h1 tabIndex={-1}>Rules &amp; help</h1>
       <RulesChangedNotice game={g} />
       <RulesSummary game={g} />
+      <p>
+        Months can be set up differently: see all the <Link to="/options">game options</Link> and ask the organisers for a scenario.
+      </p>
       <NextMonthRules current={g} />
       <p className="muted">
         Rules for <strong>{g.name}</strong> (rules v{r.rulesVersion}, engine v{g.engineVersion}). Each month's rules are fixed when the month starts. The

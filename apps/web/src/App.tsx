@@ -9,6 +9,7 @@ import { Join, Recover, SignIn } from './pages/Auth.js';
 import { History, HistoryGame, Leaderboard, MyBoard, UploadPage } from './pages/Game.js';
 import { Profile } from './pages/Profile.js';
 import { Help } from './pages/Help.js';
+import { Options } from './pages/Options.js';
 
 function Routes() {
   const { path } = useRouter();
@@ -24,6 +25,7 @@ function Routes() {
   if (h && /^\d{4}-\d{2}$/.test(h.id!)) return <HistoryGame id={h.id!} />;
   if (path === '/profile') return <Profile />;
   if (path === '/help') return <Help />;
+  if (path === '/options') return <Options />;
   return (
     <section>
       <h1 tabIndex={-1}>Square not found</h1>
@@ -124,7 +126,7 @@ function Shell() {
           <a href="https://github.com/m1dst/warmachines" rel="noopener">
             M1DST
           </a>
-          . Times in UTC. Map data: Natural Earth (public domain). <Link to="/help">Rules &amp; privacy</Link>
+          . Times in UTC. Map data: Natural Earth (public domain). <Link to="/help">Rules &amp; privacy</Link> · <Link to="/options">Game options</Link>
         </p>
         {version ? <VersionLine version={version} /> : null}
       </footer>

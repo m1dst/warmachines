@@ -4,7 +4,7 @@ import { joinWithLog, uniqueCallsign } from './helpers.js';
 
 test.describe('smoke and accessibility', () => {
   test('smoke: every public page renders without horizontal overflow', async ({ page }) => {
-    for (const path of ['/', '/join', '/signin', '/recover', '/leaderboard', '/history', '/help', '/nowhere']) {
+    for (const path of ['/', '/join', '/signin', '/recover', '/leaderboard', '/history', '/help', '/options', '/nowhere']) {
       await page.goto(path);
       await expect(page.locator('main h1')).toBeVisible();
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -13,7 +13,7 @@ test.describe('smoke and accessibility', () => {
   });
 
   test('a11y: public pages have no serious axe violations', async ({ page }) => {
-    for (const path of ['/', '/join', '/signin', '/leaderboard', '/help']) {
+    for (const path of ['/', '/join', '/signin', '/leaderboard', '/help', '/options']) {
       await page.goto(path);
       await page.locator('main h1').waitFor();
       const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
