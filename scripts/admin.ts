@@ -1,0 +1,1138 @@
+/**
+ * npm run admin -- <group> <command> [args] [--env local|remote] [--yes] [--confirm <value>] [--json]
+ *
+ * Organiser tooling over D1 via Wrangler (feature 007). Game creation, finalisation and
+ * scoring mirror the Worker exactly (apps/worker/src/services/games.ts, results.ts) using the
+ * same pure engine. Every mutating command writes an `audit_log` row with actor `organiser`.
+ * See docs/OPERATIONS.md for the runbook.
+ */
+import { readFileSync } from 'node:fs';
+import type { GameRules } from '@war-machines/shared';
+import { SECONDS_PER_DAY, addMonths, formatAccessKey, isMonthId, monthIdOf, monthWindow, normalizeCallsign, isValidBaseCallsign, randomHex } from '@war-machines/shared';
+import {
+  DEFAULT_RULES,
+  ENGINE_VERSION,
+  FleetPlacementError,
+  RULES_VERSION,
+  RulesError,
+  computeFleetCommitment,
+  computePlayerResult,
+  generateFleet,
+  rankResults,
+  rulesHash,
+  validateRules,
+  type EngineQso,
+  type FleetMachine,
+  type PlayerResult,
+} from '@war-machines/game-engine';
+import { generateSecretRaw, recoveryCodeVerifier } from '../apps/worker/src/auth/crypto.js';
+import { parseArgs, type ParsedArgs } from './lib/args.js';
+import { CliError, EXIT, confirmTyped, confirmYes, describeError, iso, isMain, nowSeconds, refuse, resolveTarget, table, targetLine, usage, type TargetInfo } from './lib/cli.js';
+import { sql, type D1 } from './lib/d1.js';
+
+export const ACTOR = 'organiser';
+export const RECOVERY_TTL_SECONDS = 72 * 3600;
+
+// ---------------------------------------------------------------------------------------------
+// Context and helpers
+
+export interface Ctx {
+  db: D1;
+  args: ParsedArgs;
+  target: TargetInfo;
+  json: boolean;
+  now: number;
+  /** Human-readable output (suppressed with --json). */
+  print: (text?: string) => void;
+  warn: (text: string) => void;
+  /** Exit code override (e.g. 1 when verification found differences). */
+  exitCode: number;
+}
+
+export interface GameRow {
+  id: string;
+  starts_at: number;
+  ends_at: number;
+  submission_closes_at: number;
+  rules_json: string;
+  rules_hash: string;
+  engine_version: string;
+  fleet_seed: string;
+  fleet_commitment: string;
+  created_at: number;
+  created_by: string;
+  finalised_at: number | null;
+  fleet_revealed: number;
+}
+
+interface PlayerRow {
+  id: number;
+  callsign: string;
+  display_name: string | null;
+  status: 'active' | 'suspended' | 'deleted';
+  deletion_requested_at: number | null;
+  created_at: number;
+  updated_at: number;
+}
+
+export function audit(now: number, action: string, subject: string | null, details: Record<string, unknown> = {}): string {
+  return sql`INSERT INTO audit_log (at, actor, action, subject, details_json) VALUES (${now}, ${ACTOR}, ${action}, ${subject}, ${JSON.stringify(details)})`;
+}
+
+/** Normalises and validates a base callsign argument (exit 2 when invalid). */
+export function parseCallsignArg(input: string | undefined, label = 'callsign'): string {
+  if (!input) usage(`Missing ${label}.`);
+  const call = normalizeCallsign(input);
+  if (!isValidBaseCallsign(call)) throw new CliError('INVALID_CALLSIGN', `"${input}" is not a valid base callsign (no prefixes/suffixes such as /P).`, EXIT.USAGE);
+  return call;
+}
+
+/** Validates a YYYY-MM game id (exit 2 when invalid). */
+export function parseGameIdArg(input: string | undefined): string {
+  if (!input) usage('Missing game id (YYYY-MM).');
+  if (!isMonthId(input) || !/^\d{4}-(0[1-9]|1[0-2])$/.test(input)) throw new CliError('INVALID_GAME_ID', `"${input}" is not a valid game id (YYYY-MM).`, EXIT.USAGE);
+  return input;
+}
+
+function note(ctx: Ctx): Record<string, unknown> {
+  const n = ctx.args.flags.note;
+  if (typeof n !== 'string') return {};
+  if (n.length > 200) usage('--note must be at most 200 characters.');
+  return { note: n };
+}
+
+function intFlag(ctx: Ctx, key: string, fallback: number, min: number, max: number): number {
+  const v = ctx.args.flags[key];
+  if (v === undefined) return fallback;
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < min || n > max) usage(`--${key} must be an integer ${min}–${max}.`);
+  return n;
+}
+
+async function findPlayer(ctx: Ctx, call: string): Promise<PlayerRow> {
+  const p = await ctx.db.first<PlayerRow>(sql`SELECT * FROM players WHERE callsign = ${call}`);
+  if (!p) refuse('PLAYER_NOT_FOUND', `No player with callsign ${call}.`);
+  return p;
+}
+
+async function getGame(ctx: Ctx, id: string): Promise<GameRow | null> {
+  return ctx.db.first<GameRow>(sql`SELECT * FROM games WHERE id = ${id}`);
+}
+
+async function requireGame(ctx: Ctx, id: string): Promise<GameRow> {
+  const g = await getGame(ctx, id);
+  if (!g) refuse('GAME_NOT_FOUND', `Game ${id} does not exist. Create it with: npm run admin -- game prepare ${id}`);
+  return g;
+}
+
+export function gameState(g: Pick<GameRow, 'starts_at' | 'ends_at' | 'finalised_at'>, now: number): 'scheduled' | 'active' | 'closed' | 'completed' {
+  if (g.finalised_at !== null) return 'completed';
+  if (now < g.starts_at) return 'scheduled';
+  if (now < g.ends_at) return 'active';
+  return 'closed';
+}
+
+const fleetSql = (gameId: string) => sql`SELECT ordinal, type, name, length, cells_json FROM machines WHERE game_id = ${gameId} ORDER BY ordinal`;
+
+function fleetFromRows(rows: Record<string, unknown>[]): FleetMachine[] {
+  return rows.map((m) => ({ ordinal: m.ordinal as number, type: m.type as string, name: m.name as string, length: m.length as number, cells: JSON.parse(m.cells_json as string) as number[] }));
+}
+
+async function loadFleet(ctx: Ctx, gameId: string): Promise<FleetMachine[]> {
+  return fleetFromRows(await ctx.db.query(fleetSql(gameId)));
+}
+
+const qsosSql = (gameId: string, playerId?: number) =>
+  playerId === undefined
+    ? sql`SELECT id, player_id, fingerprint, worked_callsign, qso_at, band, locator FROM qsos WHERE game_id = ${gameId} ORDER BY player_id, id`
+    : sql`SELECT id, player_id, fingerprint, worked_callsign, qso_at, band, locator FROM qsos WHERE game_id = ${gameId} AND player_id = ${playerId} ORDER BY id`;
+
+function groupQsos(rows: Record<string, unknown>[]): Map<number, EngineQso[]> {
+  const by = new Map<number, EngineQso[]>();
+  for (const r of rows) {
+    const pid = r.player_id as number;
+    let list = by.get(pid);
+    if (!list) by.set(pid, (list = []));
+    list.push({ fingerprint: r.fingerprint as string, workedCallsign: r.worked_callsign as string, qsoAt: r.qso_at as number, band: r.band as string, locator: (r.locator as string | null) ?? null });
+  }
+  return by;
+}
+
+function compute(g: GameRow, rules: GameRules, fleet: FleetMachine[], qsos: EngineQso[]): PlayerResult {
+  return computePlayerResult({ qsos, rules, fleet, window: { start: g.starts_at, end: g.ends_at } });
+}
+
+/** Mirrors results.ts `upsertResultStatement` (without the concurrency basis guard). */
+export function upsertResultSql(gameId: string, playerId: number, r: PlayerResult, now: number): string {
+  return sql`INSERT INTO game_results (game_id, player_id, eligible_qsos, consumed_qsos, on_board_contacts, unique_shots, duplicate_square_contacts,
+       missing_locator, out_of_board, hits, machines_destroyed, score, qsos_to_final_score, last_scoring_at, achievements_json, recalculated_at)
+     VALUES (${gameId}, ${playerId}, ${r.eligibleQsos}, ${r.consumedQsos}, ${r.onBoardContacts}, ${r.uniqueShots}, ${r.duplicateSquareContacts},
+       ${r.missingLocator}, ${r.outOfBoard}, ${r.hits}, ${r.machinesDestroyed}, ${r.score}, ${r.qsosToFinalScore}, ${r.lastScoringAt}, ${JSON.stringify(r.achievements)}, ${now})
+     ON CONFLICT (game_id, player_id) DO UPDATE SET
+       eligible_qsos = excluded.eligible_qsos, consumed_qsos = excluded.consumed_qsos, on_board_contacts = excluded.on_board_contacts,
+       unique_shots = excluded.unique_shots, duplicate_square_contacts = excluded.duplicate_square_contacts,
+       missing_locator = excluded.missing_locator, out_of_board = excluded.out_of_board, hits = excluded.hits,
+       machines_destroyed = excluded.machines_destroyed, score = excluded.score, qsos_to_final_score = excluded.qsos_to_final_score,
+       last_scoring_at = excluded.last_scoring_at, achievements_json = excluded.achievements_json, recalculated_at = excluded.recalculated_at
+     WHERE (SELECT finalised_at FROM games WHERE id = ${gameId}) IS NULL`;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Settings (mirrors apps/worker/src/services/settings.ts)
+
+export const SETTING_KEYS = ['club.name', 'registration.mode', 'leaderboard.visibility', 'turnstile.siteKey', 'retention.qsoMonths', 'game.defaultRules'] as const;
+export type SettingKey = (typeof SETTING_KEYS)[number];
+
+/** Validates a setting value; throws CliError(INVALID_SETTING). Returns the value to store. */
+export function validateSetting(key: string, value: unknown): unknown {
+  const bad = (msg: string): never => {
+    throw new CliError('INVALID_SETTING', `${key}: ${msg}`, EXIT.USAGE);
+  };
+  switch (key) {
+    case 'club.name':
+      if (typeof value !== 'string' || !value.trim() || value.trim().length > 80) bad('must be a non-empty string of at most 80 characters');
+      return (value as string).trim();
+    case 'registration.mode':
+      if (value !== 'open' && value !== 'allowlist' && value !== 'closed') bad('must be "open", "allowlist" or "closed"');
+      return value;
+    case 'leaderboard.visibility':
+      if (value !== 'public' && value !== 'members') bad('must be "public" or "members"');
+      return value;
+    case 'turnstile.siteKey':
+      if (typeof value !== 'string' || !/^[0-9A-Za-z_-]{10,100}$/.test(value)) bad('must be a Turnstile site key (10–100 of A-Z a-z 0-9 _ -)');
+      return value;
+    case 'retention.qsoMonths':
+      if (!Number.isInteger(value) || (value as number) < 1 || (value as number) > 240) bad('must be an integer 1–240');
+      return value;
+    case 'game.defaultRules': {
+      const rules = value as GameRules;
+      try {
+        validateRules(rules);
+      } catch (e) {
+        bad(e instanceof RulesError ? e.message : 'invalid rules object');
+      }
+      // The fleet must actually be placeable on the masked board (several seeds tried).
+      for (let i = 0; i < 5; i++) {
+        try {
+          generateFleet(randomHex(16), rules);
+        } catch (e) {
+          if (e instanceof FleetPlacementError) throw new CliError('FLEET_PLACEMENT_IMPOSSIBLE', `game.defaultRules: ${e.message}`, EXIT.REFUSED);
+          throw e;
+        }
+      }
+      return rules;
+    }
+    default:
+      return bad(`unknown setting key; known keys: ${SETTING_KEYS.join(', ')}`);
+  }
+}
+
+/** Parses a CLI setting value: JSON if it parses, else a plain string; `@file.json` reads a file. */
+export function parseSettingValue(raw: string): unknown {
+  const text = raw.startsWith('@') ? readFileSync(raw.slice(1), 'utf8') : raw;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+}
+
+async function readSettings(ctx: Ctx): Promise<Map<string, unknown>> {
+  const rows = await ctx.db.query<{ key: string; value_json: string }>('SELECT key, value_json FROM settings ORDER BY key');
+  const m = new Map<string, unknown>();
+  for (const r of rows) {
+    try {
+      m.set(r.key, JSON.parse(r.value_json));
+    } catch {
+      m.set(r.key, r.value_json);
+    }
+  }
+  return m;
+}
+
+/** Effective default rules exactly as the Worker would load them. */
+async function effectiveDefaultRules(ctx: Ctx): Promise<GameRules> {
+  const v = (await readSettings(ctx)).get('game.defaultRules') as GameRules | undefined;
+  if (v) {
+    try {
+      validateRules(v);
+      return v;
+    } catch {
+      ctx.warn('Stored game.defaultRules is invalid and is ignored (the Worker does the same); using engine defaults.');
+    }
+  }
+  return DEFAULT_RULES;
+}
+
+async function effectiveRetentionMonths(ctx: Ctx): Promise<number> {
+  const v = (await readSettings(ctx)).get('retention.qsoMonths');
+  return Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 240 ? (v as number) : 24;
+}
+
+function setSettingSql(key: string, value: unknown, now: number): string {
+  return sql`INSERT INTO settings (key, value_json, updated_at) VALUES (${key}, ${JSON.stringify(value)}, ${now})
+             ON CONFLICT (key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`;
+}
+
+async function setSetting(ctx: Ctx, key: string, value: unknown): Promise<unknown> {
+  const stored = validateSetting(key, value);
+  const previous = (await readSettings(ctx)).get(key);
+  await ctx.db.exec([setSettingSql(key, stored, ctx.now), audit(ctx.now, 'settings.changed', key, { previous: key === 'game.defaultRules' ? undefined : previous, value: key === 'game.defaultRules' ? undefined : stored, ...note(ctx) })]);
+  if (key === 'game.defaultRules') ctx.warn('Rule changes affect only games created from now on; existing games keep their immutable rules snapshot.');
+  ctx.print(`✔ ${key} = ${JSON.stringify(stored).slice(0, 200)}  (the Worker picks this up within ~30 s)`);
+  return { key, value: stored, previous };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Commands: status, players, aliases, allowlist, settings, recovery, sessions
+
+async function cmdStatus(ctx: Ctx): Promise<unknown> {
+  const [playerRows, gameRows, countRows, settingRows] = await ctx.db.queryMany([
+    'SELECT status, COUNT(*) AS n FROM players GROUP BY status',
+    'SELECT id, starts_at, ends_at, submission_closes_at, finalised_at FROM games ORDER BY id',
+    sql`SELECT (SELECT COUNT(*) FROM qsos) AS qsos,
+               (SELECT COUNT(*) FROM sessions WHERE revoked_at IS NULL AND expires_at > ${ctx.now}) AS sessions,
+               (SELECT COUNT(*) FROM players WHERE deletion_requested_at IS NOT NULL AND status <> 'deleted') AS pending,
+               (SELECT COUNT(*) FROM registration_allowlist) AS allowlist`,
+    'SELECT key, value_json FROM settings',
+  ]);
+  const players = playerRows as { status: string; n: number }[];
+  const games = gameRows as unknown as GameRow[];
+  const counts = (countRows![0] ?? null) as { qsos: number; sessions: number; pending: number; allowlist: number } | null;
+  const settings = new Map<string, unknown>();
+  for (const r of settingRows as { key: string; value_json: string }[]) {
+    try {
+      settings.set(r.key, JSON.parse(r.value_json));
+    } catch {
+      settings.set(r.key, r.value_json);
+    }
+  }
+  const byStatus = { active: 0, suspended: 0, deleted: 0 } as Record<string, number>;
+  for (const r of players) byStatus[r.status] = r.n;
+  const byState = { scheduled: 0, active: 0, closed: 0, completed: 0 } as Record<string, number>;
+  for (const g of games) byState[gameState(g, ctx.now)]! += 1;
+  const current = games.find((g) => g.id === monthIdOf(ctx.now));
+  const data = {
+    players: byStatus,
+    games: { ...byState, list: games.map((g) => ({ id: g.id, state: gameState(g, ctx.now) })) },
+    currentGame: current ? { id: current.id, state: gameState(current, ctx.now), submissionClosesAt: iso(current.submission_closes_at) } : null,
+    qsos: counts?.qsos ?? 0,
+    activeSessions: counts?.sessions ?? 0,
+    pendingDeletionRequests: counts?.pending ?? 0,
+    allowlistEntries: counts?.allowlist ?? 0,
+    registrationMode: (settings.get('registration.mode') as string) ?? 'open (default)',
+    leaderboardVisibility: (settings.get('leaderboard.visibility') as string) ?? 'public (default)',
+  };
+  ctx.print(`Players:   active ${byStatus.active}, suspended ${byStatus.suspended}, deleted ${byStatus.deleted}`);
+  ctx.print(`Games:     scheduled ${byState.scheduled}, active ${byState.active}, closed ${byState.closed}, completed ${byState.completed}`);
+  for (const g of data.games.list) ctx.print(`           ${g.id}  ${g.state}`);
+  ctx.print(`Current:   ${data.currentGame ? `${data.currentGame.id} (${data.currentGame.state}, submissions close ${data.currentGame.submissionClosesAt})` : `${monthIdOf(ctx.now)} not created yet (the Worker creates it on first use/cron)`}`);
+  ctx.print(`QSOs:      ${data.qsos}`);
+  ctx.print(`Sessions:  ${data.activeSessions} active`);
+  ctx.print(`Deletion requests pending: ${data.pendingDeletionRequests}`);
+  ctx.print(`Registration mode: ${data.registrationMode} (allowlist entries: ${data.allowlistEntries})`);
+  ctx.print(`Leaderboard visibility: ${data.leaderboardVisibility}`);
+  return data;
+}
+
+async function cmdPlayer(ctx: Ctx, sub: string | undefined, rest: string[]): Promise<unknown> {
+  switch (sub) {
+    case 'list': {
+      const status = ctx.args.flags.status;
+      if (status !== undefined && status !== 'active' && status !== 'suspended' && status !== 'deleted') usage('--status must be active, suspended or deleted');
+      const search = typeof ctx.args.flags.search === 'string' ? `%${normalizeCallsign(ctx.args.flags.search)}%` : '%';
+      const limit = intFlag(ctx, 'limit', 200, 1, 5000);
+      const rows = await ctx.db.query(
+        sql`SELECT p.id, p.callsign, p.status, p.created_at, p.deletion_requested_at,
+                   (SELECT COUNT(*) FROM qsos q WHERE q.player_id = p.id) AS qsos,
+                   (SELECT MAX(last_seen_at) FROM sessions s WHERE s.player_id = p.id) AS last_seen_at,
+                   (SELECT group_concat(a.callsign, ',') FROM player_aliases a WHERE a.player_id = p.id AND a.status = 'approved') AS aliases
+              FROM players p
+             WHERE (${status ?? null} IS NULL OR p.status = ${status ?? null}) AND p.callsign LIKE ${search}
+             ORDER BY p.callsign LIMIT ${limit}`,
+      );
+      ctx.print(
+        table(
+          rows.map((r) => ({ ...r, created_at: iso(r.created_at as number), last_seen_at: iso(r.last_seen_at as number | null), deletion_requested_at: r.deletion_requested_at ? iso(r.deletion_requested_at as number) : '' })),
+          ['id', 'callsign', 'status', 'qsos', 'aliases', 'created_at', 'last_seen_at', 'deletion_requested_at'],
+        ),
+      );
+      return rows;
+    }
+    case 'show': {
+      const call = parseCallsignArg(rest[0]);
+      const p = await findPlayer(ctx, call);
+      const [creds = [], sessions = [], aliases = [], results = []] = await ctx.db.queryMany([
+        sql`SELECT id, kind, created_at, created_by, expires_at, used_at, revoked_at FROM credentials WHERE player_id = ${p.id} ORDER BY id`,
+        sql`SELECT id, created_at, last_seen_at, expires_at, revoked_at FROM sessions WHERE player_id = ${p.id} ORDER BY id DESC LIMIT 20`,
+        sql`SELECT callsign, status, created_at FROM player_aliases WHERE player_id = ${p.id} ORDER BY callsign`,
+        sql`SELECT game_id, eligible_qsos, consumed_qsos, score, hits, machines_destroyed, final_rank FROM game_results WHERE player_id = ${p.id} ORDER BY game_id DESC`,
+      ]);
+      ctx.print(`${p.callsign} (id ${p.id}) — ${p.status}${p.display_name ? `, display name "${p.display_name}"` : ''}`);
+      ctx.print(`Created ${iso(p.created_at)}, updated ${iso(p.updated_at)}${p.deletion_requested_at ? `, DELETION REQUESTED ${iso(p.deletion_requested_at)}` : ''}`);
+      ctx.print('\nCredentials (verifiers are never shown):');
+      ctx.print(table(creds.map((c) => ({ ...c, created_at: iso(c.created_at as number), expires_at: iso(c.expires_at as number | null), used_at: iso(c.used_at as number | null), revoked_at: iso(c.revoked_at as number | null) }))));
+      ctx.print('\nRecent sessions:');
+      ctx.print(table(sessions.map((s) => ({ ...s, created_at: iso(s.created_at as number), last_seen_at: iso(s.last_seen_at as number), expires_at: iso(s.expires_at as number), revoked_at: iso(s.revoked_at as number | null) }))));
+      ctx.print('\nAliases:');
+      ctx.print(table(aliases.map((a) => ({ ...a, created_at: iso(a.created_at as number) }))));
+      ctx.print('\nResults:');
+      ctx.print(table(results));
+      return { player: p, credentials: creds, sessions, aliases, results };
+    }
+    case 'suspend': {
+      const call = parseCallsignArg(rest[0]);
+      const p = await findPlayer(ctx, call);
+      if (p.status === 'deleted') refuse('PLAYER_DELETED', `${call} has been deleted.`);
+      if (p.status === 'suspended') {
+        ctx.print(`${call} is already suspended.`);
+        return { changed: false };
+      }
+      const live = (await ctx.db.first<{ n: number }>(sql`SELECT COUNT(*) AS n FROM sessions WHERE player_id = ${p.id} AND revoked_at IS NULL`))?.n ?? 0;
+      await ctx.db.exec([
+        sql`UPDATE players SET status = 'suspended', updated_at = ${ctx.now} WHERE id = ${p.id} AND status = 'active'`,
+        sql`UPDATE sessions SET revoked_at = ${ctx.now} WHERE player_id = ${p.id} AND revoked_at IS NULL`,
+        audit(ctx.now, 'player.suspended', call, { playerId: p.id, sessionsRevoked: live, ...note(ctx) }),
+      ]);
+      ctx.print(`✔ ${call} suspended; ${live} session(s) revoked. Their results are hidden from live leaderboards and they cannot sign in.`);
+      return { changed: true, sessionsRevoked: live };
+    }
+    case 'unsuspend':
+    case 'reinstate': {
+      const call = parseCallsignArg(rest[0]);
+      const p = await findPlayer(ctx, call);
+      if (p.status !== 'suspended') refuse('PLAYER_NOT_SUSPENDED', `${call} is ${p.status}, not suspended.`);
+      await ctx.db.exec([sql`UPDATE players SET status = 'active', updated_at = ${ctx.now} WHERE id = ${p.id} AND status = 'suspended'`, audit(ctx.now, 'player.reinstated', call, { playerId: p.id, ...note(ctx) })]);
+      ctx.print(`✔ ${call} reinstated.`);
+      return { changed: true };
+    }
+    case 'delete':
+      return deletePlayer(ctx, parseCallsignArg(rest[0]));
+    default:
+      return usage('player list|show <CALL>|suspend <CALL>|unsuspend <CALL>|delete <CALL>');
+  }
+}
+
+/** C-14 deletion: remove personal data, anonymise the row, keep completed standings. */
+async function deletePlayer(ctx: Ctx, call: string): Promise<unknown> {
+  const p = await findPlayer(ctx, call);
+  if (p.status === 'deleted') refuse('PLAYER_DELETED', `${call} has already been deleted.`);
+  const counts = await ctx.db.first<{ qsos: number; imports: number; finalised: number; open: number }>(
+    sql`SELECT (SELECT COUNT(*) FROM qsos WHERE player_id = ${p.id}) AS qsos,
+               (SELECT COUNT(*) FROM imports WHERE player_id = ${p.id}) AS imports,
+               (SELECT COUNT(*) FROM game_results r JOIN games g ON g.id = r.game_id WHERE r.player_id = ${p.id} AND g.finalised_at IS NOT NULL) AS finalised,
+               (SELECT COUNT(*) FROM game_results r JOIN games g ON g.id = r.game_id WHERE r.player_id = ${p.id} AND g.finalised_at IS NULL) AS open`,
+  );
+  ctx.warn(
+    `${targetLine(ctx.target)}\nDeleting ${call} (id ${p.id}): credentials, sessions, aliases, ${counts?.imports ?? 0} import(s), ${counts?.qsos ?? 0} QSO(s) and ${counts?.open ?? 0} provisional result(s) will be removed.\n` +
+      `${counts?.finalised ?? 0} completed-game standing(s) are kept and shown as "Deleted player". This cannot be undone (except by restoring a backup).` +
+      (p.deletion_requested_at ? '' : '\nNOTE: no deletion request is recorded for this player (organiser-initiated deletion).'),
+  );
+  await confirmTyped(ctx.args, call, `Permanently delete ${call}?`);
+  const anon = `DELETED-${p.id}`;
+  await ctx.db.exec([
+    sql`DELETE FROM credentials WHERE player_id = ${p.id}`,
+    sql`DELETE FROM sessions WHERE player_id = ${p.id}`,
+    sql`DELETE FROM import_batches WHERE import_id IN (SELECT id FROM imports WHERE player_id = ${p.id})`,
+    sql`DELETE FROM imports WHERE player_id = ${p.id}`,
+    sql`DELETE FROM qsos WHERE player_id = ${p.id}`,
+    sql`DELETE FROM player_aliases WHERE player_id = ${p.id}`,
+    sql`DELETE FROM game_results WHERE player_id = ${p.id} AND game_id IN (SELECT id FROM games WHERE finalised_at IS NULL)`,
+    sql`UPDATE players SET status = 'deleted', callsign = ${anon}, display_name = NULL, updated_at = ${ctx.now} WHERE id = ${p.id}`,
+    // Subject is the anonymous id only: the audit log must not retain the deleted callsign.
+    audit(ctx.now, 'player.deleted', `player:${p.id}`, { requestedAt: p.deletion_requested_at, qsosDeleted: counts?.qsos ?? 0, standingsKept: counts?.finalised ?? 0 }),
+  ]);
+  ctx.print(`✔ Deleted. The player row is now ${anon}; completed standings show "Deleted player". Re-run "game rebuild" is not needed (provisional results were removed).`);
+  return { playerId: p.id, anonymisedCallsign: anon, qsosDeleted: counts?.qsos ?? 0, standingsKept: counts?.finalised ?? 0 };
+}
+
+async function cmdAlias(ctx: Ctx, sub: string | undefined, rest: string[]): Promise<unknown> {
+  switch (sub) {
+    case 'add': {
+      const call = parseCallsignArg(rest[0], 'player callsign');
+      const alias = parseCallsignArg(rest[1], 'alias');
+      if (alias === call) refuse('ALIAS_CONFLICT', 'An alias must differ from the player callsign.');
+      const p = await findPlayer(ctx, call);
+      if (p.status === 'deleted') refuse('PLAYER_DELETED', `${call} has been deleted.`);
+      const owner = await ctx.db.first<{ id: number }>(sql`SELECT id FROM players WHERE callsign = ${alias}`);
+      if (owner) refuse('ALIAS_CONFLICT', `${alias} is already a registered player callsign.`);
+      const existing = await ctx.db.first<{ id: number; player_id: number; status: string }>(sql`SELECT id, player_id, status FROM player_aliases WHERE callsign = ${alias}`);
+      if (existing && existing.player_id !== p.id) refuse('ALIAS_CONFLICT', `${alias} is already an alias (${existing.status}) of another player.`);
+      if (existing && existing.status === 'approved') {
+        ctx.print(`${alias} is already an approved alias of ${call}.`);
+        return { changed: false };
+      }
+      await ctx.db.exec([
+        existing
+          ? sql`UPDATE player_aliases SET status = 'approved' WHERE id = ${existing.id}`
+          : sql`INSERT INTO player_aliases (player_id, callsign, status, created_at) VALUES (${p.id}, ${alias}, 'approved', ${ctx.now})`,
+        audit(ctx.now, 'alias.added', call, { alias, ...note(ctx) }),
+      ]);
+      ctx.print(`✔ ${alias} is now an alias of ${call}. QSOs logged as ${alias} count for ${call} on their next import (run "game rebuild" to rescore already-imported data).`);
+      return { changed: true };
+    }
+    case 'revoke': {
+      const alias = parseCallsignArg(rest[0], 'alias');
+      const row = await ctx.db.first<{ id: number; status: string; owner: string }>(sql`SELECT a.id, a.status, p.callsign AS owner FROM player_aliases a JOIN players p ON p.id = a.player_id WHERE a.callsign = ${alias}`);
+      if (!row) refuse('ALIAS_NOT_FOUND', `${alias} is not an alias.`);
+      if (row.status === 'revoked') {
+        ctx.print(`${alias} is already revoked.`);
+        return { changed: false };
+      }
+      await ctx.db.exec([sql`UPDATE player_aliases SET status = 'revoked' WHERE id = ${row.id}`, audit(ctx.now, 'alias.revoked', row.owner, { alias, ...note(ctx) })]);
+      ctx.print(`✔ Alias ${alias} revoked (previously imported QSOs are untouched).`);
+      return { changed: true };
+    }
+    case 'list': {
+      const rows = await ctx.db.query(sql`SELECT a.callsign AS alias, p.callsign AS player, a.status, a.created_at FROM player_aliases a JOIN players p ON p.id = a.player_id ORDER BY p.callsign, a.callsign`);
+      ctx.print(table(rows.map((r) => ({ ...r, created_at: iso(r.created_at as number) }))));
+      return rows;
+    }
+    default:
+      return usage('alias add <CALL> <ALIAS>|revoke <ALIAS>|list');
+  }
+}
+
+async function cmdAllowlist(ctx: Ctx, sub: string | undefined, rest: string[]): Promise<unknown> {
+  switch (sub) {
+    case 'add': {
+      if (rest.length === 0 || rest.length > 100) usage('allowlist add <CALL>... (1–100 callsigns)');
+      const calls = rest.map((c) => parseCallsignArg(c));
+      const n = note(ctx);
+      await ctx.db.exec([
+        ...calls.map((c) => sql`INSERT OR IGNORE INTO registration_allowlist (callsign, note, created_at) VALUES (${c}, ${(n.note as string | undefined) ?? null}, ${ctx.now})`),
+        audit(ctx.now, 'allowlist.added', null, { callsigns: calls, ...n }),
+      ]);
+      ctx.print(`✔ Added to allowlist: ${calls.join(', ')} (only enforced when registration mode is "allowlist").`);
+      return { added: calls };
+    }
+    case 'remove': {
+      if (rest.length === 0 || rest.length > 100) usage('allowlist remove <CALL>... (1–100 callsigns)');
+      const calls = rest.map((c) => parseCallsignArg(c));
+      await ctx.db.exec([...calls.map((c) => sql`DELETE FROM registration_allowlist WHERE callsign = ${c}`), audit(ctx.now, 'allowlist.removed', null, { callsigns: calls, ...note(ctx) })]);
+      ctx.print(`✔ Removed from allowlist: ${calls.join(', ')} (existing accounts are not affected; suspend them if needed).`);
+      return { removed: calls };
+    }
+    case 'list': {
+      const rows = await ctx.db.query('SELECT callsign, note, created_at FROM registration_allowlist ORDER BY callsign');
+      ctx.print(table(rows.map((r) => ({ ...r, created_at: iso(r.created_at as number) }))));
+      return rows;
+    }
+    default:
+      return usage('allowlist add <CALL>... [--note ..]|remove <CALL>...|list');
+  }
+}
+
+async function cmdSettings(ctx: Ctx, sub: string | undefined, rest: string[]): Promise<unknown> {
+  if (sub === 'get') {
+    const all = await readSettings(ctx);
+    if (rest[0]) {
+      const v = all.get(rest[0]);
+      ctx.print(v === undefined ? `${rest[0]} is not set (default applies).` : JSON.stringify(v, null, 2));
+      return { key: rest[0], value: v ?? null };
+    }
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of all) out[k] = v;
+    for (const [k, v] of Object.entries(out)) ctx.print(`${k} = ${k === 'game.defaultRules' ? '(rules object; use "settings get game.defaultRules")' : JSON.stringify(v)}`);
+    if (all.size === 0) ctx.print('(no settings stored; defaults apply)');
+    return out;
+  }
+  if (sub === 'set') {
+    const [key, raw] = rest;
+    if (!key || raw === undefined) usage('settings set <key> <json|@file.json>');
+    return setSetting(ctx, key, parseSettingValue(raw));
+  }
+  return usage('settings get [key]|set <key> <json>');
+}
+
+async function cmdRecovery(ctx: Ctx, sub: string | undefined, rest: string[]): Promise<unknown> {
+  if (sub !== 'issue') return usage('recovery issue <CALL>');
+  const call = parseCallsignArg(rest[0]);
+  const p = await findPlayer(ctx, call);
+  if (p.status === 'deleted') refuse('PLAYER_DELETED', `${call} has been deleted.`);
+  if (p.status === 'suspended') refuse('PLAYER_SUSPENDED', `${call} is suspended; reinstate them first.`);
+  const raw = generateSecretRaw();
+  const verifier = await recoveryCodeVerifier(raw);
+  if (!verifier) throw new Error('Failed to derive recovery verifier');
+  const expiresAt = ctx.now + RECOVERY_TTL_SECONDS;
+  const live = (await ctx.db.first<{ n: number }>(sql`SELECT COUNT(*) AS n FROM sessions WHERE player_id = ${p.id} AND revoked_at IS NULL`))?.n ?? 0;
+  await ctx.db.exec([
+    sql`UPDATE credentials SET revoked_at = ${ctx.now} WHERE player_id = ${p.id} AND kind = 'recovery_code' AND used_at IS NULL AND revoked_at IS NULL`,
+    sql`INSERT INTO credentials (player_id, kind, verifier, created_at, created_by, expires_at) VALUES (${p.id}, 'recovery_code', ${verifier}, ${ctx.now}, 'organiser', ${expiresAt})`,
+    sql`UPDATE sessions SET revoked_at = ${ctx.now} WHERE player_id = ${p.id} AND revoked_at IS NULL`,
+    audit(ctx.now, 'recovery.issued', call, { playerId: p.id, expiresAt, sessionsRevoked: live, ...note(ctx) }),
+  ]);
+  const display = formatAccessKey(raw);
+  ctx.print(`Recovery code for ${call} (shown ONCE — it is not stored anywhere in readable form):\n\n    ${display}\n`);
+  ctx.print(`Expires: ${iso(expiresAt)} (72 hours). ${live} session(s) were revoked; earlier unused recovery codes were superseded.`);
+  ctx.print(`Hand it to ${call} privately (in person or by a channel you trust — not a public group). They open /recover on the club site,`);
+  ctx.print('enter their callsign and this code, and receive a new access key. Their old access key keeps working until the code is redeemed.');
+  return { callsign: call, recoveryCode: display, expiresAt: iso(expiresAt), sessionsRevoked: live };
+}
+
+async function cmdSessions(ctx: Ctx, sub: string | undefined, rest: string[]): Promise<unknown> {
+  if (sub !== 'revoke') return usage('sessions revoke <CALL>');
+  const call = parseCallsignArg(rest[0]);
+  const p = await findPlayer(ctx, call);
+  const live = (await ctx.db.first<{ n: number }>(sql`SELECT COUNT(*) AS n FROM sessions WHERE player_id = ${p.id} AND revoked_at IS NULL`))?.n ?? 0;
+  await ctx.db.exec([sql`UPDATE sessions SET revoked_at = ${ctx.now} WHERE player_id = ${p.id} AND revoked_at IS NULL`, audit(ctx.now, 'sessions.revoked', call, { count: live, ...note(ctx) })]);
+  ctx.print(`✔ ${live} session(s) of ${call} revoked. Their access key still works; issue a recovery code if the key itself may be compromised.`);
+  return { revoked: live };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Games
+
+/** Mirrors Worker `buildGameCreation` (INSERT OR IGNORE + seed-guarded machine insert). */
+export async function buildGameCreationSql(monthId: string, rulesTemplate: GameRules, now: number): Promise<{ statements: string[]; seed: string; commitment: string; hash: string }> {
+  const window = monthWindow(monthId);
+  if (!window) throw new Error(`Invalid month ${monthId}`);
+  const rules: GameRules = { ...rulesTemplate, engineVersion: ENGINE_VERSION, rulesVersion: RULES_VERSION };
+  const seed = randomHex(16);
+  const fleet = generateFleet(seed, rules);
+  const commitment = await computeFleetCommitment(seed, fleet);
+  const hash = await rulesHash(rules);
+  const closes = window.end + rules.submissionGraceDays * SECONDS_PER_DAY;
+  return {
+    seed,
+    commitment,
+    hash,
+    statements: [
+      sql`INSERT OR IGNORE INTO games (id, starts_at, ends_at, submission_closes_at, rules_json, rules_hash, engine_version, fleet_seed, fleet_commitment, created_at, created_by)
+          VALUES (${monthId}, ${window.start}, ${window.end}, ${closes}, ${JSON.stringify(rules)}, ${hash}, ${ENGINE_VERSION}, ${seed}, ${commitment}, ${now}, ${ACTOR})`,
+      ...machineInserts(monthId, fleet, seed),
+      audit(now, 'game.create', monthId, { rulesHash: hash, commitment }),
+    ],
+  };
+}
+
+function machineInserts(gameId: string, fleet: FleetMachine[], seed: string): string[] {
+  return fleet.map(
+    (m) =>
+      sql`INSERT INTO machines (game_id, ordinal, type, name, length, cells_json)
+          SELECT ${gameId}, ${m.ordinal}, ${m.type}, ${m.name}, ${m.length}, ${JSON.stringify(m.cells)}
+           WHERE (SELECT fleet_seed FROM games WHERE id = ${gameId}) = ${seed}`,
+  );
+}
+
+export interface VerifyDifference {
+  player: string;
+  playerId: number;
+  field: string;
+  stored: unknown;
+  recomputed: unknown;
+}
+
+export interface VerifyReport {
+  gameId: string;
+  state: string;
+  verified: boolean;
+  playersChecked: number;
+  differences: VerifyDifference[];
+  notReplayable: { player: string; playerId: number; reason: 'deleted' | 'retention' }[];
+  fleet: { commitmentOk: boolean; layoutOk: boolean };
+}
+
+const RESULT_FIELDS: [keyof PlayerResult, string][] = [
+  ['eligibleQsos', 'eligible_qsos'],
+  ['consumedQsos', 'consumed_qsos'],
+  ['onBoardContacts', 'on_board_contacts'],
+  ['uniqueShots', 'unique_shots'],
+  ['duplicateSquareContacts', 'duplicate_square_contacts'],
+  ['missingLocator', 'missing_locator'],
+  ['outOfBoard', 'out_of_board'],
+  ['hits', 'hits'],
+  ['machinesDestroyed', 'machines_destroyed'],
+  ['score', 'score'],
+  ['qsosToFinalScore', 'qsos_to_final_score'],
+  ['lastScoringAt', 'last_scoring_at'],
+];
+
+/**
+ * Replays a game from persisted QSOs and diffs against stored game_results (and, for completed
+ * games, final ranks). Per ADR-0013, players whose QSOs were removed by a processed deletion
+ * or by retention are reported as "not replayable", not as differences.
+ */
+export async function verifyGame(ctx: Ctx, g: GameRow): Promise<VerifyReport> {
+  const rules = JSON.parse(g.rules_json) as GameRules;
+  const [fleetRows, qsoRows, storedRows] = await ctx.db.queryMany([
+    fleetSql(g.id),
+    qsosSql(g.id),
+    sql`SELECT r.*, p.callsign, p.status FROM game_results r JOIN players p ON p.id = r.player_id WHERE r.game_id = ${g.id}`,
+  ]);
+  const fleet = fleetFromRows(fleetRows!);
+  const qsos = groupQsos(qsoRows!);
+  const stored = storedRows as (Record<string, unknown> & { player_id: number; callsign: string; status: string; eligible_qsos: number; final_rank: number | null })[];
+  const players = new Map<number, { callsign: string; status: string }>();
+  for (const r of stored) players.set(r.player_id, { callsign: r.callsign, status: r.status });
+  const missing = [...qsos.keys()].filter((id) => !players.has(id));
+  if (missing.length > 0) {
+    const rows = await ctx.db.query<{ id: number; callsign: string; status: string }>(`SELECT id, callsign, status FROM players WHERE id IN (${missing.map(Number).join(',')})`);
+    for (const r of rows) players.set(r.id, { callsign: r.callsign, status: r.status });
+  }
+
+  // Fleet integrity: the stored layout must equal generateFleet(seed, rules) and match the commitment.
+  let layoutOk = false;
+  try {
+    layoutOk = JSON.stringify(generateFleet(g.fleet_seed, rules)) === JSON.stringify(fleet);
+  } catch {
+    layoutOk = false;
+  }
+  const commitmentOk = (await computeFleetCommitment(g.fleet_seed, fleet)) === g.fleet_commitment;
+
+  const differences: VerifyDifference[] = [];
+  const notReplayable: VerifyReport['notReplayable'] = [];
+  const storedBy = new Map(stored.map((r) => [r.player_id, r]));
+  const ids = new Set<number>([...storedBy.keys(), ...qsos.keys()]);
+  let checked = 0;
+  for (const pid of [...ids].sort((a, b) => a - b)) {
+    const info = players.get(pid) ?? { callsign: `player:${pid}`, status: 'unknown' };
+    const s = storedBy.get(pid);
+    const playerQsos = qsos.get(pid) ?? [];
+    const r = compute(g, rules, fleet, playerQsos);
+    if (s && info.status === 'deleted') {
+      notReplayable.push({ player: info.callsign, playerId: pid, reason: 'deleted' });
+      continue;
+    }
+    if (s && g.finalised_at !== null && r.eligibleQsos < s.eligible_qsos) {
+      // Raw QSOs of a completed game were purged by retention (ADR-0013).
+      notReplayable.push({ player: info.callsign, playerId: pid, reason: 'retention' });
+      continue;
+    }
+    checked++;
+    if (!s) {
+      if (r.eligibleQsos > 0) differences.push({ player: info.callsign, playerId: pid, field: 'row', stored: null, recomputed: 'missing game_results row' });
+      continue;
+    }
+    for (const [k, col] of RESULT_FIELDS) {
+      if ((s[col] ?? null) !== (r[k] ?? null)) differences.push({ player: info.callsign, playerId: pid, field: col, stored: s[col], recomputed: r[k] });
+    }
+    const ach = JSON.stringify(r.achievements);
+    if (s.achievements_json !== ach) differences.push({ player: info.callsign, playerId: pid, field: 'achievements_json', stored: s.achievements_json, recomputed: ach });
+  }
+
+  // Completed games: stored final ranks must follow from the stored metrics of ranked rows.
+  if (g.finalised_at !== null) {
+    const ranked = stored.filter((r) => r.final_rank !== null);
+    const expect = rankResults(
+      ranked.map((r) => ({
+        r,
+        score: r.score as number,
+        machinesDestroyed: r.machines_destroyed as number,
+        hits: r.hits as number,
+        qsosToFinalScore: r.qsos_to_final_score as number | null,
+        lastScoringAt: r.last_scoring_at as number | null,
+      })),
+      (a, b) => ((a.r.display_callsign as string) < (b.r.display_callsign as string) ? -1 : 1),
+    );
+    for (const e of expect) {
+      if (e.r.final_rank !== e.rank) differences.push({ player: e.r.callsign, playerId: e.r.player_id, field: 'final_rank', stored: e.r.final_rank, recomputed: e.rank });
+    }
+  }
+  if (!layoutOk) differences.push({ player: '-', playerId: 0, field: 'fleet_layout', stored: 'machines', recomputed: 'generateFleet(seed, rules) differs' });
+  if (!commitmentOk) differences.push({ player: '-', playerId: 0, field: 'fleet_commitment', stored: g.fleet_commitment, recomputed: 'commitment of stored fleet differs' });
+  return { gameId: g.id, state: gameState(g, ctx.now), verified: differences.length === 0, playersChecked: checked, differences, notReplayable, fleet: { commitmentOk, layoutOk } };
+}
+
+function printVerify(ctx: Ctx, rep: VerifyReport): void {
+  ctx.print(`Game ${rep.gameId} (${rep.state}): ${rep.playersChecked} player(s) replayed; fleet commitment ${rep.fleet.commitmentOk ? 'OK' : 'MISMATCH'}, layout ${rep.fleet.layoutOk ? 'OK' : 'MISMATCH'}.`);
+  for (const n of rep.notReplayable) ctx.print(`  not replayable (${n.reason}): ${n.player}`);
+  if (rep.differences.length === 0) ctx.print('✔ Stored results match the replay exactly.');
+  else {
+    ctx.print(`✖ ${rep.differences.length} difference(s):`);
+    ctx.print(table(rep.differences.map((d) => ({ player: d.player, field: d.field, stored: d.stored, recomputed: d.recomputed }))));
+  }
+}
+
+async function cmdGame(ctx: Ctx, sub: string | undefined, rest: string[]): Promise<unknown> {
+  switch (sub) {
+    case 'list': {
+      const limit = intFlag(ctx, 'limit', 24, 1, 1000);
+      const rows = await ctx.db.query<GameRow & { players: number; qsos: number }>(
+        sql`SELECT g.*, (SELECT COUNT(*) FROM game_results r JOIN players p ON p.id = r.player_id WHERE r.game_id = g.id AND r.eligible_qsos > 0 AND p.status = 'active') AS players,
+                   (SELECT COUNT(*) FROM qsos q WHERE q.game_id = g.id) AS qsos
+              FROM games g ORDER BY g.id DESC LIMIT ${limit}`,
+      );
+      const out = rows.map((g) => ({
+        id: g.id,
+        state: gameState(g, ctx.now),
+        startsAt: iso(g.starts_at),
+        endsAt: iso(g.ends_at),
+        submissionClosesAt: iso(g.submission_closes_at),
+        players: g.players,
+        qsos: g.qsos,
+        finalisedAt: iso(g.finalised_at),
+      }));
+      ctx.print(table(out));
+      return out;
+    }
+    case 'inspect': {
+      const id = parseGameIdArg(rest[0]);
+      const g = await requireGame(ctx, id);
+      const rules = JSON.parse(g.rules_json) as GameRules;
+      const c = await ctx.db.first<{ qsos: number; players: number; results: number }>(
+        sql`SELECT (SELECT COUNT(*) FROM qsos WHERE game_id = ${id}) AS qsos, (SELECT COUNT(DISTINCT player_id) FROM qsos WHERE game_id = ${id}) AS players, (SELECT COUNT(*) FROM game_results WHERE game_id = ${id}) AS results`,
+      );
+      const data: Record<string, unknown> = {
+        id,
+        state: gameState(g, ctx.now),
+        startsAt: iso(g.starts_at),
+        endsAt: iso(g.ends_at),
+        submissionClosesAt: iso(g.submission_closes_at),
+        finalisedAt: iso(g.finalised_at),
+        createdAt: iso(g.created_at),
+        createdBy: g.created_by,
+        engineVersion: g.engine_version,
+        rulesHash: g.rules_hash,
+        fleetCommitment: g.fleet_commitment,
+        fleetRevealed: g.fleet_revealed === 1,
+        rules: { qsoAllowance: rules.qsoAllowance, fleet: rules.fleet.map((m) => `${m.name} (${m.length})`), scoring: rules.scoring, submissionGraceDays: rules.submissionGraceDays, region: rules.region?.id },
+        qsos: c?.qsos ?? 0,
+        playersWithQsos: c?.players ?? 0,
+        resultRows: c?.results ?? 0,
+      };
+      for (const [k, v] of Object.entries(data)) ctx.print(`${k.padEnd(20)} ${typeof v === 'object' ? JSON.stringify(v) : String(v)}`);
+      if (ctx.args.flags['show-fleet'] === true) {
+        const secret = g.fleet_revealed !== 1;
+        if (secret) {
+          ctx.warn(`WARNING: the fleet of ${id} is SECRET until the game is completed. Do not share or screenshot this output; anyone who sees it can win unfairly.`);
+          await ctx.db.exec([audit(ctx.now, 'game.fleet_inspected', id, note(ctx))]);
+        }
+        const fleet = await loadFleet(ctx, id);
+        data.fleet = fleet;
+        if (g.fleet_revealed === 1) data.fleetSeed = g.fleet_seed;
+        ctx.print(table(fleet.map((m) => ({ ordinal: m.ordinal, type: m.type, name: m.name, length: m.length, cells: m.cells.join(',') }))));
+      }
+      return data;
+    }
+    case 'prepare': {
+      const id = rest[0] ? parseGameIdArg(rest[0]) : addMonths(monthIdOf(ctx.now), 1);
+      const window = monthWindow(id)!;
+      if (ctx.now >= window.end) refuse('GAME_IN_PAST', `${id} has already ended; only current or future months can be prepared.`);
+      const existing = await getGame(ctx, id);
+      if (existing) {
+        ctx.print(`Game ${id} already exists (${gameState(existing, ctx.now)}); nothing changed.`);
+        return { created: false, id };
+      }
+      const rules = await effectiveDefaultRules(ctx);
+      let built;
+      try {
+        built = await buildGameCreationSql(id, rules, ctx.now);
+      } catch (e) {
+        if (e instanceof FleetPlacementError) refuse('FLEET_PLACEMENT_IMPOSSIBLE', e.message);
+        throw e;
+      }
+      await ctx.db.exec(built.statements);
+      const after = await getGame(ctx, id);
+      const created = after?.fleet_seed === built.seed;
+      ctx.print(created ? `✔ Game ${id} prepared. Rules hash ${built.hash}, fleet commitment ${built.commitment}.` : `Game ${id} was created concurrently by the Worker; nothing changed.`);
+      return { created, id, rulesHash: built.hash, fleetCommitment: built.commitment };
+    }
+    case 'regenerate': {
+      const id = parseGameIdArg(rest[0]);
+      const g = await requireGame(ctx, id);
+      if (g.finalised_at !== null) refuse('GAME_COMPLETED', `${id} is completed.`);
+      if (ctx.now >= g.starts_at) refuse('GAME_STARTED', `${id} has already started; its fleet can no longer be regenerated.`);
+      const q = (await ctx.db.first<{ n: number }>(sql`SELECT COUNT(*) AS n FROM qsos WHERE game_id = ${id}`))?.n ?? 0;
+      if (q > 0) refuse('GAME_HAS_QSOS', `${id} already has ${q} QSO(s).`);
+      ctx.warn(`${targetLine(ctx.target)}\nThis replaces the hidden fleet of ${id} with a new random one and publishes a new commitment.`);
+      await confirmTyped(ctx.args, id, `Regenerate the fleet of ${id}?`);
+      const rules = JSON.parse(g.rules_json) as GameRules;
+      const seed = randomHex(16);
+      const fleet = generateFleet(seed, rules);
+      const commitment = await computeFleetCommitment(seed, fleet);
+      await ctx.db.exec([
+        sql`UPDATE games SET fleet_seed = ${seed}, fleet_commitment = ${commitment}
+             WHERE id = ${id} AND finalised_at IS NULL AND starts_at > ${ctx.now} AND NOT EXISTS (SELECT 1 FROM qsos WHERE game_id = ${id})`,
+        sql`DELETE FROM machines WHERE game_id = ${id} AND (SELECT fleet_seed FROM games WHERE id = ${id}) = ${seed}`,
+        ...machineInserts(id, fleet, seed),
+        audit(ctx.now, 'game.regenerate', id, { previousCommitment: g.fleet_commitment, commitment, ...note(ctx) }),
+      ]);
+      const after = await requireGame(ctx, id);
+      if (after.fleet_seed !== seed) refuse('GAME_CHANGED', 'The game changed concurrently (started or received QSOs); fleet not regenerated.');
+      ctx.print(`✔ Fleet of ${id} regenerated. New commitment ${commitment}.`);
+      return { id, fleetCommitment: commitment };
+    }
+    case 'rebuild': {
+      const id = parseGameIdArg(rest[0]);
+      const g = await requireGame(ctx, id);
+      if (g.finalised_at !== null) refuse('GAME_COMPLETED', `${id} is completed; final standings are never rewritten. Use "game verify ${id}" instead.`);
+      const rules = JSON.parse(g.rules_json) as GameRules;
+      const [fleetRows, qsoRows, existing] = await ctx.db.queryMany([fleetSql(id), qsosSql(id), sql`SELECT player_id FROM game_results WHERE game_id = ${id}`]);
+      const fleet = fleetFromRows(fleetRows!);
+      const qsos = groupQsos(qsoRows!);
+      const ids = new Set<number>([...qsos.keys(), ...existing!.map((r) => r.player_id as number)]);
+      const statements: string[] = [];
+      for (const pid of ids) statements.push(upsertResultSql(id, pid, compute(g, rules, fleet, qsos.get(pid) ?? []), ctx.now));
+      statements.push(audit(ctx.now, 'game.rebuild', id, { players: ids.size, ...note(ctx) }));
+      await ctx.db.exec(statements);
+      ctx.print(`✔ Recomputed ${ids.size} player result(s) for ${id} from ${[...qsos.values()].reduce((a, l) => a + l.length, 0)} stored QSO(s).`);
+      return { id, players: ids.size };
+    }
+    case 'verify':
+    case 'replay-verify': {
+      const ids = ctx.args.flags.all === true ? (await ctx.db.query<{ id: string }>('SELECT id FROM games ORDER BY id')).map((r) => r.id) : [parseGameIdArg(rest[0])];
+      const reports: VerifyReport[] = [];
+      for (const id of ids) {
+        const rep = await verifyGame(ctx, await requireGame(ctx, id));
+        printVerify(ctx, rep);
+        reports.push(rep);
+      }
+      if (reports.some((r) => !r.verified)) ctx.exitCode = EXIT.DIFFERENCES;
+      return ids.length === 1 ? reports[0] : reports;
+    }
+    case 'finalise':
+    case 'finalize':
+      return finaliseGame(ctx, parseGameIdArg(rest[0]));
+    case 'dispute':
+      return dispute(ctx, parseGameIdArg(rest[0]), parseCallsignArg(rest[1]));
+    default:
+      return usage('game list|inspect <ID> [--show-fleet]|prepare [ID]|regenerate <ID>|finalise <ID> [--allow-early]|rebuild <ID>|verify <ID>|dispute <ID> <CALL>');
+  }
+}
+
+/** Mirrors Worker `maybeFinalise`, with a replay-verify pre-check. */
+async function finaliseGame(ctx: Ctx, id: string): Promise<unknown> {
+  const g = await requireGame(ctx, id);
+  if (g.finalised_at !== null) {
+    ctx.print(`${id} is already completed (finalised ${iso(g.finalised_at)}); nothing changed.`);
+    return { changed: false };
+  }
+  const early = ctx.now < g.submission_closes_at;
+  if (early && ctx.args.flags['allow-early'] !== true) refuse('SUBMISSION_WINDOW_OPEN', `Submissions for ${id} are open until ${iso(g.submission_closes_at)}. Use --allow-early to finalise anyway.`);
+  const rep = await verifyGame(ctx, g);
+  if (!rep.verified) {
+    printVerify(ctx, rep);
+    ctx.exitCode = EXIT.DIFFERENCES;
+    ctx.print('✖ Not finalised: stored results differ from the replay. Run "game rebuild" first, then retry.');
+    return { changed: false, verify: rep };
+  }
+  ctx.warn(`${targetLine(ctx.target)}\nFinalising ${id} freezes its standings permanently${early ? ' and STOPS ACCEPTING IMPORTS before the submission window closes' : ''}.`);
+  await confirmTyped(ctx.args, id, `Finalise ${id}?`);
+  const rows = await ctx.db.query<{ player_id: number; callsign: string; score: number; machines_destroyed: number; hits: number; qsos_to_final_score: number | null; last_scoring_at: number | null }>(
+    sql`SELECT r.player_id, p.callsign, r.score, r.machines_destroyed, r.hits, r.qsos_to_final_score, r.last_scoring_at
+          FROM game_results r JOIN players p ON p.id = r.player_id
+         WHERE r.game_id = ${id} AND r.eligible_qsos > 0 AND p.status = 'active'`,
+  );
+  const ranked = rankResults(
+    rows.map((r) => ({ ...r, machinesDestroyed: r.machines_destroyed, qsosToFinalScore: r.qsos_to_final_score, lastScoringAt: r.last_scoring_at })),
+    (a, b) => (a.callsign < b.callsign ? -1 : 1),
+  );
+  const rules = JSON.parse(g.rules_json) as GameRules;
+  const open = sql`(SELECT finalised_at FROM games WHERE id = ${id}) IS NULL`;
+  await ctx.db.exec([
+    sql`UPDATE game_results SET final_rank = NULL, display_callsign = (SELECT callsign FROM players WHERE players.id = game_results.player_id) WHERE game_id = ${id} AND ` + open,
+    ...ranked.map((r) => sql`UPDATE game_results SET final_rank = ${r.rank} WHERE game_id = ${id} AND player_id = ${r.player_id} AND ` + open),
+    sql`UPDATE games SET finalised_at = ${ctx.now}, fleet_revealed = ${rules.revealFleetOnCompletion ? 1 : 0} WHERE id = ${id} AND finalised_at IS NULL`,
+    audit(ctx.now, 'game.finalise', id, { players: ranked.length, early, ...note(ctx) }),
+  ]);
+  ctx.print(`✔ ${id} finalised with ${ranked.length} ranked player(s).${rules.revealFleetOnCompletion ? ' The fleet is now revealed.' : ''}`);
+  for (const r of ranked.slice(0, 10)) ctx.print(`  ${String(r.rank).padStart(3)}. ${r.callsign.padEnd(12)} ${r.score} pts`);
+  return { changed: true, players: ranked.length, early, top: ranked.slice(0, 10).map((r) => ({ rank: r.rank, callsign: r.callsign, score: r.score })) };
+}
+
+/** Prints a player's consumed QSO sequence with each engine outcome. */
+async function dispute(ctx: Ctx, id: string, call: string): Promise<unknown> {
+  const g = await requireGame(ctx, id);
+  const p = await findPlayer(ctx, call);
+  const rules = JSON.parse(g.rules_json) as GameRules;
+  const [fleetRows, qsoRows, storedRows] = await ctx.db.queryMany([fleetSql(id), qsosSql(id, p.id), sql`SELECT * FROM game_results WHERE game_id = ${id} AND player_id = ${p.id}`]);
+  const fleet = fleetFromRows(fleetRows!);
+  const qsos = groupQsos(qsoRows!).get(p.id) ?? [];
+  const r = compute(g, rules, fleet, qsos);
+  const stored = storedRows![0] ?? null;
+  const revealCells = g.fleet_revealed === 1 || ctx.args.flags['show-fleet'] === true;
+  const rows = r.outcomes.map((o) => ({
+    '#': o.index,
+    time: iso(o.qsoAt),
+    worked: o.workedCallsign,
+    band: o.band,
+    locator: o.locator ?? '',
+    outcome: o.kind,
+    cell: revealCells || o.kind === 'shot_hit' || o.kind === 'shot_miss' ? (o.cell ?? '') : '',
+    points: o.points,
+    destroyed: o.destroyedOrdinal !== undefined ? (fleet.find((m) => m.ordinal === o.destroyedOrdinal)?.name ?? o.destroyedOrdinal) : '',
+  }));
+  ctx.print(`Dispute record for ${call} in ${id} (${gameState(g, ctx.now)}). Allowance ${rules.qsoAllowance}; ${qsos.length} stored QSO(s), ${r.eligibleQsos} eligible, ${r.consumedQsos} consumed.`);
+  ctx.print('This is a replay of the logged data the player submitted. War Machines does not and cannot verify that any contact took place on the air.');
+  if (qsos.length === 0 && stored && g.finalised_at !== null) ctx.print('No raw QSOs are retained for this player/game (retention or deletion); only the final standing below remains.');
+  ctx.print(table(rows));
+  ctx.print(`Recomputed: score ${r.score}, hits ${r.hits}, destroyed ${r.machinesDestroyed}, unique shots ${r.uniqueShots}, duplicates ${r.duplicateSquareContacts}, missing locator ${r.missingLocator}, off board ${r.outOfBoard}.`);
+  if (stored) ctx.print(`Stored:     score ${stored.score}, hits ${stored.hits}, destroyed ${stored.machines_destroyed}${stored.final_rank !== null ? `, final rank ${stored.final_rank}` : ''}.`);
+  if (stored && qsos.length > 0 && (stored.score !== r.score || stored.hits !== r.hits)) {
+    ctx.print('✖ Stored result differs from the replay; investigate with "game verify".');
+    ctx.exitCode = EXIT.DIFFERENCES;
+  }
+  return { game: id, callsign: call, outcomes: r.outcomes, recomputed: { ...r, outcomes: undefined, shots: undefined }, stored };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Retention and audit
+
+async function cmdRetention(ctx: Ctx, sub: string | undefined): Promise<unknown> {
+  if (sub !== 'apply') return usage('retention apply [--yes]');
+  const months = await effectiveRetentionMonths(ctx);
+  const cutoff = monthWindow(addMonths(monthIdOf(ctx.now), -months))!.start;
+  const sessionCutoff = ctx.now - 7 * SECONDS_PER_DAY;
+  const counts = await ctx.db.first<{ qsos: number; sessions: number; rate: number; codes: number }>(
+    sql`SELECT (SELECT COUNT(*) FROM qsos q JOIN games g ON g.id = q.game_id WHERE g.finalised_at IS NOT NULL AND g.ends_at <= ${cutoff}) AS qsos,
+               (SELECT COUNT(*) FROM sessions WHERE expires_at < ${sessionCutoff} OR (revoked_at IS NOT NULL AND revoked_at < ${sessionCutoff})) AS sessions,
+               (SELECT COUNT(*) FROM rate_limits WHERE window_start < ${ctx.now - SECONDS_PER_DAY}) AS rate,
+               (SELECT COUNT(*) FROM credentials WHERE kind = 'recovery_code' AND revoked_at IS NULL AND used_at IS NULL AND expires_at < ${ctx.now}) AS codes`,
+  );
+  ctx.print(`Retention: raw QSOs of completed games that ended before ${iso(cutoff)} (${months} months) are deleted; final standings are kept.`);
+  ctx.print(`Would remove: ${counts?.qsos ?? 0} QSO(s), ${counts?.sessions ?? 0} old session(s), ${counts?.rate ?? 0} rate-limit bucket(s); expire ${counts?.codes ?? 0} recovery code(s).`);
+  if ((counts?.qsos ?? 0) > 0) {
+    ctx.warn(`${targetLine(ctx.target)}\nAffected completed games become "not replayable" for disputes (ADR-0013).`);
+    await confirmYes(ctx.args, 'Apply retention now?');
+  }
+  await ctx.db.exec([
+    sql`DELETE FROM sessions WHERE expires_at < ${sessionCutoff} OR (revoked_at IS NOT NULL AND revoked_at < ${sessionCutoff})`,
+    sql`DELETE FROM rate_limits WHERE window_start < ${ctx.now - SECONDS_PER_DAY}`,
+    sql`UPDATE credentials SET revoked_at = ${ctx.now} WHERE kind = 'recovery_code' AND revoked_at IS NULL AND used_at IS NULL AND expires_at < ${ctx.now}`,
+  ]);
+  let qsosDeleted = 0;
+  for (;;) {
+    const { changes } = await ctx.db.run(
+      sql`DELETE FROM qsos WHERE id IN (SELECT q.id FROM qsos q JOIN games g ON g.id = q.game_id WHERE g.finalised_at IS NOT NULL AND g.ends_at <= ${cutoff} LIMIT 2000)`,
+    );
+    qsosDeleted += changes;
+    if (changes === 0) break;
+  }
+  const summary = { cutoff: iso(cutoff), months, qsosDeleted, sessionsDeleted: counts?.sessions ?? 0, rateLimitsDeleted: counts?.rate ?? 0, recoveryCodesExpired: counts?.codes ?? 0 };
+  await ctx.db.exec([audit(ctx.now, 'retention.applied', null, summary)]);
+  ctx.print(`✔ Retention applied: ${qsosDeleted} QSO(s) deleted.`);
+  return summary;
+}
+
+async function cmdAudit(ctx: Ctx, sub: string | undefined): Promise<unknown> {
+  if (sub !== 'list') return usage('audit list [--limit N] [--action <prefix>] [--actor <actor>]');
+  const limit = intFlag(ctx, 'limit', 50, 1, 5000);
+  const action = typeof ctx.args.flags.action === 'string' ? `${ctx.args.flags.action}%` : '%';
+  const actor = typeof ctx.args.flags.actor === 'string' ? ctx.args.flags.actor : null;
+  const rows = await ctx.db.query<{ id: number; at: number; actor: string; action: string; subject: string | null; details_json: string }>(
+    sql`SELECT id, at, actor, action, subject, details_json FROM audit_log WHERE action LIKE ${action} AND (${actor} IS NULL OR actor = ${actor}) ORDER BY at DESC, id DESC LIMIT ${limit}`,
+  );
+  ctx.print(table(rows.map((r) => ({ id: r.id, at: iso(r.at), actor: r.actor, action: r.action, subject: r.subject ?? '', details: r.details_json.slice(0, 120) }))));
+  return rows.map((r) => ({ ...r, details: JSON.parse(r.details_json) as unknown }));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Entry point
+
+export const HELP = `War Machines organiser tool
+
+Usage: npm run admin -- <group> <command> [args] [--env local|remote] [--json] [--yes] [--confirm <value>] [--note <text>]
+
+  status
+  player list [--status S] [--search T] | show <CALL> | suspend <CALL> | unsuspend <CALL> | delete <CALL>
+  alias add <CALL> <ALIAS> | revoke <ALIAS> | list
+  allowlist add <CALL>... [--note T] | remove <CALL>... | list
+  registration mode <open|allowlist|closed>
+  leaderboard visibility <public|members>
+  settings get [key] | set <key> <json|@file.json>
+  recovery issue <CALL>
+  sessions revoke <CALL>
+  game list | inspect <YYYY-MM> [--show-fleet] | prepare [YYYY-MM] | regenerate <YYYY-MM>
+       finalise <YYYY-MM> [--allow-early] | rebuild <YYYY-MM> | verify <YYYY-MM>|--all | dispute <YYYY-MM> <CALL>
+  retention apply [--yes]
+  audit list [--limit N] [--action prefix] [--actor A]
+
+See docs/OPERATIONS.md for the full runbook.`;
+
+export interface AdminResult {
+  exitCode: number;
+  data?: unknown;
+  error?: { code: string; message: string };
+}
+
+/** Runs one admin command. Importable for tests; the CLI wrapper below handles process exit. */
+export async function main(argv: string[]): Promise<AdminResult> {
+  const args = parseArgs(argv);
+  const json = args.flags.json === true;
+  const [group, sub, ...rest] = args._;
+  let command = [group, sub].filter(Boolean).join(' ');
+  if (!group || group === 'help' || args.flags.help === true) {
+    console.log(HELP);
+    return { exitCode: group ? EXIT.OK : EXIT.USAGE };
+  }
+  let target: TargetInfo | undefined;
+  try {
+    const resolved = resolveTarget(args);
+    target = resolved.target;
+    const ctx: Ctx = {
+      db: resolved.db,
+      args,
+      target,
+      json,
+      now: nowSeconds(),
+      print: (t = '') => {
+        if (!json) console.log(t);
+      },
+      warn: (t) => console.error(t),
+      exitCode: EXIT.OK,
+    };
+    console.error(targetLine(target));
+    let data: unknown;
+    switch (group) {
+      case 'status':
+        data = await cmdStatus(ctx);
+        command = 'status';
+        break;
+      case 'player':
+        data = await cmdPlayer(ctx, sub, rest);
+        break;
+      case 'alias':
+        data = await cmdAlias(ctx, sub, rest);
+        break;
+      case 'allowlist':
+        data = await cmdAllowlist(ctx, sub, rest);
+        break;
+      case 'registration':
+        if (sub !== 'mode' || !rest[0]) usage('registration mode <open|allowlist|closed>');
+        data = await setSetting(ctx, 'registration.mode', rest[0]);
+        break;
+      case 'leaderboard':
+        if (sub !== 'visibility' || !rest[0]) usage('leaderboard visibility <public|members>');
+        data = await setSetting(ctx, 'leaderboard.visibility', rest[0]);
+        break;
+      case 'settings':
+        data = await cmdSettings(ctx, sub, rest);
+        break;
+      case 'recovery':
+        data = await cmdRecovery(ctx, sub, rest);
+        break;
+      case 'sessions':
+        data = await cmdSessions(ctx, sub, rest);
+        break;
+      case 'game':
+        data = await cmdGame(ctx, sub, rest);
+        break;
+      case 'retention':
+        data = await cmdRetention(ctx, sub);
+        break;
+      case 'audit':
+        data = await cmdAudit(ctx, sub);
+        break;
+      default:
+        usage(`Unknown command "${group}". Run "npm run admin -- help".`);
+    }
+    if (json) console.log(JSON.stringify({ ok: ctx.exitCode === EXIT.OK, command, target, data }, null, 2));
+    return { exitCode: ctx.exitCode, data };
+  } catch (e) {
+    const err = describeError(e);
+    if (json) console.log(JSON.stringify({ ok: false, command, target: target ?? null, error: { code: err.code, message: err.message } }, null, 2));
+    else console.error(`✖ ${err.code}: ${err.message}`);
+    return { exitCode: err.exitCode, error: { code: err.code, message: err.message } };
+  }
+}
+
+if (isMain(import.meta.url)) {
+  main(process.argv.slice(2)).then(
+    (r) => process.exit(r.exitCode),
+    (e: unknown) => {
+      console.error(e);
+      process.exit(EXIT.WRANGLER);
+    },
+  );
+}

@@ -13,7 +13,7 @@ import { run, wrangler, wranglerBin } from './lib/wrangler.js';
 async function main(): Promise<void> {
   const args = parseArgs();
   const port = num(args, 'port', 8788);
-  const state = resolve('.wrangler', 'e2e-state');
+  const state = resolve('.wrangler', `e2e-state-${port}`);
   const config = resolve('wrangler.e2e.generated.jsonc');
   if (!bool(args, 'no-build')) await run(process.execPath, [join('node_modules', 'vite', 'bin', 'vite.js'), 'build', '--config', join('apps', 'web', 'vite.config.ts')], { inherit: true });
   writeFileSync(

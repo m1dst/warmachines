@@ -1,0 +1,145 @@
+import { describe, expect, it, vi } from 'vitest';
+import { lit, sql, SqlLiteral } from '../lib/d1.js';
+import { decryptBackup, encryptBackup, DecryptError, MAGIC, readHeader } from '../lib/backup-crypto.js';
+import { parseArgs } from '../lib/args.js';
+import { CliError, EXIT, describeError, table } from '../lib/cli.js';
+import { main as adminMain, parseCallsignArg, parseGameIdArg, parseSettingValue, validateSetting } from '../admin.js';
+import { dropStatements } from '../restore.js';
+import { manifestPathFor } from '../backup.js';
+import { DEFAULT_RULES } from '@war-machines/game-engine';
+
+describe('lit / sql escaping', () => {
+  it('doubles single quotes and wraps strings', () => {
+    expect(lit("O'Brien")).toBe("'O''Brien'");
+    expect(lit("'; DROP TABLE players; --")).toBe("'''; DROP TABLE players; --'");
+    expect(lit('')).toBe("''");
+  });
+  it('rejects NUL bytes', () => {
+    expect(() => lit('a\u0000b')).toThrow(/NUL/);
+  });
+  it('renders numbers, booleans and null', () => {
+    expect(lit(42)).toBe('42');
+    expect(lit(-1.5)).toBe('-1.5');
+    expect(lit(true)).toBe('1');
+    expect(lit(false)).toBe('0');
+    expect(lit(null)).toBe('NULL');
+    expect(lit(undefined)).toBe('NULL');
+    expect(() => lit(Number.NaN)).toThrow(/Non-finite/);
+    expect(() => lit(Number.POSITIVE_INFINITY)).toThrow(/Non-finite/);
+  });
+  it('JSON-encodes objects as escaped strings', () => {
+    expect(lit({ a: "it's" })).toBe(`'{"a":"it''s"}'`);
+  });
+  it('passes SqlLiteral through verbatim', () => {
+    expect(lit(new SqlLiteral('CURRENT_TIMESTAMP'))).toBe('CURRENT_TIMESTAMP');
+  });
+  it('interpolates every value through lit', () => {
+    const call = "X'Y";
+    expect(sql`SELECT * FROM players WHERE callsign = ${call} AND id = ${7}`).toBe("SELECT * FROM players WHERE callsign = 'X''Y' AND id = 7");
+  });
+});
+
+describe('.wmbak encryption', () => {
+  const pass = 'correct horse battery staple';
+  it('round-trips', () => {
+    const plain = Buffer.from('CREATE TABLE players (id INTEGER);\nINSERT INTO players VALUES (1);\n');
+    const enc = encryptBackup(plain, pass);
+    expect(enc.subarray(0, MAGIC.length).equals(MAGIC)).toBe(true);
+    expect(enc.includes(Buffer.from('CREATE TABLE'))).toBe(false);
+    const { header } = readHeader(enc);
+    expect(header.kdf).toMatchObject({ name: 'scrypt', N: 32768, r: 8, p: 1 });
+    expect(Buffer.from(header.kdf.salt, 'base64')).toHaveLength(16);
+    expect(decryptBackup(enc, pass).equals(plain)).toBe(true);
+  });
+  it('fails with a wrong passphrase', () => {
+    const enc = encryptBackup(Buffer.from('secret'), pass);
+    expect(() => decryptBackup(enc, 'wrong passphrase!!')).toThrow(DecryptError);
+  });
+  it('detects tampering of ciphertext and header', () => {
+    const enc = encryptBackup(Buffer.from('some sql text here'), pass);
+    const flipped = Buffer.from(enc);
+    flipped[flipped.length - 20]! ^= 1;
+    expect(() => decryptBackup(flipped, pass)).toThrow(DecryptError);
+    const hdr = Buffer.from(enc);
+    const at = hdr.indexOf(Buffer.from('"createdAt":"')) + 14;
+    hdr[at] = hdr[at] === 0x31 ? 0x32 : 0x31;
+    expect(() => decryptBackup(hdr, pass)).toThrow(DecryptError);
+  });
+  it('rejects short passphrases and non-wmbak input', () => {
+    expect(() => encryptBackup(Buffer.from('x'), 'short')).toThrow(/at least 12/);
+    expect(() => decryptBackup(Buffer.from('PRAGMA defer_foreign_keys=TRUE;'), pass)).toThrow(DecryptError);
+  });
+});
+
+describe('argument validation', () => {
+  it('parses flags and positionals', () => {
+    const a = parseArgs(['player', 'delete', 'DL1ABC', '--yes', '--confirm', 'DL1ABC', '--env=local']);
+    expect(a._).toEqual(['player', 'delete', 'DL1ABC']);
+    expect(a.flags).toEqual({ yes: true, confirm: 'DL1ABC', env: 'local' });
+  });
+  it('normalises and validates callsigns', () => {
+    expect(parseCallsignArg(' dl1abc ')).toBe('DL1ABC');
+    for (const bad of ['EA8/DL1ABC', 'DL1ABC/P', 'HELLO', "DL1'X", '']) {
+      expect(() => parseCallsignArg(bad)).toThrow(CliError);
+    }
+  });
+  it('validates game ids', () => {
+    expect(parseGameIdArg('2026-11')).toBe('2026-11');
+    for (const bad of ['2026-13', '2026-00', '26-11', '2026-1', "2026-11'"]) expect(() => parseGameIdArg(bad)).toThrow(CliError);
+  });
+  it('validates settings', () => {
+    expect(validateSetting('club.name', '  SDARC  ')).toBe('SDARC');
+    expect(() => validateSetting('club.name', 'x'.repeat(81))).toThrow(/80/);
+    expect(validateSetting('registration.mode', 'allowlist')).toBe('allowlist');
+    expect(() => validateSetting('registration.mode', 'invite')).toThrow(CliError);
+    expect(() => validateSetting('leaderboard.visibility', 'private')).toThrow(CliError);
+    expect(validateSetting('retention.qsoMonths', 12)).toBe(12);
+    expect(() => validateSetting('retention.qsoMonths', 0)).toThrow(/1–240/);
+    expect(() => validateSetting('retention.qsoMonths', 241)).toThrow(/1–240/);
+    expect(() => validateSetting('turnstile.siteKey', 'bad key')).toThrow(CliError);
+    expect(() => validateSetting('nope', 1)).toThrow(/unknown setting/);
+    expect(validateSetting('game.defaultRules', DEFAULT_RULES)).toEqual(DEFAULT_RULES);
+    expect(() => validateSetting('game.defaultRules', { ...DEFAULT_RULES, qsoAllowance: 0 })).toThrow(/qsoAllowance/);
+    // Valid per validateRules but impossible to place: 12 machines of length 10 on a 10×10 board.
+    const huge = { ...DEFAULT_RULES, fleet: Array.from({ length: 12 }, (_, i) => ({ type: `m${i}`, name: `M${i}`, length: 10 })) };
+    expect(() => validateSetting('game.defaultRules', huge)).toThrow(CliError);
+  });
+  it('parses setting values as JSON or plain strings', () => {
+    expect(parseSettingValue('24')).toBe(24);
+    expect(parseSettingValue('"members"')).toBe('members');
+    expect(parseSettingValue('members')).toBe('members');
+    expect(parseSettingValue('{"a":1}')).toEqual({ a: 1 });
+  });
+  it('admin main rejects invalid input with exit 2 before touching D1', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      expect((await adminMain(['player', 'suspend', 'NOT/VALID'])).exitCode).toBe(EXIT.USAGE);
+      expect((await adminMain(['game', 'inspect', '2026-13'])).exitCode).toBe(EXIT.USAGE);
+      expect((await adminMain(['frobnicate'])).exitCode).toBe(EXIT.USAGE);
+      expect((await adminMain(['status', '--env', 'staging'])).exitCode).toBe(EXIT.USAGE);
+      expect((await adminMain(['status', '--env', 'remote', '--persist-to', 'x'])).exitCode).toBe(EXIT.USAGE);
+    } finally {
+      err.mockRestore();
+    }
+  });
+  it('maps errors to exit codes', () => {
+    expect(describeError(new CliError('X', 'y', EXIT.REFUSED)).exitCode).toBe(3);
+    expect(describeError(new Error('wrangler d1 execute failed (exit 1): boom')).exitCode).toBe(4);
+  });
+});
+
+describe('restore / backup helpers', () => {
+  it('drops children before parents, unknown tables first', () => {
+    const stmts = dropStatements(['players', 'qsos', 'games', 'd1_migrations', 'custom', 'game_results']);
+    const order = stmts.map((s) => /"(.+)"/.exec(s)![1]);
+    expect(order).toEqual(['custom', 'game_results', 'qsos', 'games', 'players', 'd1_migrations']);
+  });
+  it('derives manifest paths', () => {
+    expect(manifestPathFor('backups/wm-x.sql')).toBe('backups/wm-x.manifest.json');
+    expect(manifestPathFor('backups/wm-x.wmbak')).toBe('backups/wm-x.manifest.json');
+  });
+  it('renders tables', () => {
+    expect(table([])).toBe('(none)');
+    expect(table([{ a: 1, b: null }])).toContain('—');
+  });
+});

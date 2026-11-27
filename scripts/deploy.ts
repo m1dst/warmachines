@@ -1,0 +1,70 @@
+/**
+ * npm run deploy — non-interactive, idempotent deployment of an EXISTING installation
+ * (used by GitHub Actions and by organisers after pulling updates):
+ *   resolve D1 by name → render wrangler.jsonc → apply forward-only migrations → build →
+ *   deploy (uploading IP_HASH_SALT only if missing) → smoke checks.
+ * Inputs: --installation-id | WM_INSTALLATION_ID | .wm/installation.json;
+ *         CLOUDFLARE_API_TOKEN (CI) or a Wrangler login; CLOUDFLARE_ACCOUNT_ID (optional).
+ * Flags: --skip-build, --skip-smoke, --dry-run (bundle + validate only; no account needed).
+ */
+import { appendFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { bool, parseArgs, str } from './lib/args.js';
+import { findD1, whoami } from './lib/cloudflare.js';
+import { LOCAL_DB_ID, packageVersion, readManifest, renderWranglerConfig, writeManifest, isValidInstallationId } from './lib/manifest.js';
+import { applyRemoteMigrations, buildFrontend, buildId, deploy, writeProductionConfig } from './lib/provision.js';
+import { printSmoke, runSmoke, waitForHealthy } from './lib/smoke.js';
+import { wrangler } from './lib/wrangler.js';
+
+async function main(): Promise<void> {
+  const args = parseArgs();
+  const manifest = readManifest();
+  const installationId = str(args, 'installation-id') ?? process.env.WM_INSTALLATION_ID ?? manifest?.installationId;
+  if (!installationId || !isValidInstallationId(installationId)) throw new Error('No installation id. Pass --installation-id, set WM_INSTALLATION_ID, or run `npm run setup` first.');
+  const databaseName = `${installationId}-db`;
+
+  if (bool(args, 'dry-run')) {
+    // Validates the Worker bundle and assets without touching any Cloudflare account.
+    const config = join(process.cwd(), 'wrangler.dryrun.generated.jsonc');
+    writeFileSync(config, renderWranglerConfig({ workerName: installationId, databaseName, databaseId: LOCAL_DB_ID, environment: 'production', installationId, appVersion: packageVersion(), buildId: buildId() }));
+    if (!bool(args, 'skip-build')) await buildFrontend();
+    await wrangler(['deploy', '-c', config, '--dry-run', '--outdir', join('.wrangler', 'dryrun')], { inherit: true });
+    console.log('✓ Dry run succeeded: Worker bundles and assets validate.');
+    return;
+  }
+
+  const who = await whoami();
+  if (!who.loggedIn) throw new Error('Not authenticated to Cloudflare. Set CLOUDFLARE_API_TOKEN (CI) or run `npx wrangler login`.');
+  const accountId = process.env.CLOUDFLARE_ACCOUNT_ID ?? manifest?.accountId ?? (who.accounts.length === 1 ? who.accounts[0]!.id : undefined);
+  const env = accountId ? { CLOUDFLARE_ACCOUNT_ID: accountId } : {};
+  const db = await findD1(databaseName, env);
+  if (!db) throw new Error(`D1 database "${databaseName}" not found in this account. Run \`npm run setup\` once to create the installation.`);
+  console.log(`• Installation ${installationId}, database ${db.name}`);
+  const config = writeProductionConfig({ workerName: installationId, databaseName, databaseId: db.uuid, accountId, installationId });
+
+  console.log('• Applying migrations (forward-only)…');
+  await applyRemoteMigrations(config);
+  if (!bool(args, 'skip-build')) await buildFrontend();
+  console.log('• Deploying…');
+  const { url, uploadedSecrets } = await deploy(config);
+  const workerUrl = url ?? manifest?.workerUrl;
+  if (uploadedSecrets.length) console.log(`• Uploaded missing secrets: ${uploadedSecrets.join(', ')}`);
+  console.log(`✓ Deployed ${packageVersion()} to ${workerUrl ?? '(URL unknown)'}`);
+
+  let ok = true;
+  if (!bool(args, 'skip-smoke') && workerUrl) {
+    console.log('• Smoke checks:');
+    await waitForHealthy(workerUrl);
+    ok = printSmoke(await runSmoke(workerUrl, { version: packageVersion() }));
+  }
+  if (manifest) writeManifest({ ...manifest, workerUrl: workerUrl ?? manifest.workerUrl, lastDeploy: { at: new Date().toISOString(), version: packageVersion(), build: buildId(), url: workerUrl ?? undefined } });
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### War Machines deployed\n\n- Version: ${packageVersion()} (${buildId()})\n- URL: ${workerUrl ?? 'unknown'}\n- Smoke checks: ${ok ? 'passed ✅' : 'FAILED ❌'}\n`);
+  }
+  if (!ok) process.exitCode = 1;
+}
+
+main().catch((e: unknown) => {
+  console.error(`Deploy failed: ${e instanceof Error ? e.message : String(e)}`);
+  process.exit(1);
+});

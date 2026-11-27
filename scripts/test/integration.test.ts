@@ -1,0 +1,184 @@
+/**
+ * End-to-end organiser workflow against isolated local D1 state directories (Miniflare via
+ * `wrangler --persist-to`). Never touches .wrangler/state or any remote resource.
+ */
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { monthIdOf, monthWindow } from '@war-machines/shared';
+import { accessKeyVerifier, recoveryCodeVerifier } from '../../apps/worker/src/auth/crypto.js';
+import { D1, sql } from '../lib/d1.js';
+import { main as admin, type VerifyReport } from '../admin.js';
+import { main as backup, rowCounts } from '../backup.js';
+import { main as restore } from '../restore.js';
+
+const root = mkdtempSync(join(tmpdir(), 'wm-it-'));
+const stateA = join(root, 'a');
+const stateB = join(root, 'b');
+const backupDir = join(root, 'backups');
+const now = Math.floor(Date.now() / 1000);
+const gameId = monthIdOf(now);
+const start = monthWindow(gameId)!.start;
+const dbA = new D1({ target: 'local', persistTo: stateA });
+const dbB = new D1({ target: 'local', persistTo: stateB });
+const A = ['--persist-to', stateA];
+
+async function run(...argv: string[]) {
+  return admin([...argv, ...A]);
+}
+
+let ids: { del: number; keep: number };
+
+beforeAll(async () => {
+  vi.spyOn(console, 'log').mockImplementation(() => undefined);
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  await dbA.applyMigrations();
+  const v1 = (await accessKeyVerifier('A'.repeat(26)))!;
+  const v2 = (await accessKeyVerifier('B'.repeat(26)))!;
+  await dbA.exec([
+    sql`INSERT INTO players (id, callsign, status, created_at, updated_at) VALUES (1, 'DL1ABC', 'active', ${now}, ${now})`,
+    sql`INSERT INTO players (id, callsign, status, created_at, updated_at) VALUES (2, 'DL2XYZ', 'active', ${now}, ${now})`,
+    sql`INSERT INTO credentials (player_id, kind, verifier, created_at) VALUES (1, 'access_key', ${v1}, ${now})`,
+    sql`INSERT INTO credentials (player_id, kind, verifier, created_at) VALUES (2, 'access_key', ${v2}, ${now})`,
+    sql`INSERT INTO sessions (player_id, token_hash, created_at, expires_at, last_seen_at) VALUES (2, 'h1', ${now}, ${now + 86400}, ${now})`,
+    sql`INSERT INTO sessions (player_id, token_hash, created_at, expires_at, last_seen_at) VALUES (2, 'h2', ${now}, ${now + 86400}, ${now})`,
+    sql`INSERT INTO sessions (player_id, token_hash, created_at, expires_at, last_seen_at) VALUES (1, 'h3', ${now}, ${now + 86400}, ${now})`,
+    sql`INSERT INTO imports (id, player_id, client_token, mode, batch_count, created_at, updated_at) VALUES ('imp1', 1, 't1', 'merge', 1, ${now}, ${now})`,
+    sql`INSERT INTO import_batches (import_id, batch_index, record_count, accepted, duplicate, rejected, received_at) VALUES ('imp1', 0, 5, 5, 0, 0, ${now})`,
+  ]);
+  ids = { del: 1, keep: 2 };
+}, 60_000);
+
+afterAll(() => {
+  vi.restoreAllMocks();
+  rmSync(root, { recursive: true, force: true });
+});
+
+describe('organiser workflow on isolated local D1', () => {
+  it('prepares a game, rebuilds and verifies results, handles disputes', async () => {
+    const prep = await run('game', 'prepare', gameId);
+    expect(prep.exitCode).toBe(0);
+    expect(prep.data).toMatchObject({ created: true, id: gameId });
+    expect((await run('game', 'prepare', gameId)).data).toMatchObject({ created: false });
+
+    const locs = ['JO62', 'JN58', 'JO31', null, 'JO62', 'IO91', 'JN47', 'JO50', 'JN69', 'JO40'];
+    const qsos = locs.flatMap((loc, i) => [
+      sql`INSERT INTO qsos (player_id, game_id, fingerprint, station_callsign, station_source, worked_callsign, qso_at, band, mode, locator, first_import_id, last_import_id, created_at)
+          VALUES (1, ${gameId}, ${`f1-${i}`}, 'DL1ABC', 'station_callsign', ${`G${i}AA`}, ${start + 60 * (i + 1)}, '20m', 'FT8', ${loc}, 'imp1', 'imp1', ${now})`,
+      sql`INSERT INTO qsos (player_id, game_id, fingerprint, station_callsign, station_source, worked_callsign, qso_at, band, mode, locator, first_import_id, last_import_id, created_at)
+          VALUES (2, ${gameId}, ${`f2-${i}`}, 'DL2XYZ', 'station_callsign', ${`F${i}BB`}, ${start + 90 * (i + 1)}, '40m', 'FT8', ${locs[(i + 3) % locs.length]}, 'imp2', 'imp2', ${now})`,
+    ]);
+    await dbA.exec(qsos);
+
+    expect((await run('game', 'rebuild', gameId)).data).toMatchObject({ players: 2 });
+    const v = await run('game', 'verify', gameId);
+    expect(v.exitCode).toBe(0);
+    expect((v.data as VerifyReport).playersChecked).toBe(2);
+    expect((v.data as VerifyReport).fleet).toEqual({ commitmentOk: true, layoutOk: true });
+
+    await dbA.exec([sql`UPDATE game_results SET score = score + 1 WHERE game_id = ${gameId} AND player_id = 2`]);
+    const bad = await run('game', 'verify', gameId);
+    expect(bad.exitCode).toBe(1);
+    expect((bad.data as VerifyReport).differences.some((d) => d.field === 'score' && d.playerId === 2)).toBe(true);
+    await run('game', 'rebuild', gameId);
+    expect((await run('game', 'verify', gameId)).exitCode).toBe(0);
+
+    const d = await run('game', 'dispute', gameId, 'DL1ABC');
+    expect(d.exitCode).toBe(0);
+    const outcomes = (d.data as { outcomes: { kind: string }[] }).outcomes;
+    expect(outcomes).toHaveLength(10);
+    expect(outcomes.map((o) => o.kind)).toContain('missing_locator');
+    expect(outcomes.map((o) => o.kind)).toContain('duplicate_square');
+  }, 120_000);
+
+  it('issues a recovery code: verifier stored, sessions revoked, code never stored in plaintext', async () => {
+    const r = await run('recovery', 'issue', 'DL2XYZ');
+    expect(r.exitCode).toBe(0);
+    const code = (r.data as { recoveryCode: string }).recoveryCode;
+    expect(code).toMatch(/^WM-([0-9A-Z]{4}-){6}[0-9A-Z]{2}$/);
+    const cred = await dbA.first<{ verifier: string; created_by: string; expires_at: number; revoked_at: number | null }>(
+      sql`SELECT verifier, created_by, expires_at, revoked_at FROM credentials WHERE player_id = ${ids.keep} AND kind = 'recovery_code'`,
+    );
+    expect(cred?.verifier).toBe(await recoveryCodeVerifier(code));
+    expect(cred?.created_by).toBe('organiser');
+    expect(cred!.expires_at - now).toBeGreaterThanOrEqual(72 * 3600 - 5);
+    expect(cred!.expires_at - now).toBeLessThanOrEqual(72 * 3600 + 120);
+    const live = await dbA.first<{ n: number }>(sql`SELECT COUNT(*) AS n FROM sessions WHERE player_id = ${ids.keep} AND revoked_at IS NULL`);
+    expect(live?.n).toBe(0);
+    const leaked = await dbA.first<{ n: number }>(sql`SELECT COUNT(*) AS n FROM audit_log WHERE details_json LIKE ${`%${code.slice(3, 12)}%`}`);
+    expect(leaked?.n).toBe(0);
+    // A second issue supersedes the first unused code.
+    await run('recovery', 'issue', 'DL2XYZ');
+    const codes = await dbA.query<{ revoked_at: number | null }>(sql`SELECT revoked_at FROM credentials WHERE player_id = ${ids.keep} AND kind = 'recovery_code' ORDER BY id`);
+    expect(codes.map((c) => c.revoked_at === null)).toEqual([false, true]);
+  }, 60_000);
+
+  it('enforces alias uniqueness and settings validation', async () => {
+    expect((await run('alias', 'add', 'DL2XYZ', 'DL3ALT')).exitCode).toBe(0);
+    expect((await run('alias', 'add', 'DL1ABC', 'DL3ALT')).exitCode).toBe(3);
+    expect((await run('alias', 'add', 'DL1ABC', 'DL2XYZ')).exitCode).toBe(3);
+    expect((await run('registration', 'mode', 'allowlist')).exitCode).toBe(0);
+    expect((await run('settings', 'set', 'retention.qsoMonths', '500')).exitCode).toBe(2);
+    const s = await dbA.first<{ value_json: string }>("SELECT value_json FROM settings WHERE key = 'registration.mode'");
+    expect(s?.value_json).toBe('"allowlist"');
+  }, 60_000);
+
+  it('finalises early, refuses rebuild, deletes a player per C-14 and reports them as not replayable', async () => {
+    expect((await run('game', 'finalise', gameId)).exitCode).toBe(3); // window still open
+    expect((await run('game', 'finalise', gameId, '--allow-early', '--confirm', 'wrong')).exitCode).toBe(3);
+    const fin = await run('game', 'finalise', gameId, '--allow-early', '--confirm', gameId);
+    expect(fin.exitCode).toBe(0);
+    expect((await run('game', 'rebuild', gameId)).exitCode).toBe(3);
+
+    expect((await run('player', 'delete', 'DL1ABC', '--yes')).exitCode).toBe(3); // no typed confirmation
+    const del = await run('player', 'delete', 'DL1ABC', '--yes', '--confirm', 'DL1ABC');
+    expect(del.exitCode).toBe(0);
+    const p = await dbA.first<{ callsign: string; status: string; display_name: string | null }>(sql`SELECT callsign, status, display_name FROM players WHERE id = ${ids.del}`);
+    expect(p).toEqual({ callsign: `DELETED-${ids.del}`, status: 'deleted', display_name: null });
+    const left = await dbA.first<Record<string, number>>(
+      sql`SELECT (SELECT COUNT(*) FROM qsos WHERE player_id = ${ids.del}) AS qsos, (SELECT COUNT(*) FROM credentials WHERE player_id = ${ids.del}) AS creds,
+                 (SELECT COUNT(*) FROM sessions WHERE player_id = ${ids.del}) AS sessions, (SELECT COUNT(*) FROM imports WHERE player_id = ${ids.del}) AS imports,
+                 (SELECT COUNT(*) FROM import_batches) AS batches, (SELECT COUNT(*) FROM game_results WHERE player_id = ${ids.del} AND final_rank IS NOT NULL) AS standings`,
+    );
+    expect(left).toEqual({ qsos: 0, creds: 0, sessions: 0, imports: 0, batches: 0, standings: 1 });
+    const audit = await dbA.first<{ subject: string; details_json: string }>("SELECT subject, details_json FROM audit_log WHERE action = 'player.deleted'");
+    expect(audit?.subject).toBe(`player:${ids.del}`);
+    expect(audit?.details_json).not.toContain('DL1ABC');
+
+    // ADR-0013: the deleted player's purged QSOs are "not replayable", not a mismatch.
+    const v = await run('game', 'verify', gameId);
+    expect(v.exitCode).toBe(0);
+    const rep = v.data as VerifyReport;
+    expect(rep.notReplayable).toEqual([{ player: `DELETED-${ids.del}`, playerId: ids.del, reason: 'deleted' }]);
+    expect(rep.playersChecked).toBe(1);
+  }, 120_000);
+
+  it('backs up (encrypted) and restores into a fresh database with identical data', async () => {
+    process.env.WM_BACKUP_PASSPHRASE = 'integration-test-passphrase';
+    try {
+      expect(await backup([...A, '--out', backupDir, '--encrypt'])).toBe(0);
+      const files = readdirSync(backupDir);
+      const wmbak = files.find((f) => f.endsWith('.wmbak'));
+      expect(wmbak).toBeDefined();
+      expect(files.some((f) => f.endsWith('.sql'))).toBe(false); // plaintext removed
+      expect(files.some((f) => f.endsWith('.manifest.json'))).toBe(true);
+
+      expect(await restore(['--file', join(backupDir, wmbak!), '--persist-to', stateB])).toBe(0);
+      const [ca, cb] = [await rowCounts(dbA), await rowCounts(dbB)];
+      expect({ ...cb, audit_log: cb.audit_log! - 1 }).toEqual(ca); // restore adds one audit row
+      const verifiers = async (db: D1) => db.query('SELECT id, player_id, kind, verifier, revoked_at FROM credentials ORDER BY id');
+      expect(await verifiers(dbB)).toEqual(await verifiers(dbA));
+      const games = async (db: D1) => db.query('SELECT * FROM games ORDER BY id');
+      expect(await games(dbB)).toEqual(await games(dbA));
+
+      // A populated target is refused without --force-overwrite.
+      expect(await restore(['--file', join(backupDir, wmbak!), '--persist-to', stateB])).toBe(3);
+      // Wrong passphrase fails cleanly.
+      process.env.WM_BACKUP_PASSPHRASE = 'not-the-right-passphrase';
+      expect(await restore(['--file', join(backupDir, wmbak!), '--persist-to', join(root, 'c')])).toBe(3);
+    } finally {
+      delete process.env.WM_BACKUP_PASSPHRASE;
+    }
+  }, 120_000);
+});
