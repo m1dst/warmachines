@@ -34,7 +34,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "migrations:check": "tsx scripts/check-migrations.ts",
-    "traceability": "tsx scripts/traceability.ts"
+    "traceability": "tsx scripts/traceability.ts",
+    "fixtures": "tsx scripts/make-fixtures.ts"
   },
   "devDependencies": {
     "@cloudflare/vitest-pool-workers": "^0.23.0",
