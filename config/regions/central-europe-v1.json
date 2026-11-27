@@ -1,0 +1,8 @@
+{
+  "id": "central-europe-v1",
+  "name": "Central Europe (2°E–22°E, 43°N–53°N)",
+  "west": 2,
+  "north": 53,
+  "cols": 10,
+  "rows": 10
+}

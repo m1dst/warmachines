@@ -1,0 +1,12 @@
+{
+  "name": "@war-machines/worker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "scripts": { "typecheck": "tsc -p tsconfig.json" },
+  "dependencies": {
+    "@war-machines/shared": "1.0.0",
+    "@war-machines/game-engine": "1.0.0"
+  }
+}

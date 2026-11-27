@@ -1,0 +1,69 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`PRNG > pins the reference sequence (cross-platform determinism guard) 1`] = `
+[
+  3889679457,
+  1963856781,
+  1857022067,
+  2331524593,
+]
+`;
+
+exports[`fleet generation > pins a golden layout for the default rules 1`] = `
+[
+  {
+    "cells": [
+      28,
+      29,
+    ],
+    "length": 2,
+    "name": "Tank",
+    "ordinal": 0,
+    "type": "tank",
+  },
+  {
+    "cells": [
+      67,
+      68,
+    ],
+    "length": 2,
+    "name": "Artillery Battery",
+    "ordinal": 1,
+    "type": "artillery",
+  },
+  {
+    "cells": [
+      45,
+      46,
+      47,
+    ],
+    "length": 3,
+    "name": "Fighter Squadron",
+    "ordinal": 2,
+    "type": "fighter",
+  },
+  {
+    "cells": [
+      51,
+      61,
+      71,
+    ],
+    "length": 3,
+    "name": "Missile Launcher",
+    "ordinal": 3,
+    "type": "missile",
+  },
+  {
+    "cells": [
+      4,
+      5,
+      6,
+      7,
+    ],
+    "length": 4,
+    "name": "Command Vehicle",
+    "ordinal": 4,
+    "type": "command",
+  },
+]
+`;

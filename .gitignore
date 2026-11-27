@@ -45,3 +45,6 @@ Thumbs.db
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# Downloaded public-domain source data (regenerated on demand)
+data/natural-earth/

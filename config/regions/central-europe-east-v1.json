@@ -1,0 +1,8 @@
+{
+  "id": "central-europe-east-v1",
+  "name": "Central Europe, east-shifted (6°E–26°E, 44°N–54°N)",
+  "west": 6,
+  "north": 54,
+  "cols": 10,
+  "rows": 10
+}

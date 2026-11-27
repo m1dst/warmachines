@@ -1,0 +1,5 @@
+{
+  "$comment": "Manual eligibility overrides for region central-europe-v1. Each entry needs a reason. Re-run `npm run mask:generate` after editing.",
+  "regionId": "central-europe-v1",
+  "overrides": {}
+}

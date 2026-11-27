@@ -1,0 +1,110 @@
+/**
+ * Game rules: defaults, presets and validation. Every game stores an immutable snapshot
+ * (ADR-0006). Fleet sizes and scoring are provisional and fully configurable.
+ */
+import { canonicalJson, sha256Hex, type GameRules, type MachineSpec } from '@war-machines/shared';
+import defaultMask from './defaults/central-europe-v1.mask.json' with { type: 'json' };
+import { CENTRAL_EUROPE_REGION, RegionError, validateMask, validateRegion } from './region.js';
+import { ENGINE_VERSION, RULES_VERSION } from './version.js';
+
+export class RulesError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'RulesError';
+  }
+}
+
+export const FLEET_PRESETS: Readonly<Record<string, MachineSpec[]>> = {
+  /** Initial provisional fleet from the master spec: 14 cells. */
+  'standard-14': [
+    { type: 'tank', name: 'Tank', length: 2 },
+    { type: 'artillery', name: 'Artillery Battery', length: 2 },
+    { type: 'fighter', name: 'Fighter Squadron', length: 3 },
+    { type: 'missile', name: 'Missile Launcher', length: 3 },
+    { type: 'command', name: 'Command Vehicle', length: 4 },
+  ],
+  /** Earlier research fleet: 17 cells, found very hard to clear. */
+  'classic-17': [
+    { type: 'tank', name: 'Tank', length: 2 },
+    { type: 'artillery', name: 'Artillery Battery', length: 3 },
+    { type: 'fighter', name: 'Fighter Squadron', length: 3 },
+    { type: 'missile', name: 'Missile Launcher', length: 4 },
+    { type: 'command', name: 'Command Vehicle', length: 5 },
+  ],
+  /** Easier variant for small clubs / low activity: 12 cells. */
+  'light-12': [
+    { type: 'tank', name: 'Tank', length: 2 },
+    { type: 'artillery', name: 'Artillery Battery', length: 2 },
+    { type: 'fighter', name: 'Fighter Squadron', length: 2 },
+    { type: 'missile', name: 'Missile Launcher', length: 3 },
+    { type: 'command', name: 'Command Vehicle', length: 3 },
+  ],
+  /** Very easy variant: 10 cells. */
+  'skirmish-10': [
+    { type: 'tank', name: 'Tank', length: 2 },
+    { type: 'artillery', name: 'Artillery Battery', length: 2 },
+    { type: 'fighter', name: 'Fighter Squadron', length: 2 },
+    { type: 'missile', name: 'Missile Launcher', length: 2 },
+    { type: 'command', name: 'Command Vehicle', length: 2 },
+  ],
+};
+
+export const DEFAULT_MASK = defaultMask as GameRules['mask'];
+
+export const DEFAULT_RULES: GameRules = Object.freeze({
+  rulesVersion: RULES_VERSION,
+  engineVersion: ENGINE_VERSION,
+  qsoAllowance: 250,
+  fleet: FLEET_PRESETS['standard-14']!,
+  scoring: { hitPoints: 1, destroyBonus: 5 },
+  placement: { noTouch: false },
+  submissionGraceDays: 3,
+  revealFleetOnCompletion: true,
+  region: CENTRAL_EUROPE_REGION,
+  mask: DEFAULT_MASK,
+}) as GameRules;
+
+const MACHINE_TYPE_RE = /^[a-z][a-z0-9-]{0,31}$/;
+
+/** Validates a rules object; throws RulesError with a human-readable message. */
+export function validateRules(rules: GameRules): void {
+  if (typeof rules !== 'object' || rules === null) throw new RulesError('Rules must be an object');
+  if (!/^\d+\.\d+\.\d+$/.test(rules.rulesVersion ?? '')) throw new RulesError('rulesVersion must be semver');
+  if (!/^\d+\.\d+\.\d+$/.test(rules.engineVersion ?? '')) throw new RulesError('engineVersion must be semver');
+  if (rules.engineVersion.split('.')[0] !== ENGINE_VERSION.split('.')[0])
+    throw new RulesError(`Engine major version ${rules.engineVersion} is not supported by engine ${ENGINE_VERSION}`);
+  if (!Number.isInteger(rules.qsoAllowance) || rules.qsoAllowance < 1 || rules.qsoAllowance > 5000)
+    throw new RulesError('qsoAllowance must be an integer 1–5000');
+  if (!Array.isArray(rules.fleet) || rules.fleet.length < 1 || rules.fleet.length > 12)
+    throw new RulesError('fleet must contain 1–12 machines');
+  const types = new Set<string>();
+  for (const m of rules.fleet) {
+    if (!MACHINE_TYPE_RE.test(m.type ?? '')) throw new RulesError(`Invalid machine type "${m.type}"`);
+    if (types.has(m.type)) throw new RulesError(`Duplicate machine type "${m.type}"`);
+    types.add(m.type);
+    if (typeof m.name !== 'string' || m.name.length < 1 || m.name.length > 40) throw new RulesError('Machine name must be 1–40 chars');
+    if (!Number.isInteger(m.length) || m.length < 1 || m.length > 10) throw new RulesError('Machine length must be 1–10');
+  }
+  const s = rules.scoring;
+  if (!s || !Number.isInteger(s.hitPoints) || s.hitPoints < 0 || s.hitPoints > 100) throw new RulesError('scoring.hitPoints must be 0–100');
+  if (!Number.isInteger(s.destroyBonus) || s.destroyBonus < 0 || s.destroyBonus > 1000) throw new RulesError('scoring.destroyBonus must be 0–1000');
+  if (typeof rules.placement?.noTouch !== 'boolean') throw new RulesError('placement.noTouch must be boolean');
+  if (!Number.isInteger(rules.submissionGraceDays) || rules.submissionGraceDays < 0 || rules.submissionGraceDays > 28)
+    throw new RulesError('submissionGraceDays must be 0–28');
+  if (typeof rules.revealFleetOnCompletion !== 'boolean') throw new RulesError('revealFleetOnCompletion must be boolean');
+  try {
+    validateRegion(rules.region);
+    validateMask(rules.mask, rules.region);
+  } catch (e) {
+    if (e instanceof RegionError) throw new RulesError(e.message);
+    throw e;
+  }
+}
+
+export async function rulesHash(rules: GameRules): Promise<string> {
+  return sha256Hex(canonicalJson(rules));
+}
+
+export function totalFleetCells(rules: GameRules): number {
+  return rules.fleet.reduce((a, m) => a + m.length, 0);
+}
