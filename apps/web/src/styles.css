@@ -882,7 +882,7 @@ details summary {
   display: block;
   max-width: 60vw;
   height: auto;
-  margin: 0 0 12px;
+  margin: 0 auto 16px;
   filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.55));
 }
 @keyframes sweep {

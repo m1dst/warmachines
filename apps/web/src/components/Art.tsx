@@ -30,39 +30,39 @@ export function Emblem({ size = 220, className }: { size?: number; className?: s
       return `${(200 + r * Math.cos(a)).toFixed(1)},${(200 + r * Math.sin(a)).toFixed(1)}`;
     }).join(' ');
   return (
-    <svg viewBox="0 0 400 400" width={size} height={size} className={className} role="img" aria-labelledby={`${id}-t`}>
+    <svg viewBox="30 30 340 340" width={size} height={size} className={className} role="img" aria-labelledby={`${id}-t`}>
       <title id={`${id}-t`}>War Machines</title>
       <defs>
         <clipPath id={`${id}-scope`}>
-          <circle cx="200" cy="200" r="98" />
+          <circle cx="200" cy="200" r="87" />
         </clipPath>
-        <path id={`${id}-top`} d="M60 200A140 140 0 0 1 340 200" />
-        <path id={`${id}-bottom`} d="M38 200A162 162 0 0 0 362 200" />
+        <path id={`${id}-top`} d="M92 200A108 108 0 0 1 308 200" />
+        <path id={`${id}-bottom`} d="M77 200A123 123 0 0 0 323 200" />
       </defs>
-      <polygon points={octagon(196)} fill="var(--c-bg2)" stroke="var(--c-accent)" strokeWidth="8" strokeLinejoin="round" />
-      <polygon points={octagon(180)} fill="none" stroke="var(--c-accent)" strokeWidth="2" opacity=".55" strokeLinejoin="round" />
-      <text fill="var(--c-text)" fontFamily="var(--font-display)" fontSize="33" letterSpacing="1">
+      <polygon points={octagon(166)} fill="var(--c-bg2)" stroke="var(--c-accent)" strokeWidth="7" strokeLinejoin="round" />
+      <polygon points={octagon(152)} fill="none" stroke="var(--c-accent)" strokeWidth="2" opacity=".55" strokeLinejoin="round" />
+      <text fill="var(--c-text)" fontFamily="var(--font-display)" fontSize="29" letterSpacing="1">
         <textPath href={`#${id}-top`} startOffset="50%" textAnchor="middle">
           WAR MACHINES
         </textPath>
       </text>
-      <text fill="var(--c-amber)" fontFamily="var(--font-display)" fontSize="15" letterSpacing="3">
+      <text fill="var(--c-amber)" fontFamily="var(--font-display)" fontSize="16" letterSpacing="2.5">
         <textPath href={`#${id}-bottom`} startOffset="50%" textAnchor="middle">
           HUNT THE HIDDEN FLEET
         </textPath>
       </text>
-      <path d="M44 200l6-4 6 4-6 4zM344 200l6-4 6 4-6 4z" fill="var(--c-amber)" />
-      <circle cx="200" cy="200" r="102" fill="var(--c-scope)" stroke="var(--c-accent)" strokeWidth="5" />
+      <path d="M76 200l6-4 6 4-6 4zM312 200l6-4 6 4-6 4z" fill="var(--c-amber)" />
+      <circle cx="200" cy="200" r="90" fill="var(--c-scope)" stroke="var(--c-accent)" strokeWidth="5" />
       <g clipPath={`url(#${id}-scope)`}>
         <path d={grid.join('')} stroke="var(--c-accent)" strokeWidth="1" opacity=".22" />
         <path d="M200 98V302M98 200H302" stroke="var(--c-accent)" strokeWidth="1.5" opacity=".5" />
-        <circle cx="200" cy="200" r="66" fill="none" stroke="var(--c-accent)" strokeWidth="1.5" opacity=".45" />
-        <circle cx="200" cy="200" r="33" fill="none" stroke="var(--c-accent)" strokeWidth="1.5" opacity=".35" />
-        <path className="emblem-sweep" d="M200 200L272 128A102 102 0 0 1 302 200Z" fill="var(--c-accent)" opacity=".3" />
-        <circle cx="246" cy="152" r="6" fill="var(--c-amber)" />
-        <circle cx="152" cy="168" r="4" fill="var(--c-amber)" opacity=".75" />
-        <path d="M224 222l12 12M236 222l-12 12" stroke="var(--c-red)" strokeWidth="4" strokeLinecap="round" />
-        <path d={SILHOUETTES.tank} transform="translate(150 222) scale(1.55)" fill="var(--c-accent)" />
+        <circle cx="200" cy="200" r="58" fill="none" stroke="var(--c-accent)" strokeWidth="1.5" opacity=".45" />
+        <circle cx="200" cy="200" r="29" fill="none" stroke="var(--c-accent)" strokeWidth="1.5" opacity=".35" />
+        <path className="emblem-sweep" d="M200 200L264 136A90 90 0 0 1 290 200Z" fill="var(--c-accent)" opacity=".3" />
+        <circle cx="240" cy="158" r="5.5" fill="var(--c-amber)" />
+        <circle cx="158" cy="172" r="3.5" fill="var(--c-amber)" opacity=".75" />
+        <path d="M220 216l11 11M231 216l-11 11" stroke="var(--c-red)" strokeWidth="4" strokeLinecap="round" />
+        <path d={SILHOUETTES.tank} transform="translate(158 224) scale(1.3)" fill="var(--c-accent)" />
       </g>
     </svg>
   );
