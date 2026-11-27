@@ -6,7 +6,7 @@ import { requirePrincipal } from '../auth/session.js';
 import { ApiError } from '../http/errors.js';
 import { json } from '../http/response.js';
 import type { RequestContext, Router } from '../http/router.js';
-import { ensureGame, getGame, maybeFinalise, toDetail, type GameRow } from '../services/games.js';
+import { ensureGame, getGame, maybeFinalise, loadRulesChanges, toDetail, type GameRow } from '../services/games.js';
 import { computeFor, loadPlayerQsos, scoringContext, upsertResultStatement } from '../services/results.js';
 import { leaderboardEntries } from './games.js';
 
@@ -33,7 +33,7 @@ async function myGame(c: RequestContext): Promise<Response> {
     .bind(g.id, p.playerId)
     .first<{ recalculated_at: number }>();
   const body: PlayerGameState = {
-    game: toDetail(g, c.now),
+    game: toDetail(g, c.now, await loadRulesChanges(c.env.DB, g)),
     counters: {
       eligibleQsos: result.eligibleQsos,
       consumedQsos: result.consumedQsos,

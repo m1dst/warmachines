@@ -6,6 +6,7 @@ import { useApp } from '../lib/app-state.js';
 import { ACHIEVEMENT_LABELS, plural, utc } from '../lib/format.js';
 import { Link, useRouter } from '../lib/router.js';
 import { Board, Legend } from '../components/Board.js';
+import { NextMonthRules, RulesChangedNotice, RulesSummary } from '../components/Rules.js';
 import { MachineIcon } from '../components/Art.js';
 import { UploadFlow } from '../features/upload/UploadFlow.js';
 
@@ -114,11 +115,14 @@ export function MyBoard() {
       </div>
       {loading && !data ? <Loading what="your board" /> : null}
       {error ? <ErrorNote error={error} /> : null}
+      {data ? <RulesChangedNotice game={data.game} /> : null}
       {data ? (
         <div className="boardpage">
           <div className="boardpage__main">
             <Board rules={data.game.rules} cells={data.cells} caption={`${principal.callsign} · ${data.game.name}`} />
             <Legend />
+            <RulesSummary game={data.game} />
+            {data.game.id === config?.currentGameId ? <NextMonthRules current={data.game} /> : null}
           </div>
           <aside className="boardpage__side" aria-label="Progress">
             <div className="scorecard">
@@ -154,7 +158,7 @@ export function MyBoard() {
                 <li key={m.ordinal} className={`fleet__item${m.destroyed ? ' fleet__item--destroyed' : ''}`}>
                   <MachineIcon type={m.type} size={32} />
                   <span>
-                    <strong>{m.name}</strong> ({m.length}) — {m.destroyed ? 'Destroyed ✓' : 'Hidden'}
+                    <strong>{m.name}</strong> ({m.length}) - {m.destroyed ? 'Destroyed ✓' : 'Hidden'}
                   </span>
                 </li>
               ))}
@@ -280,7 +284,7 @@ export function Leaderboard() {
           <p className="muted">
             {data.game.name} · {plural(data.entries.length, 'ranked operator')} ·{' '}
             {data.provisional ? (
-              <span className="tag tag--amber">Provisional — results can change until uploads close {utc(data.game.submissionClosesAt)}</span>
+              <span className="tag tag--amber">Provisional - results can change until uploads close {utc(data.game.submissionClosesAt)}</span>
             ) : (
               <span className="tag">Final</span>
             )}
@@ -349,17 +353,19 @@ export function HistoryGame({ id }: { id: string }) {
     <section>
       <h1 tabIndex={-1}>{g.name}</h1>
       <p className="muted">
-        {utc(g.startsAt, false)} – {utc(g.endsAt, false)} · state <strong>{g.state}</strong> · rules v{g.rules.rulesVersion}, engine v{g.engineVersion} ·
-        allowance {g.rules.qsoAllowance} · fleet {g.rules.fleet.map((m) => m.length).join('/')} · region {g.rules.region.id}
+        {utc(g.startsAt, false)} – {utc(g.endsAt, false)} · state <strong>{g.state}</strong> · rules v{g.rules.rulesVersion}, engine v{g.engineVersion} · fleet{' '}
+        {g.rules.fleet.map((m) => m.length).join('/')} · region {g.rules.region.id}
       </p>
+      <RulesChangedNotice game={g} />
+      <RulesSummary game={g} heading="What counted" />
       {fleet ? (
         <>
-          <Board rules={g.rules} cells={revealedBoard(fleet.machines, g.rules)} caption={`${g.name} — revealed fleet`} />
+          <Board rules={g.rules} cells={revealedBoard(fleet.machines, g.rules)} caption={`${g.name} - revealed fleet`} />
           <p className={`notice ${verified ? 'notice--ok' : verified === false ? 'notice--error' : ''}`}>
             {verified === null
               ? 'Verifying fleet commitment…'
               : verified
-                ? 'Fleet verified ✓ — recomputed from the revealed seed and matching the commitment published when the game started.'
+                ? 'Fleet verified ✓ - recomputed from the revealed seed and matching the commitment published when the game started.'
                 : 'Fleet verification failed.'}
           </p>
         </>

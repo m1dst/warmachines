@@ -59,7 +59,7 @@ export function Profile() {
         </div>
         <div>
           <dt>Approved aliases</dt>
-          <dd>{principal.aliases.length ? principal.aliases.join(', ') : 'None — ask your organiser to link contest or special-event callsigns'}</dd>
+          <dd>{principal.aliases.length ? principal.aliases.join(', ') : 'None - ask your organiser to link contest or special-event callsigns'}</dd>
         </div>
         <div>
           <dt>This session expires</dt>
@@ -106,7 +106,7 @@ export function Profile() {
               {imports.map((i) => (
                 <tr key={i.id}>
                   <td>{utc(i.createdAt)}</td>
-                  <td>{i.source ?? '—'}</td>
+                  <td>{i.source ?? '-'}</td>
                   <td>{i.mode === 'replace' ? `correction (${i.recordsRemoved} removed)` : 'add'}</td>
                   <td className="num">{i.recordsAccepted}</td>
                   <td className="num">{i.recordsDuplicate}</td>

@@ -41,7 +41,7 @@ export function KeyDialog({
         {title}
       </h2>
       <p id="key-desc">
-        This is shown <strong>only once</strong>. Save it now — you need it with your callsign <strong>{callsign}</strong> to sign in on another device. The
+        This is shown <strong>only once</strong>. Save it now - you need it with your callsign <strong>{callsign}</strong> to sign in on another device. The
         club cannot read it back; a lost key needs organiser recovery.
       </p>
       <p className="key" data-testid="access-key">

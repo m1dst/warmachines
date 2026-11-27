@@ -1,6 +1,6 @@
 /** Display helpers. All times are shown in UTC, as competition rules are UTC-based. */
 export function utc(iso: string | null | undefined, withTime = true): string {
-  if (!iso) return '—';
+  if (!iso) return '-';
   const d = new Date(iso);
   const date = d.toISOString().slice(0, 10);
   return withTime ? `${date} ${d.toISOString().slice(11, 16)} UTC` : date;

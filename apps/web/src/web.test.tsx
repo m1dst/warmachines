@@ -4,6 +4,7 @@ import type { GameDetail } from '@war-machines/shared';
 import { DEFAULT_RULES } from '@war-machines/game-engine';
 import { Board, emptyCells } from './components/Board.js';
 import { buildPreview, type ParsedFile } from './features/upload/importer.js';
+import { RulesChangedNotice, RulesSummary, describeRulesChange } from './components/Rules.js';
 
 afterEach(cleanup);
 
@@ -20,6 +21,7 @@ const game = (id: string): GameDetail => ({
   rules: DEFAULT_RULES,
   rulesHash: 'x',
   engineVersion: '1.0.0',
+  rulesChanges: [],
   fleetCommitment: 'c',
 });
 
@@ -42,6 +44,55 @@ describe('Board', () => {
     expect(document.activeElement?.getAttribute('aria-label')).toMatch(/^B1,/);
     fireEvent.click(document.activeElement!);
     expect(screen.getByText('JO22', { selector: '.mono' })).toBeTruthy();
+  });
+});
+
+describe('what counts', () => {
+  it('summarises a month from its own rules', () => {
+    render(<RulesSummary game={{ ...game('2026-12'), name: 'December 2026', rules: { ...DEFAULT_RULES, modes: ['FT8', 'FT4'] } }} />);
+    const box = screen.getByRole('region', { name: 'What counts in December 2026' });
+    expect(box.textContent).toContain('FT8 and FT4 only');
+    expect(box.textContent).toContain('Your earliest 250 QSOs');
+    expect(box.textContent).toContain('use no allowance');
+  });
+
+  it('describes older snapshots as FT8 only, with locators using allowance', () => {
+    const { modes: _m, locatorRequired: _l, ...legacy } = DEFAULT_RULES;
+    render(<RulesSummary game={{ ...game('2026-11'), rules: legacy }} />);
+    expect(screen.getByRole('region').textContent).toMatch(/FT8 only.*use allowance but never fire a shot/s);
+  });
+
+  it('announces rule changes and asks for a re-upload while the month is open', () => {
+    const changed = {
+      ...game('2026-11'),
+      name: 'November 2026',
+      rulesChanges: [
+        { at: '2026-11-27T08:00:00Z', rule: 'modes' as const, from: null, to: 'all' as const },
+        { at: '2026-11-27T09:00:00Z', rule: 'locatorRequired' as const, from: null, to: true },
+      ],
+    };
+    render(<RulesChangedNotice game={changed} />);
+    const note = screen.getByRole('note', { name: 'Rule changes for November 2026' });
+    expect(note.textContent).toContain('2026-11-27: Modes changed from FT8 only to any mode.');
+    expect(note.textContent).toContain('no longer use allowance');
+    expect(note.textContent).toContain('Upload your log again');
+    cleanup();
+    render(<RulesChangedNotice game={{ ...changed, state: 'completed' }} />);
+    expect(screen.getByRole('note').textContent).not.toContain('Upload your log again');
+    cleanup();
+    const { container } = render(<RulesChangedNotice game={game('2026-11')} />);
+    expect(container.textContent).toBe('');
+  });
+
+  it('says contacts were removed, not "upload again", when modes are narrowed', () => {
+    render(<RulesChangedNotice game={{ ...game('2026-11'), rulesChanges: [{ at: '2026-11-27T08:00:00Z', rule: 'modes', from: 'all', to: ['FT8'] }] }} />);
+    const text = screen.getByRole('note').textContent ?? '';
+    expect(text).toContain('Contacts in modes that no longer count were removed.');
+    expect(text).not.toContain('Upload your log again');
+  });
+
+  it('describes restricted mode changes without changing mode names', () => {
+    expect(describeRulesChange({ at: '', rule: 'modes', from: 'all', to: ['FT8', 'FT4'] })).toBe('Modes changed from any mode to FT8 and FT4 only.');
   });
 });
 

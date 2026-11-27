@@ -3,6 +3,7 @@ import { Link } from '../lib/router.js';
 import { MachineIcon } from '../components/Art.js';
 import { utc } from '../lib/format.js';
 import { describeModes } from '@war-machines/shared';
+import { NextMonthRules, RulesChangedNotice, RulesSummary } from '../components/Rules.js';
 
 /** Rules and FAQ. All numbers come from the active game's immutable rules snapshot. */
 export function Help() {
@@ -15,16 +16,19 @@ export function Help() {
   return (
     <section className="prose">
       <h1 tabIndex={-1}>Rules &amp; help</h1>
+      <RulesChangedNotice game={g} />
+      <RulesSummary game={g} />
+      <NextMonthRules current={g} />
       <p className="muted">
-        Rules for <strong>{g.name}</strong> (rules v{r.rulesVersion}, engine v{g.engineVersion}). Each month's rules are frozen when the month starts; later
-        changes only affect future months.
+        Rules for <strong>{g.name}</strong> (rules v{r.rulesVersion}, engine v{g.engineVersion}). Each month's rules are fixed when the month starts. The
+        organisers can change only which modes count and how contacts without a locator are treated during a month, and every such change is shown above.
       </p>
 
       <h2>The battlefield</h2>
       <p>
         The board covers {r.region.west}°E–{east}°E and {south}°N–{r.region.north}°N as a {r.region.cols}×{r.region.rows} grid. Each square is one
         four-character Maidenhead locator (2° of longitude × 1° of latitude). Columns A–{String.fromCharCode(64 + r.region.cols)} run west to east, rows 1–
-        {r.region.rows} north to south — for example <span className="mono">JO20</span> is B3 and <span className="mono">JN58</span> is E5 on the default board.
+        {r.region.rows} north to south - for example <span className="mono">JO20</span> is B3 and <span className="mono">JN58</span> is E5 on the default board.
         Six- and eight-character locators use their first four characters.
       </p>
       <p>Squares that are mostly sea are marked as blocked: machines are never deployed there, but a contact there still counts as a (missed) shot.</p>
@@ -40,7 +44,7 @@ export function Help() {
             ? "Contacts without a valid locator don't count at all: no shot, and they don't use allowance. Contacts outside the board do use allowance."
             : 'Every eligible QSO uses allowance, even without a locator or outside the board.'}
         </li>
-        <li>Only the contacted station's locator (GRIDSQUARE) is used — never your own (MY_GRIDSQUARE).</li>
+        <li>Only the contacted station's locator (GRIDSQUARE) is used - never your own (MY_GRIDSQUARE).</li>
         <li>Each square can be shot only once per month. Working the same square again (any band) uses allowance but scores nothing.</li>
         <li>{r.modes === 'all' ? 'Every mode counts: FT8, FT4, SSB, CW and the rest.' : `Only ${describeModes(r)} count this month; other modes don't.`}</li>
       </ul>
@@ -105,7 +109,7 @@ export function Help() {
       <details>
         <summary>Are contacts verified?</summary>
         <p>
-          No — this is a friendly club competition run on the honour system. The server checks formats, dates and duplicates, and calculates every score itself.
+          No - this is a friendly club competition run on the honour system. The server checks formats, dates and duplicates, and calculates every score itself.
         </p>
       </details>
 

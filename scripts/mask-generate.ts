@@ -62,7 +62,8 @@ async function main(): Promise<void> {
     let used = 0;
     for (const r of rows) {
       const n = normalizeQso(r.input);
-      if (!n.ok || !n.qso.locator) continue;
+      // normalizeQso accepts every mode since 2026-11-27; this evidence has always been FT8 only.
+      if (!n.ok || n.qso.mode !== 'FT8' || !n.qso.locator) continue;
       const cell = locatorToCell(n.qso.locator, region);
       if (!cell) continue;
       const i = cellIndex(cell, region);

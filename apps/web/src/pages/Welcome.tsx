@@ -4,6 +4,7 @@ import { Board, emptyCells } from '../components/Board.js';
 import { MachineIcon } from '../components/Art.js';
 import { utc } from '../lib/format.js';
 import { describeModes } from '@war-machines/shared';
+import { RulesChangedNotice } from '../components/Rules.js';
 
 export function Welcome() {
   const { config, currentGame, principal } = useApp();
@@ -53,6 +54,7 @@ export function Welcome() {
         ) : null}
       </section>
 
+      {currentGame ? <RulesChangedNotice game={currentGame} /> : null}
       <section className="steps" aria-labelledby="how">
         <h2 id="how">How it works</h2>
         <ol className="cards">

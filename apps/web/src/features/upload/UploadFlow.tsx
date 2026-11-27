@@ -4,6 +4,7 @@ import { errorText, get } from '../../lib/api.js';
 import { useApp } from '../../lib/app-state.js';
 import { REJECTION_LABELS, pct, plural } from '../../lib/format.js';
 import { Link } from '../../lib/router.js';
+import { RulesChangedNotice, locatorText, modesText } from '../../components/Rules.js';
 import {
   buildPreview,
   newImportToken,
@@ -180,6 +181,18 @@ export function UploadFlow({ identity, submitLabel, beforeSend, onComplete, disa
               {preview.games.map((g) => (
                 <div key={g.gameId} className="preview__game">
                   <h4 className="h5">{g.name}</h4>
+                  {(() => {
+                    const detail = games.find((d) => d.id === g.gameId);
+                    return detail ? (
+                      <>
+                        <RulesChangedNotice game={detail} />
+                        <p className="small">
+                          What counts: <strong>{modesText(detail.rules.modes)}</strong>; your earliest {detail.rules.qsoAllowance} QSOs.{' '}
+                          {locatorText(detail.rules)}
+                        </p>
+                      </>
+                    ) : null;
+                  })()}
                   <p>
                     {plural(g.eligible, 'eligible QSO')}; the earliest {Math.min(g.eligible, g.allowance)} count (allowance {g.allowance}).{' '}
                     {g.ignoredNoLocator
@@ -206,11 +219,11 @@ export function UploadFlow({ identity, submitLabel, beforeSend, onComplete, disa
               <fieldset className="mode">
                 <legend>Upload mode</legend>
                 <label>
-                  <input type="radio" name="mode" value="merge" checked={mode === 'merge'} onChange={() => setMode('merge')} /> <strong>Add</strong> — merge
+                  <input type="radio" name="mode" value="merge" checked={mode === 'merge'} onChange={() => setMode('merge')} /> <strong>Add</strong> - merge
                   with what you uploaded before (duplicates are ignored)
                 </label>
                 <label>
-                  <input type="radio" name="mode" value="replace" checked={mode === 'replace'} onChange={() => setMode('replace')} /> <strong>Correct</strong> —
+                  <input type="radio" name="mode" value="replace" checked={mode === 'replace'} onChange={() => setMode('replace')} /> <strong>Correct</strong> -
                   replace all my contacts for a month with this file
                 </label>
                 {mode === 'replace' ? (
@@ -250,7 +263,7 @@ export function UploadFlow({ identity, submitLabel, beforeSend, onComplete, disa
       {error ? (
         <div className="notice notice--error" role="alert">
           {error}
-          {phase === 'failed' && parsed ? ' You can retry — already-received batches are not duplicated.' : ''}
+          {phase === 'failed' && parsed ? ' You can retry - already-received batches are not duplicated.' : ''}
         </div>
       ) : null}
 

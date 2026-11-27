@@ -1,0 +1,143 @@
+/**
+ * What counts in a month, in plain words, straight from that month's rules snapshot; organiser
+ * changes to a running month (ADR-0014); and next month's rules when the organiser has already
+ * prepared it. Used on the board, upload, rules and history pages so players never have to guess.
+ */
+import { useEffect, useState } from 'react';
+import { addMonths, describeModes, type GameDetail, type GameRules, type RulesChange } from '@war-machines/shared';
+import { get } from '../lib/api.js';
+import { utc } from '../lib/format.js';
+
+type Modes = GameRules['modes'];
+
+/** "Any mode" or "FT8 and FT4 only". A snapshot without `modes` predates the field: FT8 only. */
+export function modesText(modes: Modes): string {
+  return modes === 'all' ? 'Any mode' : `${describeModes({ modes })} only`;
+}
+
+export function locatorText(rules: GameRules): string {
+  return rules.locatorRequired
+    ? 'Contacts without a valid locator are ignored: no shot, and they use no allowance.'
+    : 'Contacts without a valid locator use allowance but never fire a shot.';
+}
+
+function scoringText(rules: GameRules): string {
+  const { hitPoints, destroyBonus } = rules.scoring;
+  return `${hitPoints} point${hitPoints === 1 ? '' : 's'} per hit, plus ${destroyBonus} for each machine destroyed`;
+}
+
+type SummaryGame = Pick<GameDetail, 'name' | 'rules' | 'submissionClosesAt' | 'state'>;
+
+export function RulesSummary({ game, heading }: { game: SummaryGame; heading?: string }) {
+  const r = game.rules;
+  const title = heading ?? `What counts in ${game.name}`;
+  return (
+    <section className="rules-summary" aria-label={title}>
+      <h2 className="h4">{title}</h2>
+      <dl className="details">
+        <div>
+          <dt>Modes</dt>
+          <dd>{modesText(r.modes)}</dd>
+        </div>
+        <div>
+          <dt>Allowance</dt>
+          <dd>Your earliest {r.qsoAllowance} QSOs of the month (UTC)</dd>
+        </div>
+        <div className="details__wide">
+          <dt>Locator</dt>
+          <dd>{locatorText(r)}</dd>
+        </div>
+        <div>
+          <dt>Scoring</dt>
+          <dd>{scoringText(r)}</dd>
+        </div>
+        <div>
+          <dt>Uploads</dt>
+          <dd>{game.state === 'completed' ? 'Closed (results are final)' : `Open until ${utc(game.submissionClosesAt)}`}</dd>
+        </div>
+      </dl>
+    </section>
+  );
+}
+
+/** One change in plain words, e.g. "Modes changed from FT8 only to any mode". */
+export function describeRulesChange(c: RulesChange): string {
+  if (c.rule === 'modes') {
+    // Mode names keep their case (FT8, not ft8); null means the field was absent: FT8 only.
+    const phrase = (m: Modes | null) => (m === 'all' ? 'any mode' : `${describeModes({ modes: m ?? undefined })} only`);
+    return `Modes changed from ${phrase(c.from as Modes | null)} to ${phrase(c.to as Modes)}.`;
+  }
+  return c.to === true ? 'Contacts without a valid locator no longer use allowance.' : 'Contacts without a valid locator use allowance again.';
+}
+
+/** Shown on a month's pages when its rules were changed after it started. */
+export function RulesChangedNotice({ game }: { game: Pick<GameDetail, 'name' | 'state' | 'rulesChanges'> }) {
+  const changes = game.rulesChanges ?? [];
+  if (!changes.length) return null;
+  // A widening change (more modes count) needs a re-upload; a narrowing one removed contacts.
+  const counted = (m: RulesChange['from']): 'all' | string[] => (m === null ? ['FT8'] : m === 'all' ? 'all' : (m as string[]));
+  const widened = (c: RulesChange) => {
+    const from = counted(c.from);
+    const to = counted(c.to);
+    return from !== 'all' && (to === 'all' || to.some((m) => !from.includes(m)));
+  };
+  const narrowed = (c: RulesChange) => {
+    const from = counted(c.from);
+    const to = counted(c.to);
+    return to !== 'all' && (from === 'all' || from.some((m) => !to.includes(m)));
+  };
+  const modeChanges = changes.filter((c) => c.rule === 'modes');
+  const modesWidened = modeChanges.some(widened);
+  const modesNarrowed = modeChanges.some(narrowed);
+  const open = game.state !== 'completed';
+  return (
+    <div className="notice notice--warn rules-changed" role="note" aria-label={`Rule changes for ${game.name}`}>
+      <p className="strong">The organisers changed the rules for {game.name}</p>
+      <ul>
+        {changes.map((c, i) => (
+          <li key={i}>
+            {utc(c.at, false)}: {describeRulesChange(c)}
+          </li>
+        ))}
+      </ul>
+      {open ? (
+        <p>
+          Scores were recalculated.
+          {modesNarrowed ? ' Contacts in modes that no longer count were removed.' : ''}
+          {modesWidened ? ' Upload your log again so contacts in newly counted modes are added; contacts already received are recognised.' : ''}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function sameCounting(a: GameRules, b: GameRules): boolean {
+  return (
+    JSON.stringify(a.modes ?? null) === JSON.stringify(b.modes ?? null) &&
+    !!a.locatorRequired === !!b.locatorRequired &&
+    a.qsoAllowance === b.qsoAllowance &&
+    a.scoring.hitPoints === b.scoring.hitPoints &&
+    a.scoring.destroyBonus === b.scoring.destroyBonus
+  );
+}
+
+/**
+ * Next month's rules, when the organiser has already prepared that game and they differ from the
+ * current month's. Renders nothing otherwise (the API returns 404 for months not yet created).
+ */
+export function NextMonthRules({ current }: { current: Pick<GameDetail, 'id' | 'rules'> }) {
+  const [next, setNext] = useState<GameDetail | null>(null);
+  useEffect(() => {
+    const ctrl = new AbortController();
+    get<GameDetail>(`/games/${addMonths(current.id, 1)}`, ctrl.signal)
+      .then(setNext)
+      .catch(() => setNext(null));
+    return () => ctrl.abort();
+  }, [current.id]);
+  if (!next || sameCounting(next.rules, current.rules)) return null;
+  return (
+    <div className="notice">
+      <RulesSummary game={next} heading={`Coming up: what counts in ${next.name}`} />
+    </div>
+  );
+}

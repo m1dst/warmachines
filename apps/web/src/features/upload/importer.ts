@@ -213,7 +213,7 @@ export async function sendImport(opts: {
           total: opts.records.length,
           batch: i + 1,
           batches: batches.length,
-          status: `Connection problem — retrying in ${Math.round(wait / 1000)} s…`,
+          status: `Connection problem - retrying in ${Math.round(wait / 1000)} s…`,
         });
         await sleep(wait);
       }

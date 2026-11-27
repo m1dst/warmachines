@@ -199,7 +199,7 @@ export function Board({ rules, cells, caption, initialGeo = true, compact = fals
               <dt>Status</dt>
               <dd>
                 {STATE_TEXT[sel.state]}
-                {sel.machineName ? ` — ${sel.machineName}` : ''}
+                {sel.machineName ? ` - ${sel.machineName}` : ''}
               </dd>
             </div>
             <div>
@@ -210,7 +210,7 @@ export function Board({ rules, cells, caption, initialGeo = true, compact = fals
             </div>
             <div>
               <dt>Deployment</dt>
-              <dd>{sel.blocked ? 'Blocked — mostly sea; machines are never placed here' : 'Eligible for machines'}</dd>
+              <dd>{sel.blocked ? 'Blocked - mostly sea; machines are never placed here' : 'Eligible for machines'}</dd>
             </div>
             {sel.shotBy ? (
               <div>

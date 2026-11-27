@@ -2,7 +2,7 @@
  * Monthly game lifecycle (ADR-0012): idempotent race-safe creation, effective state,
  * cheap finalisation. Hidden fleet data never leaves this module except via reveal.
  */
-import type { GameDetail, GameRules, GameState, GameSummary } from '@war-machines/shared';
+import type { GameDetail, GameRules, GameState, GameSummary, RulesChange } from '@war-machines/shared';
 import { SECONDS_PER_DAY, addMonths, isoUtc, monthIdOf, monthWindow, randomHex } from '@war-machines/shared';
 import { ENGINE_VERSION, RULES_VERSION, computeFleetCommitment, generateFleet, rankResults, rulesHash, type FleetMachine } from '@war-machines/game-engine';
 import { auditStatement } from '../auth/guards.js';
@@ -52,14 +52,41 @@ export function toSummary(g: GameRow, now: number): GameSummary {
   };
 }
 
-export function toDetail(g: GameRow, now: number): GameDetail {
+export function toDetail(g: GameRow, now: number, rulesChanges: RulesChange[] = []): GameDetail {
   return {
     ...toSummary(g, now),
     rules: JSON.parse(g.rules_json) as GameRules,
     rulesHash: g.rules_hash,
     engineVersion: g.engine_version,
     fleetCommitment: g.fleet_commitment,
+    rulesChanges,
   };
+}
+
+/**
+ * Counting-rule changes made by organisers after the game was created, from the audit log
+ * (`game.set_modes`, `game.set_locator_rule`). Only the old and new values are exposed; the
+ * organiser's free-text note is not.
+ */
+export async function loadRulesChanges(db: D1Database, game: Pick<GameRow, 'id' | 'starts_at'>): Promise<RulesChange[]> {
+  // Changes made before the month started simply set its rules; only later ones are announced.
+  const { results } = await db
+    .prepare(
+      "SELECT at, action, details_json FROM audit_log WHERE subject = ?1 AND at >= ?2 AND action IN ('game.set_modes', 'game.set_locator_rule') ORDER BY at, id",
+    )
+    .bind(game.id, game.starts_at)
+    .all<{ at: number; action: string; details_json: string }>();
+  const out: RulesChange[] = [];
+  for (const r of results) {
+    try {
+      const d = JSON.parse(r.details_json) as { from?: RulesChange['from']; to?: RulesChange['to'] };
+      if (d.to === undefined) continue;
+      out.push({ at: isoUtc(r.at), rule: r.action === 'game.set_modes' ? 'modes' : 'locatorRequired', from: d.from ?? null, to: d.to });
+    } catch {
+      // Ignore malformed audit rows; they never affect scoring.
+    }
+  }
+  return out;
 }
 
 const GAME_COLUMNS = `g.id, g.starts_at, g.ends_at, g.submission_closes_at, g.rules_json, g.rules_hash, g.engine_version, g.fleet_seed,

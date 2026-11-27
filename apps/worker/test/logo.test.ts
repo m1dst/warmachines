@@ -49,3 +49,35 @@ describe('club logo', () => {
     expect((await new Client().get('/club/logo')).status).toBe(404);
   });
 });
+
+describe('rules changes in game details', () => {
+  it('lists audited counting-rule changes, oldest first, without the organiser note', async () => {
+    const c = new Client();
+    expect((await c.json(await c.get('/games/current'))).rulesChanges).toEqual([]);
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO audit_log (at, actor, action, subject, details_json) VALUES (?1, 'organiser', 'game.set_modes', '2026-11', ?2)").bind(
+        1795766400,
+        JSON.stringify({ from: null, to: 'all', previousRulesHash: 'a', rulesHash: 'b', note: 'private reason' }),
+      ),
+      env.DB.prepare("INSERT INTO audit_log (at, actor, action, subject, details_json) VALUES (?1, 'organiser', 'game.set_locator_rule', '2026-11', ?2)").bind(
+        1795770000,
+        JSON.stringify({ from: null, to: true }),
+      ),
+      env.DB.prepare("INSERT INTO audit_log (at, actor, action, subject, details_json) VALUES (?1, 'organiser', 'game.set_modes', '2026-10', ?2)").bind(
+        1795766400,
+        JSON.stringify({ from: null, to: ['FT8'] }),
+      ),
+      // Before November started: it set the month's rules, so it is not announced.
+      env.DB.prepare("INSERT INTO audit_log (at, actor, action, subject, details_json) VALUES (?1, 'organiser', 'game.set_modes', '2026-11', ?2)").bind(
+        1793318400,
+        JSON.stringify({ from: 'all', to: ['FT8'] }),
+      ),
+    ]);
+    const body = await c.json(await c.get('/games/2026-11'));
+    expect(body.rulesChanges).toEqual([
+      { at: '2026-11-27T08:00:00Z', rule: 'modes', from: null, to: 'all' },
+      { at: '2026-11-27T09:00:00Z', rule: 'locatorRequired', from: null, to: true },
+    ]);
+    expect(JSON.stringify(body)).not.toContain('private reason');
+  });
+});

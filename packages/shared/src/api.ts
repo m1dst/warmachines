@@ -85,6 +85,17 @@ export interface GameDetail extends GameSummary {
   engineVersion: string;
   /** SHA-256 commitment to the secret fleet published at creation. */
   fleetCommitment: string;
+  /** Organiser changes to this game's counting rules after it was created, oldest first (ADR-0014). */
+  rulesChanges: RulesChange[];
+}
+
+/** One audited change to a running game's counting rules (`game set-modes` / `game require-locator`). */
+export interface RulesChange {
+  at: string;
+  rule: 'modes' | 'locatorRequired';
+  /** Previous value; null means the field was absent (FT8 only / locator not required). */
+  from: 'all' | string[] | boolean | null;
+  to: 'all' | string[] | boolean;
 }
 
 export interface RevealedMachine {

@@ -98,7 +98,7 @@ test.describe('member journey', () => {
   test('rules page reflects the active game snapshot', async ({ page }) => {
     await page.goto('/help');
     await expect(page.getByRole('heading', { name: 'Rules & help' })).toBeVisible();
-    await expect(page.getByText('earliest 250 QSOs')).toBeVisible();
+    await expect(page.getByRole('region', { name: /What counts in/ })).toContainText('earliest 250 QSOs');
     await expect(page.getByText('Command Vehicle: 4 squares in a straight line')).toBeVisible();
   });
 });

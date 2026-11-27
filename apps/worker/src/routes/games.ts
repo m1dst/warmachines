@@ -14,7 +14,18 @@ import { getPrincipal } from '../auth/session.js';
 import { ApiError } from '../http/errors.js';
 import { API_SECURITY_HEADERS, json } from '../http/response.js';
 import type { RequestContext, Router } from '../http/router.js';
-import { ensureGame, getGame, isOpenForImports, listGames, loadFleet, maybeFinalise, toDetail, toSummary, type GameRow } from '../services/games.js';
+import {
+  ensureGame,
+  getGame,
+  isOpenForImports,
+  listGames,
+  loadFleet,
+  maybeFinalise,
+  loadRulesChanges,
+  toDetail,
+  toSummary,
+  type GameRow,
+} from '../services/games.js';
 import { loadClubLogo, loadSettings } from '../services/settings.js';
 
 const PUBLIC_CACHE = 'public, max-age=30';
@@ -165,7 +176,7 @@ export function registerGameRoutes(router: Router): void {
 
   router.get('/games/current', async (c) => {
     const g = await currentGame(c);
-    return json(toDetail(g, c.now), { cache: PUBLIC_CACHE });
+    return json(toDetail(g, c.now, await loadRulesChanges(c.env.DB, g)), { cache: PUBLIC_CACHE });
   });
 
   router.get('/games/history', async (c) => {
@@ -175,7 +186,10 @@ export function registerGameRoutes(router: Router): void {
     return json({ games: [...refreshed, ...games.slice(3)].map((g) => toSummary(g, c.now)) }, { cache: PUBLIC_CACHE });
   });
 
-  router.get('/games/:id', async (c) => json(toDetail(await resolveGame(c, c.params.id!), c.now), { cache: PUBLIC_CACHE }));
+  router.get('/games/:id', async (c) => {
+    const g = await resolveGame(c, c.params.id!);
+    return json(toDetail(g, c.now, await loadRulesChanges(c.env.DB, g)), { cache: PUBLIC_CACHE });
+  });
 
   router.get('/games/:id/rules', async (c) => {
     const g = await resolveGame(c, c.params.id!);

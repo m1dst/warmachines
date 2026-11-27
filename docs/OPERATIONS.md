@@ -342,6 +342,11 @@ npm run admin -- --env remote game set-modes 2026-12 FT8,FT4
   count are deleted.
 * Because the earliest QSOs of the month count, newly counted early contacts can push later ones
   out of the allowance: some scores may go down. Tell members before you change a running month.
+* Players see the change on the site: a "The organisers changed the rules" notice with the date and
+  the old and new values on the welcome, board, upload and rules pages (asking them to upload again
+  when you widen the modes), and an updated "What counts" box. Your `--note` stays private.
+* If you prepare next month early (`game prepare`) with different rules, the board and rules pages
+  show them in advance. Changes made before a month starts are not announced as changes.
 
 Contacts without a valid locator never fire a shot. In games created from 2026-11-27 they also use
 no allowance (rules `locatorRequired: true`); older games let them use allowance. To change a
