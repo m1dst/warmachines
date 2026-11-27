@@ -6,7 +6,9 @@
  */
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { SquareActivityPanel } from './Activity.js';
-import type { BoardCell, GameRules } from '@war-machines/shared';
+import { HeatLegend, LiveStatusLine, useLiveActivity, useLivePreference } from './LiveActivity.js';
+import { describeBands, describeModes, type BoardCell, type GameRules } from '@war-machines/shared';
+import { heatLevel } from '../lib/live-spots.js';
 import { cellBounds, cellLabel, cellSquare, columnLabel } from '@war-machines/game-engine';
 import { MachineIcon } from './Art.js';
 import { utc } from '../lib/format.js';
@@ -56,12 +58,13 @@ function useGeo(regionId: string): GeoData | null {
   return geo;
 }
 
-function cellDescription(c: BoardCell): string {
+function cellDescription(c: BoardCell, heard?: number): string {
   const parts = [`${c.label}, square ${c.square}: ${STATE_TEXT[c.state]}`];
   if (c.machineName) parts.push(c.machineName);
   if (c.blocked) parts.push('machines cannot deploy here');
   if (c.shotBy) parts.push(`shot by contact with ${c.shotBy}`);
   if (c.claimedBy) parts.push(`hit by ${c.claimedBy}`);
+  if (heard !== undefined) parts.push(`${heard} station${heard === 1 ? '' : 's'} heard live in the last 15 minutes`);
   return parts.join(', ');
 }
 
@@ -74,9 +77,19 @@ export interface BoardProps {
   compact?: boolean;
   /** Show recent PSKReporter activity in a selected square (current game only). */
   activity?: boolean;
+  /** Offer the live heatmap from the PSKReporter feed (current game only, ADR-0017). */
+  live?: boolean;
 }
 
-export function Board({ rules, cells, caption, initialGeo = true, compact = false, activity = false }: BoardProps) {
+/** What the month counts, for the live status line, or null when everything counts. */
+function liveFilterText(rules: GameRules): string | null {
+  const parts: string[] = [];
+  if (rules.bands !== undefined && rules.bands !== 'all') parts.push(describeBands(rules));
+  if (rules.modes !== 'all') parts.push(describeModes(rules));
+  return parts.length ? `${parts.join(', ')} only, as this month counts` : null;
+}
+
+export function Board({ rules, cells, caption, initialGeo = true, compact = false, activity = false, live = false }: BoardProps) {
   const { cols, rows, west, north } = rules.region;
   const geo = useGeo(rules.region.id);
   const [showGeo, setShowGeo] = useState(initialGeo);
@@ -84,6 +97,11 @@ export function Board({ rules, cells, caption, initialGeo = true, compact = fals
   const [selected, setSelected] = useState<number | null>(null);
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const byIndex = useMemo(() => new Map(cells.map((c) => [c.index, c])), [cells]);
+  const [liveOn, setLiveOn] = useLivePreference();
+  // Only squares where machines can be: activity at sea is no help in the hunt.
+  const liveSquares = useMemo(() => cells.filter((c) => !c.blocked).map((c) => c.square), [cells]);
+  const snap = useLiveActivity(live && liveOn, liveSquares, { modes: rules.modes ?? ['FT8'], bands: rules.bands });
+  const heardIn = (square: string): number | undefined => (snap ? (snap.squares.get(square)?.stations ?? 0) : undefined);
 
   const move = (e: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const r = Math.floor(index / cols);
@@ -118,7 +136,14 @@ export function Board({ rules, cells, caption, initialGeo = true, compact = fals
             <span>Map layer</span>
           </label>
         ) : null}
+        {live ? (
+          <label className="toggle">
+            <input type="checkbox" checked={liveOn} onChange={(e) => setLiveOn(e.target.checked)} />
+            <span>Live heatmap</span>
+          </label>
+        ) : null}
       </figcaption>
+      {snap ? <LiveStatusLine snap={snap} filterText={liveFilterText(rules)} /> : null}
       <div className="board__frame" style={{ ['--cols' as string]: cols, ['--rows' as string]: rows }}>
         <div className="board__collabels" aria-hidden="true">
           {Array.from({ length: cols }, (_, c) => (
@@ -155,6 +180,13 @@ export function Board({ rules, cells, caption, initialGeo = true, compact = fals
               </>
             ) : null}
           </svg>
+          {snap ? (
+            <div className="board__heat" aria-hidden="true">
+              {cells.map((c) => (
+                <span key={c.index} className={`heat--${heatLevel(heardIn(c.square) ?? 0)}`} />
+              ))}
+            </div>
+          ) : null}
           <div
             className="board__grid"
             role="grid"
@@ -174,13 +206,18 @@ export function Board({ rules, cells, caption, initialGeo = true, compact = fals
                         }}
                         tabIndex={index === focus ? 0 : -1}
                         className={`cell cell--${cell.state}${cell.claimedBy ? ' cell--claimed' : ''}${cell.blocked ? ' cell--blocked' : ''}${selected === index ? ' cell--selected' : ''}`}
-                        aria-label={cellDescription(cell)}
+                        aria-label={cellDescription(cell, heardIn(cell.square))}
                         aria-pressed={selected === index}
                         onFocus={() => setFocus(index)}
                         onClick={() => setSelected(selected === index ? null : index)}
                         onKeyDown={(e) => move(e, index)}
                       >
                         <CellSymbol cell={cell} />
+                        {snap && (heardIn(cell.square) ?? 0) > 0 ? (
+                          <span className="cell__heard" aria-hidden="true">
+                            {heardIn(cell.square)}
+                          </span>
+                        ) : null}
                       </button>
                     </div>
                   );
@@ -190,6 +227,7 @@ export function Board({ rules, cells, caption, initialGeo = true, compact = fals
           </div>
         </div>
       </div>
+      {snap ? <HeatLegend /> : null}
       <div className="board__details" aria-live="polite">
         {sel && selBounds ? (
           <dl className="details">
@@ -238,7 +276,9 @@ export function Board({ rules, cells, caption, initialGeo = true, compact = fals
                 <dd>{rules.mask.notes[sel.label]}</dd>
               </div>
             ) : null}
-            {activity ? <SquareActivityPanel square={sel.square} /> : null}
+            {activity || snap ? (
+              <SquareActivityPanel square={sel.square} live={snap ? { square: snap.squares.get(sel.square), status: snap.status } : undefined} />
+            ) : null}
           </dl>
         ) : (
           <p className="muted small">Select a square (click, or arrow keys + Enter) to see its locator, bounds and history.</p>

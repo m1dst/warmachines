@@ -13,6 +13,8 @@ export interface ClubSettings {
   clubUrl: string | null;
   /** Show PSKReporter activity in square details (setting `activity.pskreporter`, default true). */
   activityEnabled: boolean;
+  /** Offer the live heatmap from PSKReporter's MQTT feed in the browser (setting `activity.live`, default true). */
+  liveActivityEnabled: boolean;
   /** Email sent to PSKReporter as `appcontact` (setting `pskreporter.contact`), or null. */
   pskReporterContact: string | null;
   registrationMode: 'open' | 'allowlist' | 'closed';
@@ -27,6 +29,7 @@ export const SETTING_KEYS = {
   clubLogo: 'club.logo',
   clubUrl: 'club.url',
   activityEnabled: 'activity.pskreporter',
+  liveActivityEnabled: 'activity.live',
   pskReporterContact: 'pskreporter.contact',
   registrationMode: 'registration.mode',
   leaderboardVisibility: 'leaderboard.visibility',
@@ -40,6 +43,7 @@ export const DEFAULT_SETTINGS: ClubSettings = {
   clubLogoVersion: null,
   clubUrl: null,
   activityEnabled: true,
+  liveActivityEnabled: true,
   pskReporterContact: null,
   registrationMode: 'open',
   leaderboardVisibility: 'public',
@@ -81,6 +85,8 @@ export async function loadSettings(db: D1Database, log?: (msg: string) => void):
   if (isValidClubUrl(url)) s.clubUrl = url;
   const activity = get<boolean>(SETTING_KEYS.activityEnabled);
   if (typeof activity === 'boolean') s.activityEnabled = activity;
+  const live = get<boolean>(SETTING_KEYS.liveActivityEnabled);
+  if (typeof live === 'boolean') s.liveActivityEnabled = live;
   const contact = get<string>(SETTING_KEYS.pskReporterContact);
   if (isValidContactEmail(contact)) s.pskReporterContact = contact;
   const mode = get<string>(SETTING_KEYS.registrationMode);

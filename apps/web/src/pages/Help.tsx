@@ -103,6 +103,19 @@ export function Help() {
         </p>
       </details>
       <details>
+        <summary>What is the live heatmap?</summary>
+        <p>
+          Switch on <strong>Live heatmap</strong> above a board to see where stations are on the air right now. Your browser listens to the public PSKReporter
+          live feed of reception reports for the board&apos;s squares and shades each square by how many different stations were heard transmitting from it in
+          the last 15 minutes; the number is shown in the corner. Select a square to see the callsigns. Only bands and modes that count this month are included.
+        </p>
+        <p>
+          It starts empty and fills in while the page is open, and pauses while the page is hidden. It uses about 18 KB a second (around 65 MB an hour), so you
+          may want it off on mobile data. Your browser connects to the feed&apos;s server (mqtt.pskreporter.info), which sees your IP address; nothing about you
+          is sent. Being heard says nothing about where the hidden fleet is.
+        </p>
+      </details>
+      <details>
         <summary>Can I upload my whole log every time?</summary>
         <p>Yes. The browser only sends this month's contacts that count, and contacts already received are recognised. Nothing is counted twice.</p>
       </details>
@@ -135,7 +148,7 @@ export function Help() {
         {config?.clubName ?? 'The club'} stores your callsign, the minimum details of your eligible contacts (time, band, mode, worked callsign and locator) and
         hashed credentials. Your ADIF file is never stored. The leaderboard is{' '}
         {config?.leaderboardVisibility === 'members' ? 'visible to signed-in members only' : 'public'}. You can download your data or request deletion on your
-        profile page.
+        profile page. The optional live heatmap connects your browser to a third-party feed only while you have it switched on (see the FAQ).
       </p>
     </section>
   );

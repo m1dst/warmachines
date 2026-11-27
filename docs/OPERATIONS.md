@@ -525,6 +525,13 @@ npm run admin -- --env remote settings set club.url '"https://www.example.org"'
 
 It must be an `http(s)` address of at most 200 characters.
 
+* PNG, JPEG or WebP, at most 60 KB. SVG is not accepted (it can carry script).
+* A wide logo works best; it is shown 40 px high (28 px on phones) on a light plate, so logos
+  drawn for white backgrounds stay legible on the dark theme.
+* The site picks up the change within about 30 seconds. The club name stays available to screen
+  readers as the image's alternative text.
+* Only use a logo your club has the right to display.
+
 ### 6.7 On-air activity (PSKReporter)
 
 When a player selects a square on the current board, the site shows how many stations were heard
@@ -540,9 +547,21 @@ PSKReporter is run by volunteers and asks automated users to identify themselves
 address (sent as `appcontact` with each query) and to query sparingly. Set a club address, and
 consider telling the maintainer how War Machines uses the service.
 
-* PNG, JPEG or WebP, at most 60 KB. SVG is not accepted (it can carry script).
-* A wide logo works best; it is shown 40 px high (28 px on phones) on a light plate, so logos
-  drawn for white backgrounds stay legible on the dark theme.
-* The site picks up the change within about 30 seconds. The club name stays available to screen
-  readers as the image's alternative text.
-* Only use a logo your club has the right to display.
+In practice PSKReporter answers the Worker with `429 Too Many Requests`: it seems to limit
+Cloudflare's shared outbound addresses as one client. The panel then links to PSKReporter's own map.
+
+**Live heatmap (ADR-0017).** Boards of the current month also have a **Live heatmap** switch. It
+is off until each viewer turns it on. The viewer's own browser then subscribes to the public
+PSKReporter MQTT feed (`wss://mqtt.pskreporter.info:1886`, a community-run service) for the board's
+squares and shades each square by how many stations were heard transmitting from it in the last 15
+minutes, counting only the bands and modes the month counts. Nothing passes through your Worker. It
+uses about 18 KB/s while the page is visible and starts empty each time a page is loaded.
+
+```text
+npm run admin -- --env remote settings set activity.live false     # remove the switch
+npm run admin -- --env remote settings set activity.pskreporter false   # stop the Worker's HTTP queries
+```
+
+With the Worker blocked, consider switching `activity.pskreporter` off: square details then only
+show the live list (when on) or the map link.
+

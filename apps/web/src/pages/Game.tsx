@@ -124,6 +124,7 @@ export function MyBoard() {
               cells={data.cells}
               caption={`${principal.callsign} · ${data.game.name}`}
               activity={!!config?.activityEnabled && data.game.id === config.currentGameId}
+              live={!!config?.liveActivityEnabled && data.game.id === config.currentGameId}
             />
             <Legend shared={data.game.rules.hitMode === 'shared'} />
             <RulesSummary game={data.game} />

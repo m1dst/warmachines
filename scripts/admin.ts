@@ -300,6 +300,7 @@ export const SETTING_KEYS = [
   'club.logo',
   'club.url',
   'activity.pskreporter',
+  'activity.live',
   'pskreporter.contact',
   'registration.mode',
   'leaderboard.visibility',
@@ -319,6 +320,7 @@ export function validateSetting(key: string, value: unknown): unknown {
       if (typeof value !== 'string' || !value.trim() || value.trim().length > 80) bad('must be a non-empty string of at most 80 characters');
       return (value as string).trim();
     case 'activity.pskreporter':
+    case 'activity.live':
       if (typeof value !== 'boolean') bad('must be true or false');
       return value;
     case 'pskreporter.contact':

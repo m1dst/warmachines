@@ -102,6 +102,7 @@ describe('GET /activity/:square', () => {
     clearSettingsCache();
     expect((await c.get('/activity/JO31')).status).toBe(404);
     expect((await c.json(await c.get('/config'))).activityEnabled).toBe(false);
+    expect((await c.json(await c.get('/config'))).liveActivityEnabled).toBe(true);
     expect(spy).not.toHaveBeenCalled();
   });
 });

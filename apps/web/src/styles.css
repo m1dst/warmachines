@@ -27,6 +27,8 @@
   --c-amber: #f2b134;
   --c-red: #ff6b5b;
   --c-focus: #ffd75e;
+  --c-radar-rgb: 94, 230, 140;
+  --c-radar-ink: #a8f5c4;
   /* Board and logo */
   --c-scope: #101215;
   --c-sea: #161d22;
@@ -649,6 +651,107 @@ input[aria-invalid='true'] {
   stroke: currentColor;
   stroke-width: 3;
   stroke-linecap: round;
+}
+/* ---- Live heatmap (ADR-0017): a glow under the cells, plus a station count in each cell so the
+   heat is never shown by colour alone. Radar green keeps it apart from amber hits and red kills. ---- */
+.board__heat {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--cols), 1fr);
+  grid-template-rows: repeat(var(--rows), 1fr);
+  pointer-events: none;
+}
+.heat--1 {
+  --heat: 0.24;
+}
+.heat--2 {
+  --heat: 0.38;
+}
+.heat--3 {
+  --heat: 0.53;
+}
+.heat--4 {
+  --heat: 0.68;
+}
+.heat--5 {
+  --heat: 0.86;
+}
+.board__heat > [class*='heat--'],
+.heat-legend__swatch {
+  background: radial-gradient(
+    circle at center,
+    rgba(var(--c-radar-rgb), calc(var(--heat, 0) * 0.95)) 0%,
+    rgba(var(--c-radar-rgb), calc(var(--heat, 0) * 0.5)) 75%
+  );
+}
+.board__heat > .heat--0 {
+  background: none;
+}
+.cell {
+  position: relative;
+}
+.cell__heard {
+  position: absolute;
+  top: 1px;
+  right: 2px;
+  font: 700 0.62rem/1 var(--font-mono);
+  color: var(--c-radar-ink);
+  text-shadow:
+    0 0 2px #000,
+    0 0 2px #000;
+  pointer-events: none;
+}
+.board--compact .cell__heard {
+  font-size: 0.55rem;
+}
+.live-status {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  margin: 0 0 6px;
+  color: var(--c-muted);
+}
+.live-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--c-muted);
+}
+.live-dot--live {
+  background: rgb(var(--c-radar-rgb));
+  box-shadow: 0 0 6px rgb(var(--c-radar-rgb));
+}
+.live-dot--retrying {
+  background: var(--c-amber);
+}
+.heat-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+  margin-top: 8px;
+}
+.heat-legend ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.heat-legend li {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+.heat-legend__swatch {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border: 1px solid rgba(var(--c-accent-rgb), 0.28);
+  background-color: var(--c-sea);
 }
 .board__details {
   min-height: 3em;

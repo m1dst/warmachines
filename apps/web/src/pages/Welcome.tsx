@@ -50,7 +50,14 @@ export function Welcome() {
         </div>
         {rules ? (
           <div className="hero__board">
-            <Board rules={rules} cells={emptyCells(rules)} caption="The battlefield" compact activity={!!config?.activityEnabled} />
+            <Board
+              rules={rules}
+              cells={emptyCells(rules)}
+              caption="The battlefield"
+              compact
+              activity={!!config?.activityEnabled}
+              live={!!config?.liveActivityEnabled}
+            />
           </div>
         ) : null}
       </section>

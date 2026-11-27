@@ -150,6 +150,8 @@ export interface PublicConfig {
   clubUrl: string | null;
   /** Whether square details show recent on-air activity from PSKReporter (setting `activity.pskreporter`). */
   activityEnabled: boolean;
+  /** Whether boards offer the live heatmap, fed in the browser from PSKReporter's MQTT feed (setting `activity.live`, ADR-0017). */
+  liveActivityEnabled: boolean;
   installationId: string;
   registrationMode: 'open' | 'allowlist' | 'closed';
   leaderboardVisibility: 'public' | 'members';

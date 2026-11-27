@@ -2,6 +2,8 @@
 import { useEffect, useState } from 'react';
 import type { SquareActivity } from '@war-machines/shared';
 import { get } from '../lib/api.js';
+import { LiveSquareList } from './LiveActivity.js';
+import type { LiveStatus, SquareLive } from '../lib/live-spots.js';
 
 /**
  * PSKReporter's live map, filtered to stations sending from this grid square. Parameters are the
@@ -26,10 +28,13 @@ function ago(iso: string, now: number): string {
   return min < 1 ? 'just now' : min === 1 ? '1 min ago' : `${min} min ago`;
 }
 
-export function SquareActivityPanel({ square }: { square: string }) {
+/** `live`: the viewer has the live heatmap on, so show that instead of asking our server. */
+export function SquareActivityPanel({ square, live }: { square: string; live?: { square: SquareLive | undefined; status: LiveStatus } }) {
   const [data, setData] = useState<SquareActivity | null>(null);
   const [failed, setFailed] = useState(false);
+  const useServer = !live;
   useEffect(() => {
+    if (!useServer) return;
     const ctrl = new AbortController();
     setData(null);
     setFailed(false);
@@ -39,10 +44,26 @@ export function SquareActivityPanel({ square }: { square: string }) {
         if ((e as Error).name !== 'AbortError') setFailed(true);
       });
     return () => ctrl.abort();
-  }, [square]);
+  }, [square, useServer]);
 
   const now = Date.now();
   let body;
+  if (live)
+    return (
+      <div className="details__wide activity" aria-live="polite">
+        <dt>On the air now</dt>
+        <dd>
+          <LiveSquareList square={square} live={live.square} status={live.status} />
+          <p className="small muted">
+            Live reception reports from{' '}
+            <a href="https://pskreporter.info/" rel="noopener">
+              PSKReporter
+            </a>{' '}
+            (<MapLink square={square}>{`live map for ${square}`}</MapLink>). Being heard does not mean a station is in the hidden fleet.
+          </p>
+        </dd>
+      </div>
+    );
   if (failed || (data && !data.available))
     body = (
       <>

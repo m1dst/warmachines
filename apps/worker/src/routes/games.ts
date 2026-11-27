@@ -179,6 +179,7 @@ export function registerGameRoutes(router: Router): void {
       clubName: s.clubName,
       clubUrl: s.clubUrl,
       activityEnabled: s.activityEnabled,
+      liveActivityEnabled: s.liveActivityEnabled,
       clubLogoUrl: s.clubLogoVersion === null ? null : `/api/v1/club/logo?v=${s.clubLogoVersion}`,
       installationId: c.env.INSTALLATION_ID ?? 'local',
       registrationMode: s.registrationMode,

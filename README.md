@@ -26,8 +26,9 @@ Each club runs its **own independent installation** in its own Cloudflare accoun
   month ends, then results are final.
 - **No passwords.** Your first upload registers your callsign and shows a private access key once;
   organisers can help with recovery.
-- **Find someone to work.** Each square shows who has been heard transmitting from it in the last
-  hour, from [PSKReporter](https://pskreporter.info/).
+- **Find someone to work.** An optional live heatmap shows, square by square, how many stations
+  have been heard transmitting in the last 15 minutes, from the [PSKReporter](https://pskreporter.info/)
+  live feed, with the callsigns in each square's details.
 - **Verifiable.** When a month is finalised the fleet and its seed are revealed so anyone can
   recompute the layout and check it against the commitment published at the start.
 
