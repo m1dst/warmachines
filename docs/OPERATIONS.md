@@ -554,7 +554,7 @@ Cloudflare's shared outbound addresses as one client. The panel then links to PS
 is off until each viewer turns it on. The viewer's own browser then subscribes to the public
 PSKReporter MQTT feed (`wss://mqtt.pskreporter.info:1886`, a community-run service) for the board's
 squares and shades each square by how many stations were heard transmitting from it in the last 15
-minutes, counting only the bands and modes the month counts. Nothing passes through your Worker. It
+minutes, counting only the bands and modes the month counts (beacon modes such as WSPR never count). Nothing passes through your Worker. It
 uses about 18 KB/s while the page is visible and starts empty each time a page is loaded.
 
 ```text

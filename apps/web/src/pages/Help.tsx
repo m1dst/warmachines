@@ -103,7 +103,8 @@ export function Help() {
         <p>
           Switch on <strong>Live heatmap</strong> above a board to see where stations are on the air right now. Your browser listens to the public PSKReporter
           live feed of reception reports for the board&apos;s squares and shades each square by how many different stations were heard transmitting from it in
-          the last 15 minutes; the number is shown in the corner. Select a square to see the callsigns. Only bands and modes that count this month are included.
+          the last 15 minutes; the number is shown in the corner. Select a square to see the callsigns. Only bands and modes that count this month are included,
+          and beacon modes such as WSPR never are, because those stations cannot be worked.
         </p>
         <p>
           It starts empty and fills in while the page is open, and pauses while the page is hidden. It uses about 18 KB a second (around 65 MB an hour), so you

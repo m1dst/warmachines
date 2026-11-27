@@ -93,7 +93,12 @@ describe('topics and spots', () => {
     expect(parseSpot(spotJson({ sl: 42 }), SQUARES, {}, NOW)).toBeNull();
     expect(parseSpot(spotJson({ b: '40m' }), SQUARES, { bands: ['20m'] }, NOW)).toBeNull();
     expect(parseSpot(spotJson({ md: 'WSPR' }), SQUARES, { modes: ['FT8', 'FT4'] }, NOW)).toBeNull();
-    expect(parseSpot(spotJson({ md: 'WSPR' }), SQUARES, { modes: 'all' }, NOW)).not.toBeNull();
+    expect(parseSpot(spotJson({ md: 'JS8' }), SQUARES, { modes: 'all' }, NOW)).not.toBeNull();
+  });
+
+  it('never counts beacon (one-way) modes, even when every mode counts', () => {
+    for (const md of ['WSPR', 'wspr', 'FST4W', 'FST4W-120', 'PI4', 'OPERA']) expect(parseSpot(spotJson({ md }), SQUARES, { modes: 'all' }, NOW), md).toBeNull();
+    for (const md of ['FT8', 'FT4', 'FST4', 'Q65-60A', 'CW', 'WSPRX']) expect(parseSpot(spotJson({ md }), SQUARES, { modes: 'all' }, NOW), md).not.toBeNull();
   });
 });
 

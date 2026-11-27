@@ -146,7 +146,17 @@ export function liveTopics(squares: readonly string[], filter: CountingFilter): 
   return squares.map((sq) => `pskr/filter/v2/${band}/+/+/+/${sq}/#`);
 }
 
-/** Parses a feed message into a spot, or null if malformed, off-board or not counting this month. */
+/**
+ * Beacon (one-way) modes: stations sending them cannot be worked, so they never appear on the
+ * heatmap, whatever the month's mode rule. Matched as prefixes (e.g. WSPR-15, FST4W-120).
+ */
+export const ONE_WAY_MODES: readonly string[] = ['WSPR', 'FST4W', 'PI4', 'OPERA'];
+
+export function isOneWayMode(mode: string): boolean {
+  return ONE_WAY_MODES.some((m) => mode === m || mode.startsWith(`${m}-`));
+}
+
+/** Parses a feed message into a spot, or null if malformed, off-board, a beacon, or not counting this month. */
 export function parseSpot(payload: string, squares: ReadonlySet<string>, filter: CountingFilter, now: number): Spot | null {
   let m: Record<string, unknown>;
   try {
@@ -161,6 +171,7 @@ export function parseSpot(payload: string, squares: ReadonlySet<string>, filter:
   if (!squares.has(square)) return null;
   const band = typeof m.b === 'string' ? m.b.toLowerCase().slice(0, 8) : '';
   const mode = typeof m.md === 'string' ? m.md.toUpperCase().slice(0, 12) : '';
+  if (isOneWayMode(mode)) return null;
   if (filter.bands !== undefined && !isBandAllowed(filter, band)) return null;
   if (filter.modes !== undefined && !isModeAllowed(filter, mode)) return null;
   const t = typeof m.t === 'number' && Number.isFinite(m.t) ? m.t * 1000 : now;

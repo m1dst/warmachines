@@ -37,7 +37,8 @@ by a community member rather than PSKReporter itself. Checked on 2026-11-27:
   retrying, paused) sit with the board. The window starts empty, so the status line says how long it
   has been listening while it fills.
 - When the month counts only some bands or modes, spots outside them are ignored (one band is also
-  narrowed in the subscription itself), so the heat matches what can score.
+  narrowed in the subscription itself), so the heat matches what can score. Beacon (one-way) modes
+  (WSPR, FST4W, PI4, OPERA) are always ignored: those stations cannot be worked.
 - While live is on, the square details panel shows the live list for that square instead of
   calling `/api/v1/activity`, so it does not add to the blocked HTTP traffic.
 - **Opt-in per viewer.** It is off until the viewer switches it on, because it opens a connection to
