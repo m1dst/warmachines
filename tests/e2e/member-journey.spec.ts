@@ -31,7 +31,7 @@ test.describe('member journey', () => {
 
     await page.getByRole('link', { name: 'View my battle board' }).click();
     await expect(page.getByRole('heading', { name: 'My battle board' })).toBeVisible();
-    await expect(page.locator('.counter').filter({ hasText: 'QSOs used' })).toContainText('10 / 250');
+    await expect(page.locator('.counter').filter({ hasText: 'QSOs used' })).toContainText('9 / 250'); // SP3GGG has no locator: ignored
     await expect(page.locator('.counter').filter({ hasText: 'Missing locator' })).toContainText('1');
     await expect(page.locator('.counter').filter({ hasText: 'Outside board' })).toContainText('1');
     // Shots are rendered as misses or hits; B? JO31 is C2 on the default board.

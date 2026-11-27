@@ -35,7 +35,11 @@ export function Help() {
           Your <strong>earliest {r.qsoAllowance} QSOs</strong> of the calendar month (UTC) count, in time order, not upload order. Uploading an earlier QSO
           later re-orders your allowance.
         </li>
-        <li>Every eligible QSO uses allowance, even without a locator or outside the board.</li>
+        <li>
+          {r.locatorRequired
+            ? "Contacts without a valid locator don't count at all: no shot, and they don't use allowance. Contacts outside the board do use allowance."
+            : 'Every eligible QSO uses allowance, even without a locator or outside the board.'}
+        </li>
         <li>Only the contacted station's locator (GRIDSQUARE) is used — never your own (MY_GRIDSQUARE).</li>
         <li>Each square can be shot only once per month. Working the same square again (any band) uses allowance but scores nothing.</li>
         <li>{r.modes === 'all' ? 'Every mode counts: FT8, FT4, SSB, CW and the rest.' : `Only ${describeModes(r)} count this month; other modes don't.`}</li>

@@ -23,11 +23,12 @@ describe('ADIF edge-case fixture end-to-end through the engine', () => {
     expect(accepted.find((q) => q.workedCallsign === 'HA5XX')).toMatchObject({ band: '15m', stationSource: 'operator' });
     expect(accepted.find((q) => q.workedCallsign === 'F4XYZ')!.locator).toBeNull();
     const nov = accepted.filter((q) => q.monthId === '2026-11');
-    // Default rules count every mode: the FT4 (JN76) and SSB (JO70) contacts add two shots.
+    // Default rules count every mode (the FT4 JN76 and SSB JO70 contacts add two shots) and ignore
+    // contacts without a locator (F4XYZ: reported as missing, but not eligible).
     const all = computePlayerResult({ qsos: nov, rules: DEFAULT_RULES, fleet: [], window: monthWindow('2026-11')! });
-    expect(all).toMatchObject({ eligibleQsos: 9, missingLocator: 1, outOfBoard: 2, uniqueShots: 6 });
-    // A rules snapshot without `modes` (games created before modes were configurable) stays FT8 only.
-    const { modes: _modes, ...legacyRules } = DEFAULT_RULES;
+    expect(all).toMatchObject({ eligibleQsos: 8, missingLocator: 1, outOfBoard: 2, uniqueShots: 6 });
+    // A snapshot without `modes`/`locatorRequired` (games created before 2026-11-27) keeps the old rules.
+    const { modes: _modes, locatorRequired: _lr, ...legacyRules } = DEFAULT_RULES;
     const legacy = computePlayerResult({ qsos: nov, rules: legacyRules, fleet: [], window: monthWindow('2026-11')! });
     expect(legacy).toMatchObject({ eligibleQsos: 7, missingLocator: 1, outOfBoard: 2, uniqueShots: 4 });
     expect(earliestPerMonth(accepted, 2).map((q) => q.workedCallsign)).toEqual(['OH2XO', 'DL1ABC', 'SP3AB']);

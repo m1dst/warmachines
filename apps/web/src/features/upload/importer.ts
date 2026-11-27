@@ -6,7 +6,7 @@
 import type { AdifError } from '@war-machines/adif-parser';
 import { parseAdif, recordToQsoInput } from '@war-machines/adif-parser';
 import type { GameDetail, ImportBatchResponse, ImportMode, ImportStatus, PlayerIdentity, QsoInput, QsoRejectReason } from '@war-machines/shared';
-import { MAX_IMPORT_RECORDS_PER_BATCH, isModeAllowed, monthWindow } from '@war-machines/shared';
+import { MAX_IMPORT_RECORDS_PER_BATCH, isModeAllowed, monthWindow, parseLocator } from '@war-machines/shared';
 import { computePlayerResult, earliestPerMonth, prepareQsos } from '@war-machines/game-engine';
 import { ApiClientError, get, isTransient, post } from '../../lib/api.js';
 
@@ -66,6 +66,8 @@ export interface GamePreview {
   name: string;
   allowance: number;
   eligible: number;
+  /** Contacts without a valid locator that the month ignores (locatorRequired). */
+  ignoredNoLocator: number;
   toSend: number;
   withLocator: number;
   onBoard: number;
@@ -99,14 +101,27 @@ export function buildPreview(parsed: ParsedFile, identity: PlayerIdentity, openG
   const toSend: QsoInput[] = [];
   for (const g of openGames) {
     const mine = inOpen.filter((q) => q.monthId === g.id);
-    const capped = earliestPerMonth(mine, g.rules.qsoAllowance);
+    // With locatorRequired, contacts without a valid locator cannot count: cap only the ones that
+    // can, and send at most `allowance` of the others (they only feed the "missing locator" counter).
+    const needsLocator = g.rules.locatorRequired === true;
+    const hasLocator = (q: (typeof mine)[number]) => q.locator !== null && parseLocator(q.locator) !== null;
+    const capped = needsLocator
+      ? [
+          ...earliestPerMonth(mine.filter(hasLocator), g.rules.qsoAllowance),
+          ...earliestPerMonth(
+            mine.filter((q) => !hasLocator(q)),
+            g.rules.qsoAllowance,
+          ),
+        ]
+      : earliestPerMonth(mine, g.rules.qsoAllowance);
     const window = monthWindow(g.id)!;
     const result = computePlayerResult({ qsos: mine, rules: g.rules, fleet: [], window });
     games.push({
       gameId: g.id,
       name: g.name,
       allowance: g.rules.qsoAllowance,
-      eligible: mine.length,
+      eligible: result.eligibleQsos,
+      ignoredNoLocator: needsLocator ? result.missingLocator : 0,
       toSend: capped.length,
       withLocator: mine.filter((q) => q.locator).length,
       onBoard: result.onBoardContacts,

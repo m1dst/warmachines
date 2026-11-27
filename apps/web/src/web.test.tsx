@@ -64,17 +64,23 @@ describe('import preview', () => {
       ],
     };
     const p = buildPreview(parsed, { callsign: 'M0TST', aliases: [] }, [game('2026-11')]);
-    // Default rules: every mode counts, so the FT4 contact (no locator) is eligible but not a shot.
+    // Default rules: every mode counts, but the FT4 contact has no locator, so it is ignored (no
+    // allowance); it is still sent so the 'missing locator' counter can report it.
     expect(p).toMatchObject({ totalRecords: 6, wrongModeRecords: 0, acceptedInOpenGames: 4, outsideOpenGames: 1 });
     expect(p.rejected).toEqual({ STATION_MISMATCH: 1 });
-    expect(p.games[0]).toMatchObject({ eligible: 4, toSend: 4, shots: 2, onBoard: 3 });
-    expect(p.records.map((r) => r.call)).toEqual(['DL1AA', 'DL1AB', 'DL1AC', 'DL1AF']);
+    expect(p.games[0]).toMatchObject({ eligible: 3, ignoredNoLocator: 1, toSend: 4, shots: 2, onBoard: 3 });
+    expect(p.records.map((r) => r.call)).toEqual(['DL1AA', 'DL1AB', 'DL1AF', 'DL1AC']);
     // A game restricted to FT8 drops the FT4 contact before the allowance cap.
     const ft8Only = buildPreview(parsed, { callsign: 'M0TST', aliases: [] }, [{ ...game('2026-11'), rules: { ...DEFAULT_RULES, modes: ['FT8'] } }]);
     expect(ft8Only).toMatchObject({ wrongModeRecords: 1, acceptedInOpenGames: 3 });
     expect(ft8Only.rejected).toEqual({ MODE_NOT_ALLOWED: 1, STATION_MISMATCH: 1 });
     expect(ft8Only.records.map((r) => r.call)).toEqual(['DL1AA', 'DL1AB', 'DL1AF']);
     const capped = buildPreview(parsed, { callsign: 'M0TST', aliases: [] }, [{ ...game('2026-11'), rules: { ...DEFAULT_RULES, qsoAllowance: 2 } }]);
-    expect(capped.records.map((r) => r.call)).toEqual(['DL1AA', 'DL1AB']);
+    // The cap applies to contacts that can count; the one without a locator never takes a slot.
+    expect(capped.records.map((r) => r.call)).toEqual(['DL1AA', 'DL1AB', 'DL1AC']);
+    const legacy = buildPreview(parsed, { callsign: 'M0TST', aliases: [] }, [
+      { ...game('2026-11'), rules: { ...DEFAULT_RULES, qsoAllowance: 2, locatorRequired: false } },
+    ]);
+    expect(legacy.records.map((r) => r.call)).toEqual(['DL1AA', 'DL1AB']);
   });
 });

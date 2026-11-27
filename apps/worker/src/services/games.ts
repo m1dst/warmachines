@@ -93,8 +93,15 @@ export async function buildGameCreation(
 ): Promise<{ statements: D1PreparedStatement[]; seed: string }> {
   const window = monthWindow(monthId);
   if (!window) throw new Error(`Invalid month ${monthId}`);
-  // A template without `modes` (e.g. seeded before modes were configurable) means every mode counts.
-  const rules: GameRules = { ...rulesTemplate, modes: rulesTemplate.modes ?? 'all', engineVersion: ENGINE_VERSION, rulesVersion: RULES_VERSION };
+  // A template seeded before these rules existed gets the current defaults: every mode counts, and
+  // contacts without a valid locator use no allowance.
+  const rules: GameRules = {
+    ...rulesTemplate,
+    modes: rulesTemplate.modes ?? 'all',
+    locatorRequired: rulesTemplate.locatorRequired ?? true,
+    engineVersion: ENGINE_VERSION,
+    rulesVersion: RULES_VERSION,
+  };
   const seed = randomHex(16);
   const fleet = generateFleet(seed, rules);
   const commitment = await computeFleetCommitment(seed, fleet);

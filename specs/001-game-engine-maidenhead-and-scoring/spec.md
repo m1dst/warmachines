@@ -53,7 +53,7 @@ A player uploads logs (possibly several times, out of order, with duplicates). T
 **Acceptance Scenarios**:
 
 1. **Given** contacts logged as FT8, MFSK+FT8, MFSK (no submode), FT4 and SSB, **When** eligibility is evaluated, **Then** only the first two are FT8 and the others are rejected as not FT8.
-2. **Given** an eligible contact with a missing locator and one with an off-board locator, **When** the allowance is computed, **Then** both consume allowance.
+2. **Given** an eligible contact with a missing locator and one with an off-board locator, **When** the allowance is computed, **Then** both consume allowance under a rules snapshot without `locatorRequired`; with `locatorRequired: true` (the default for games created from 2026-11-27) the contact without a valid locator is ignored and uses no allowance, while the off-board one still does (ADR-0014).
 3. **Given** an allowance of 3 and 5 stored eligible contacts (the earliest 3 consumed), **When** a contact earlier than all of them is added, **Then** it becomes the first consumed contact and the previously third one is no longer consumed.
 4. **Given** two contacts with the identical second, **When** ordered, **Then** they are ordered by worked callsign, then band, then contact identity, identically for every input order.
 5. **Given** the same contact present twice (same station, worked callsign, second, band, mode), **When** evaluated, **Then** it counts once.
@@ -161,6 +161,7 @@ An organiser can replay any game — current or completed years later — from t
 
 - **FR-116**: Eligible contacts MUST be ordered by (UTC time, worked callsign, band, identity) ascending — a total order independent of input order.
 - **FR-117**: The first `qsoAllowance` eligible contacts in that order MUST be consumed; all of them consume allowance regardless of locator or board position. Adding an earlier contact MUST re-derive the consumed set.
+- **FR-118a** (2026-11-27): When the rules set `locatorRequired: true`, eligible contacts without a valid locator MUST be excluded before the allowance is applied (no shot, no allowance used) and reported in the missing-locator counter; when the field is absent or false they consume allowance as before (ADR-0014).
 - **FR-118**: Each consumed contact MUST be classified in order as exactly one of: missing/invalid locator; out of board; repeated square (square already shot in this game by this player); or shot. A shot is a miss or a hit.
 - **FR-119**: A shot on a mask-blocked on-board square MUST be a miss (C-3).
 - **FR-120**: A hit MUST add `hitPoints` once per machine square; completing all squares of a machine MUST add `destroyBonus` once.

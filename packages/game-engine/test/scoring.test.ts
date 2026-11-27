@@ -44,7 +44,7 @@ const rules = (patch: Partial<GameRules> = {}): GameRules => ({ ...DEFAULT_RULES
 describe('chronological allowance', () => {
   it('consumes the earliest N eligible QSOs regardless of input order', () => {
     const qsos = [q(5, loc(21)), q(1, null), q(3, 'IO91'), q(4, loc(22)), q(2, loc(99))];
-    const r = rules({ qsoAllowance: 3 });
+    const r = rules({ qsoAllowance: 3, locatorRequired: false }); // legacy: missing locators use allowance
     const base = computePlayerResult({ qsos, rules: r, fleet: FLEET, window: WINDOW });
     expect(base.consumedQsos).toBe(3);
     expect(base.eligibleQsos).toBe(5);
@@ -130,14 +130,28 @@ describe('shots and scoring', () => {
     expect(res.score).toBe(14);
   });
 
-  it('counts missing and invalid locators and off-board contacts without shots', () => {
+  it('counts missing and invalid locators and off-board contacts without shots (legacy rule)', () => {
     const qsos = [q(1, null), q(2, 'ZZ99'), q(3, 'FN20'), q(4, 'JO13')];
-    const res = computePlayerResult({ qsos, rules: rules(), fleet: FLEET, window: WINDOW });
+    const res = computePlayerResult({ qsos, rules: rules({ locatorRequired: false }), fleet: FLEET, window: WINDOW });
     expect(res.missingLocator).toBe(2);
     expect(res.outOfBoard).toBe(2);
     expect(res.uniqueShots).toBe(0);
     expect(res.consumedQsos).toBe(4);
     expect(res.outcomes.map((o) => o.kind)).toEqual(['missing_locator', 'invalid_locator', 'out_of_board', 'out_of_board']);
+  });
+
+  it('with locatorRequired, contacts without a valid locator use no allowance and fire no shot', () => {
+    const qsos = [q(1, null), q(2, 'ZZ99'), q(3, loc(99)), q(4, 'IO91'), q(5, loc(98))];
+    const res = computePlayerResult({ qsos, rules: rules({ qsoAllowance: 2 }), fleet: FLEET, window: WINDOW });
+    expect(DEFAULT_RULES.locatorRequired).toBe(true);
+    expect(res.eligibleQsos).toBe(3);
+    expect(res.consumedQsos).toBe(2);
+    expect(res.missingLocator).toBe(2); // reported, but ignored
+    expect(res.outcomes.map((o) => o.kind)).toEqual(['shot_miss', 'out_of_board']);
+    // The same contacts under the legacy rule: the two without a locator fill the allowance.
+    const legacy = computePlayerResult({ qsos, rules: rules({ qsoAllowance: 2, locatorRequired: false }), fleet: FLEET, window: WINDOW });
+    expect(legacy.outcomes.map((o) => o.kind)).toEqual(['missing_locator', 'invalid_locator']);
+    expect(legacy.uniqueShots).toBe(0);
   });
 
   it('allows shots on mask-blocked cells, which are always misses (C-3)', () => {

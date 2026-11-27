@@ -51,6 +51,11 @@ export interface GameRules {
    * ["FT8", "FT4"]. Absent in snapshots created before this field existed, which means FT8 only.
    */
   modes?: 'all' | string[];
+  /**
+   * true: contacts without a valid locator are ignored (no shot, no allowance used). Absent or
+   * false (snapshots created before 2026-11-27): they use allowance but never fire a shot.
+   */
+  locatorRequired?: boolean;
   fleet: MachineSpec[];
   scoring: { hitPoints: number; destroyBonus: number };
   placement: { noTouch: boolean };

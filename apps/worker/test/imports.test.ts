@@ -36,11 +36,12 @@ describe('import batches', () => {
     const body = await client.json(res);
     expect(body.batch).toMatchObject({ accepted: 5, duplicate: 0, rejected: 0, alreadyReceived: false });
     expect(body.import.status).toBe('completed');
-    expect(body.results).toEqual([{ gameId: '2026-11', score: 7, consumedQsos: 5, uniqueShots: 3, hits: 2, machinesDestroyed: 1 }]);
+    // The day-5 contact has no locator: reported as missing, but it uses no allowance.
+    expect(body.results).toEqual([{ gameId: '2026-11', score: 7, consumedQsos: 4, uniqueShots: 3, hits: 2, machinesDestroyed: 1 }]);
     const state = await client.json(await client.get('/me/games/2026-11'));
     expect(state.counters).toMatchObject({
-      consumedQsos: 5,
-      remainingAllowance: 245,
+      consumedQsos: 4,
+      remainingAllowance: 246,
       missingLocator: 1,
       outOfBoard: 1,
       uniqueShots: 3,
@@ -55,7 +56,7 @@ describe('import batches', () => {
 
   it('ignores client-supplied scoring fields', async () => {
     const { client } = await setup('M0CHEAT');
-    const res = await client.post('/imports', { ...importBody([qso()]), score: 9999, hits: 99 });
+    const res = await client.post('/imports', { ...importBody([qso({ grid: 'FN31' })]), score: 9999, hits: 99 });
     expect(res.status).toBe(200);
     const recordWithExtras = { ...qso(), score: 1000 };
     const r2 = await client.json(await client.post('/imports', importBody([recordWithExtras as never])));

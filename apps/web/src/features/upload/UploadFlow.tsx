@@ -181,9 +181,12 @@ export function UploadFlow({ identity, submitLabel, beforeSend, onComplete, disa
                 <div key={g.gameId} className="preview__game">
                   <h4 className="h5">{g.name}</h4>
                   <p>
-                    {plural(g.eligible, 'eligible QSO')}; the earliest {Math.min(g.eligible, g.allowance)} count (allowance {g.allowance}). Locators present on{' '}
-                    {pct(g.withLocator, g.eligible)}. In this file: <strong>{plural(g.shots, 'distinct square')}</strong> on the board from{' '}
-                    {plural(g.onBoard, 'on-board contact')}. {plural(g.toSend, 'record')} will be uploaded.
+                    {plural(g.eligible, 'eligible QSO')}; the earliest {Math.min(g.eligible, g.allowance)} count (allowance {g.allowance}).{' '}
+                    {g.ignoredNoLocator
+                      ? `${plural(g.ignoredNoLocator, 'contact')} without a valid locator ${g.ignoredNoLocator === 1 ? "doesn't" : "don't"} count and use no allowance.`
+                      : `Locators present on ${pct(g.withLocator, g.eligible)}.`}{' '}
+                    In this file: <strong>{plural(g.shots, 'distinct square')}</strong> on the board from {plural(g.onBoard, 'on-board contact')}.{' '}
+                    {plural(g.toSend, 'record')} will be uploaded.
                   </p>
                 </div>
               ))}

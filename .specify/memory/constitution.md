@@ -52,9 +52,10 @@ Rationale: clubs adopt the project only if it costs nothing and cannot surprise 
 - Each game MUST store an immutable snapshot of its rules, region, eligibility mask, fleet, and
   engine version at creation. Later configuration changes MUST NOT alter any existing game.
 - Fleets MAY be regenerated only before a game starts and before any QSO is attributed to it.
-- Sole exception to the frozen snapshot: the set of modes that count (rules `modes`) of a game
-  that is not yet completed MAY be changed by an organiser with the audited `game set-modes`
-  command. The fleet, its commitment and every other rule stay frozen; the old and new rules
+- Sole exception to the frozen snapshot: the counting rules of a game that is not yet completed
+  (which modes count, `modes`, and whether contacts without a locator use allowance,
+  `locatorRequired`) MAY be changed by an organiser with the audited `game set-modes` and
+  `game require-locator` commands. The fleet, its commitment and every other rule stay frozen; the old and new rules
   hashes are recorded in the audit log and results are recomputed (ADR-0014).
 - Completed games MUST persist their final standings permanently and MUST remain reproducible
   by replay for as long as their QSO records are retained. Raw QSOs MAY be purged only by the
@@ -135,7 +136,7 @@ conflicts are treated as critical findings. Runtime development guidance for age
 
 **Version**: 1.1.0 | **Ratified**: 2026-11-27 | **Last Amended**: 2026-11-27
 
-Amendment log: 1.1.0 (MINOR): Principle IV allows changing the counting modes of a game that
-is not yet completed through the audited `game set-modes` command (ADR-0014); the opening line
+Amendment log: 1.1.0 (MINOR): Principle IV allows changing the counting rules (modes, locator rule) of a
+game that is not yet completed through audited admin commands (ADR-0014); the opening line
 no longer says FT8-only. 1.0.1 (PATCH) — clarified Principle IV's replayability guarantee against the
 retention and deletion obligations in master spec §8 (ADR-0013).

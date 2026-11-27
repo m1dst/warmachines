@@ -56,6 +56,7 @@ export const DEFAULT_RULES: GameRules = Object.freeze({
   engineVersion: ENGINE_VERSION,
   qsoAllowance: 250,
   modes: 'all',
+  locatorRequired: true,
   fleet: FLEET_PRESETS['standard-14']!,
   scoring: { hitPoints: 1, destroyBonus: 5 },
   placement: { noTouch: false },
@@ -84,6 +85,7 @@ export function validateRules(rules: GameRules): void {
         throw new RulesError(`Invalid mode "${String(m)}" (use upper-case ADIF modes such as FT8, SSB, CW)`);
     if (new Set(rules.modes).size !== rules.modes.length) throw new RulesError('modes must not repeat');
   }
+  if (rules.locatorRequired !== undefined && typeof rules.locatorRequired !== 'boolean') throw new RulesError('locatorRequired must be boolean');
   if (!Array.isArray(rules.fleet) || rules.fleet.length < 1 || rules.fleet.length > 12) throw new RulesError('fleet must contain 1–12 machines');
   const types = new Set<string>();
   for (const m of rules.fleet) {

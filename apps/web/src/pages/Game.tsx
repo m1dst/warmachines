@@ -141,7 +141,11 @@ export function MyBoard() {
               <Counter label="Distinct shots" value={data.counters.uniqueShots} />
               <Counter label="Hits" value={data.counters.hits} />
               <Counter label="Repeat squares" value={data.counters.duplicateSquareContacts} />
-              <Counter label="Missing locator" value={data.counters.missingLocator} />
+              <Counter
+                label="Missing locator"
+                value={data.counters.missingLocator}
+                hint={data.game.rules.locatorRequired ? 'ignored: no allowance used' : undefined}
+              />
               <Counter label="Outside board" value={data.counters.outOfBoard} />
             </dl>
             <h2 className="h4">Enemy fleet</h2>

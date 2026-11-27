@@ -17,7 +17,7 @@ Each club runs its **own independent installation** in its own Cloudflare accoun
   artillery battery, fighter squadron, missile launcher and command vehicle.
 - **Your contacts are your ammunition.** The earliest 250 QSOs of the month count, in any mode by
   default (organisers can restrict modes). Each new on-board locator square you contact fires one
-  shot.
+  shot; contacts without a locator are ignored.
 - **Scoring:** 1 point per hit; destroying a whole machine adds 5.
 - **Upload as often as you like.** Logs are parsed in your browser; only this month's contacts that
   count are sent, and duplicates never count twice. Uploads stay open for a few days' grace after the

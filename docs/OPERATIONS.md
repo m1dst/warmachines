@@ -79,6 +79,7 @@ session tokens or verifiers.
 | `game inspect <YYYY-MM> [--show-fleet]` | Rules, hashes, commitment, counts; the hidden fleet only with `--show-fleet` |
 | `game prepare [YYYY-MM]` | Creates a game now (default: next month) exactly as the Worker would |
 | `game set-modes <YYYY-MM> <all\|MODE,...>` | Changes which modes count in a game that is not completed (see §4.8). Typed confirmation |
+| `game require-locator <YYYY-MM> <yes\|no>` | Whether contacts without a valid locator use allowance in a game that is not completed (see §4.8). Typed confirmation |
 | `game regenerate <YYYY-MM>` | New hidden fleet — only before the game starts and while it has no QSOs |
 | `game rebuild <YYYY-MM>` | Recomputes every player's provisional result from stored QSOs |
 | `game verify <YYYY-MM>` / `game verify --all` | Replays and compares with stored results; exit 1 on differences |
@@ -320,7 +321,7 @@ against the other station's log or third-party services is outside the system. K
 dispute files out of git (`data/private/` is gitignored). Disputes must be raised while the raw
 QSOs are retained (§5).
 
-### 4.8 Which modes count
+### 4.8 Which modes count, and contacts without a locator
 
 Each game's rules say which modes count: `all` (the default for new games) or a list such as
 `FT8,FT4`. Games created before 2026-11-27 count FT8 only. To restrict future months, put
@@ -341,6 +342,14 @@ npm run admin -- --env remote game set-modes 2026-12 FT8,FT4
   count are deleted.
 * Because the earliest QSOs of the month count, newly counted early contacts can push later ones
   out of the allowance: some scores may go down. Tell members before you change a running month.
+
+Contacts without a valid locator never fire a shot. In games created from 2026-11-27 they also use
+no allowance (rules `locatorRequired: true`); older games let them use allowance. To change a
+running game the same way (scores can only stay the same or go up when you switch it on):
+
+```text
+npm run admin -- --env remote game require-locator 2026-11 yes
+```
 
 ## 5. Retention and deletion
 

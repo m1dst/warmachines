@@ -84,11 +84,17 @@ export function computePlayerResult(input: { qsos: readonly EngineQso[]; rules: 
   const { rules, fleet, window } = input;
   const seen = new Set<string>();
   const inWindow: EngineQso[] = [];
+  // With `locatorRequired`, contacts without a valid locator are ignored before the allowance cap.
+  let ignoredNoLocator = 0;
   for (const q of input.qsos) {
     if (q.qsoAt < window.start || q.qsoAt >= window.end) continue;
     if (!isModeAllowed(rules, q.mode ?? 'FT8')) continue;
     if (seen.has(q.fingerprint)) continue;
     seen.add(q.fingerprint);
+    if (rules.locatorRequired && (q.locator === null || parseLocator(q.locator) === null)) {
+      ignoredNoLocator++;
+      continue;
+    }
     inWindow.push(q);
   }
   const ordered = sortEligibleQsos(inWindow);
@@ -175,7 +181,7 @@ export function computePlayerResult(input: { qsos: readonly EngineQso[]; rules: 
     onBoardContacts: onBoard,
     uniqueShots: shotCells.size,
     duplicateSquareContacts: duplicates,
-    missingLocator: missing,
+    missingLocator: missing + ignoredNoLocator,
     outOfBoard,
     hits,
     machinesDestroyed: destroyed.length,

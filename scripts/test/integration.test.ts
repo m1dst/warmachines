@@ -88,8 +88,9 @@ describe('organiser workflow on isolated local D1', () => {
     const d = await run('game', 'dispute', gameId, 'DL1ABC');
     expect(d.exitCode).toBe(0);
     const outcomes = (d.data as { outcomes: { kind: string }[] }).outcomes;
-    expect(outcomes).toHaveLength(10);
-    expect(outcomes.map((o) => o.kind)).toContain('missing_locator');
+    // New games ignore contacts without a locator: 9 of the 10 use allowance, none is "missing_locator".
+    expect(outcomes).toHaveLength(9);
+    expect(outcomes.map((o) => o.kind)).not.toContain('missing_locator');
     expect(outcomes.map((o) => o.kind)).toContain('duplicate_square');
   }, 120_000);
 
@@ -99,7 +100,7 @@ describe('organiser workflow on isolated local D1', () => {
     const game = async () =>
       (await dbA.first<{ rules_json: string; rules_hash: string; fleet_commitment: string }>(sql`SELECT * FROM games WHERE id = ${gameId}`))!;
     // Make the game look like one created before modes were configurable (FT8 only), add an SSB contact.
-    const { modes: _m, ...legacyRules } = JSON.parse((await game()).rules_json) as GameRules;
+    const { modes: _m, locatorRequired: _lr, ...legacyRules } = JSON.parse((await game()).rules_json) as GameRules;
     const legacyRulesHash = await rulesHash(legacyRules as GameRules);
     await dbA.exec([
       sql`UPDATE games SET rules_json = ${JSON.stringify(legacyRules)}, rules_hash = ${legacyRulesHash} WHERE id = ${gameId}`,
@@ -129,6 +130,15 @@ describe('organiser workflow on isolated local D1', () => {
     expect((await run('game', 'verify', gameId)).exitCode).toBe(0);
     const audits = await dbA.query<{ action: string }>(sql`SELECT action FROM audit_log WHERE action = 'game.set_modes'`);
     expect(audits).toHaveLength(2);
+
+    // Contacts without a locator stop using allowance (player 1 has one): eligible drops by one.
+    const req = await run('game', 'require-locator', gameId, 'yes', '--confirm', gameId);
+    expect(req.data).toMatchObject({ changed: true, locatorRequired: true });
+    expect(await eligible()).toBe(before - 1);
+    expect(JSON.parse((await game()).rules_json).locatorRequired).toBe(true);
+    expect((await run('game', 'verify', gameId)).exitCode).toBe(0);
+    expect((await run('game', 'require-locator', gameId, 'yes', '--confirm', gameId)).data).toMatchObject({ changed: false });
+    expect(await dbA.query(sql`SELECT action FROM audit_log WHERE action = 'game.set_locator_rule'`)).toHaveLength(1);
     expect((await run('game', 'set-modes', gameId, 'FT 8', '--confirm', gameId)).exitCode).not.toBe(0);
   }, 180_000);
 
