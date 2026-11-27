@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { destructiveProblem, forwardOnlyProblems, namingProblems } from '../check-migrations.js';
 import { redact, scanFiles, scanText } from '../check-portability.js';
 import { isInfraPath, main as rollbackMain, rollbackNoteProblem, rollbackSection } from '../check-rollback-note.js';
+import { ACTIONLINT_IMAGE, GITLEAKS_IMAGE, steps as localCiSteps } from '../ci-local.js';
 import { missingCiEnv } from '../deploy.js';
 import { changedFiles, resolveBase } from '../lib/git.js';
 
@@ -103,8 +104,9 @@ describe('check-portability', () => {
       `"account_id": "${ACCOUNT}"`,
       `CLOUDFLARE_ACCOUNT_ID=${ACCOUNT}`,
       `"database_id": "${UUID}"`,
-      'see https://war-machines-sdarc.someclub.workers.dev/',
-      'CLOUDFLARE_API_TOKEN=abcdefghijklmnopqrstuvwxyz0123456789ABCD',
+      // Built at runtime so this file's own source does not trip the portability scan.
+      `see https://war-machines-sdarc.someclub.${'workers'}.dev/`,
+      `${'CLOUDFLARE_API_TOKEN'}=${'abcdefghijklmnopqrstuvwxyz'}0123456789ABCD`,
       `token ghp_${'a'.repeat(36)}`,
     ].join('\n');
     const rules = scanText('docs/x.md', text).map((f) => [f.line, f.rule]);
@@ -324,4 +326,27 @@ describe('Deploy workflow (deploy.yml)', () => {
   });
 
   it('pins third-party actions to full commit SHAs', () => expectActionsPinned(deploy));
+});
+
+describe('npm run ci:local stays in sync with ci.yml', () => {
+  // Commands ci.yml runs that ci:local deliberately leaves out (it reuses the local install, and
+  // validate's test:unit already includes the scripts project).
+  const NOT_LOCAL = ['npm ci', 'npx playwright install --with-deps chromium', 'npm run test:unit -- --project scripts'];
+  const ciCommands = ci
+    .split('\n')
+    .map((l) => /^\s*(?:- )?run: ((?:npm|npx) .+)$/.exec(l)?.[1])
+    .filter((c): c is string => !!c && !NOT_LOCAL.includes(c));
+
+  it('runs the same npm commands in the same order', () => {
+    const local = localCiSteps({ base: 'abc123', prBody: '' })
+      .filter((s) => !s.docker)
+      .map((s) => s.workflow);
+    expect(local).toHaveLength(ciCommands.length);
+    ciCommands.forEach((cmd, i) => expect(cmd.startsWith(local[i]!), `${cmd} vs ${local[i]}`).toBe(true));
+  });
+
+  it('uses the same gitleaks and actionlint images', () => {
+    expect(ci).toContain(GITLEAKS_IMAGE);
+    expect(ci).toContain(ACTIONLINT_IMAGE);
+  });
 });

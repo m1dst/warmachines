@@ -39,7 +39,8 @@
     "smoke": "tsx scripts/smoke.ts",
     "deploy:dry-run": "tsx scripts/deploy.ts --dry-run --installation-id ci-dry-run",
     "check:portability": "tsx scripts/check-portability.ts",
-    "check:rollback-note": "tsx scripts/check-rollback-note.ts"
+    "check:rollback-note": "tsx scripts/check-rollback-note.ts",
+    "ci:local": "tsx scripts/ci-local.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
