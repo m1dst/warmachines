@@ -1,0 +1,47 @@
+# Dependencies & builds
+node_modules/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+.vite/
+apps/web/dist/
+
+# Cloudflare / Wrangler — generated, environment-specific (templates ARE committed)
+.wrangler/
+/wrangler.jsonc
+/wrangler.dev.jsonc
+/wrangler.*.generated.jsonc
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+
+# Installation state, secrets and backups (never commit)
+.wm/
+backups/
+*.wmbak
+.env
+.env.*
+!.env.example
+
+# Private historical data (never commit identifiable logs)
+data/private/
+simulation-output/
+
+# Test artefacts
+playwright-report/
+test-results/
+blob-report/
+
+# Agent-local settings
+.claude/settings.local.json
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.log
+*.tmp
+*.swp
+.idea/
+.vscode/*
+!.vscode/extensions.json
