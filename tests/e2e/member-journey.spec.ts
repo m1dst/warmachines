@@ -61,6 +61,7 @@ test.describe('member journey', () => {
     // Signing out forgets the key: no automatic sign-in afterwards.
     await nav.getByRole('link', { name: callsign }).click();
     await p2.getByRole('button', { name: 'Sign out', exact: true }).click();
+    await expect(nav.getByRole('link', { name: 'Sign in' })).toBeVisible();
     await device.clearCookies();
     await p2.goto('/');
     await expect(nav.getByRole('link', { name: 'Sign in' })).toBeVisible();

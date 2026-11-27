@@ -47,8 +47,9 @@ export function Profile() {
 
   const logout = (all: boolean) =>
     act(async () => {
-      await post('/auth/logout', { all });
+      // Forget first: if the request fails or the page is left mid-request, the key must still go.
       forgetKey();
+      await post('/auth/logout', { all });
       setPrincipal(null);
       navigate('/');
     });
