@@ -4,6 +4,8 @@
 // gitignored `wrangler.jsonc` (production) and `npm run dev` into `wrangler.dev.jsonc`,
 // filling the __PLACEHOLDERS__ from your installation manifest (.wm/installation.json) and
 // from Cloudflare lookups (the D1 database is found by name). No IDs are committed.
+// An optional custom domain (WM_CUSTOM_DOMAIN / manifest customDomain) becomes a Workers Custom
+// Domain route; the workers.dev address stays enabled alongside it.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "__WORKER_NAME__",
@@ -11,6 +13,7 @@
   "compatibility_date": "2026-11-20",
   __ACCOUNT_LINE__
   "workers_dev": true,
+  __ROUTES_LINE__
   "preview_urls": false,
   "assets": {
     "directory": "apps/web/dist",

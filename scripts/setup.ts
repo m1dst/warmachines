@@ -5,14 +5,15 @@
  *
  * Non-interactive: npm run setup -- --yes --installation-id my-club-wm --club-name "My ARC"
  *   [--account-id <id>] [--registration open|allowlist|closed] [--leaderboard public|members]
- *   [--allowance 250] [--fleet standard-14] [--update-settings] [--skip-deploy]
+ *   [--allowance 250] [--fleet standard-14] [--custom-domain warmachines.example.org | --custom-domain none]
+ *   [--update-settings] [--skip-deploy]
  */
 import { execFileSync } from 'node:child_process';
 import { FLEET_PRESETS } from '@war-machines/game-engine';
 import { bool, num, parseArgs, str } from './lib/args.js';
 import { D1 } from './lib/d1.js';
 import { ensureD1, whoami } from './lib/cloudflare.js';
-import { isValidInstallationId, packageVersion, readManifest, writeManifest, type InstallationManifest } from './lib/manifest.js';
+import { isValidCustomDomain, isValidInstallationId, packageVersion, readManifest, writeManifest, type InstallationManifest } from './lib/manifest.js';
 import { applyRemoteMigrations, buildFrontend, deploy, rulesFromChoices, settingsSeedSql, writeProductionConfig, type ClubChoices } from './lib/provision.js';
 import { ask, choose, confirm, interactive, log } from './lib/prompt.js';
 import { printSmoke, runSmoke, waitForHealthy } from './lib/smoke.js';
@@ -92,11 +93,19 @@ async function main(): Promise<void> {
     (str(args, 'leaderboard') as ClubChoices['leaderboardVisibility']) ?? (await choose('  Leaderboard visibility', ['public', 'members'] as const, 'public'));
   const qsoAllowance = args.flags.allowance ? num(args, 'allowance', 250) : Number(await ask('  Monthly FT8 QSO allowance', '250'));
   const fleetPreset = str(args, 'fleet') ?? (await choose('  Fleet preset', Object.keys(FLEET_PRESETS), 'standard-14'));
+  // Optional custom domain: a hostname in a zone on this Cloudflare account; "none" removes it.
+  const domainArg = str(args, 'custom-domain');
+  const domainAnswer =
+    domainArg ??
+    (bool(args, 'yes') ? (prior?.customDomain ?? '') : await ask('  Custom domain (optional, blank for workers.dev only)', prior?.customDomain ?? ''));
+  const customDomain = ['', 'none'].includes(domainAnswer.trim().toLowerCase()) ? undefined : domainAnswer.trim().toLowerCase();
+  if (customDomain && !isValidCustomDomain(customDomain))
+    throw new Error(`Invalid custom domain "${customDomain}". Use a hostname such as warmachines.example.org.`);
   const choices: ClubChoices = { clubName, registrationMode, leaderboardVisibility, qsoAllowance, fleetPreset };
   rulesFromChoices(choices); // validates and checks fleet feasibility early
   const databaseName = `${installationId}-db`;
   console.log(
-    `\n  This will create or reuse, in Cloudflare account "${accountName}":\n    • Worker "${installationId}" (Free plan) on workers.dev\n    • D1 database "${databaseName}" (Free plan)\n  Existing data is never deleted.`,
+    `\n  This will create or reuse, in Cloudflare account "${accountName}":\n    • Worker "${installationId}" (Free plan) on workers.dev${customDomain ? ` and https://${customDomain}` : ''}\n    • D1 database "${databaseName}" (Free plan)\n  Existing data is never deleted.`,
   );
   if (!bool(args, 'yes') && !(await confirm('  Proceed?', true))) {
     console.log('Aborted. Nothing was changed.');
@@ -110,7 +119,7 @@ async function main(): Promise<void> {
 
   // 5. Generated config + manifest
   log.step(5, TOTAL, 'Generating wrangler.jsonc (gitignored) and installation manifest');
-  const config = writeProductionConfig({ workerName: installationId, databaseName, databaseId: db.uuid, accountId, installationId });
+  const config = writeProductionConfig({ workerName: installationId, databaseName, databaseId: db.uuid, accountId, installationId, customDomain });
   const now = new Date().toISOString();
   const manifest: InstallationManifest = {
     schemaVersion: 1,
@@ -121,6 +130,7 @@ async function main(): Promise<void> {
     accountId,
     clubName,
     workerUrl: prior?.workerUrl,
+    customDomain,
     createdAt: prior?.createdAt ?? now,
     updatedAt: now,
     lastDeploy: prior?.lastDeploy,
@@ -182,7 +192,7 @@ async function main(): Promise<void> {
   // 12. Handover
   log.step(12, TOTAL, ok ? 'Installation ready' : 'Installation deployed with failing smoke checks');
   console.log(`
-  Website:        ${workerUrl}
+  Website:        ${customDomain ? `https://${customDomain}  (also ${workerUrl})` : workerUrl}
   Worker / D1:    ${installationId} / ${databaseName} (account ${accountName})
   Manifest:       .wm/installation.json (safe to keep; contains no secrets)
 

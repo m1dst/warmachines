@@ -1,4 +1,4 @@
-# Deploy — see specs/008-cloudflare-bootstrap-and-github-cicd/contracts/workflows.md and docs/CI_SETUP.md
+# Deploy: see specs/008-cloudflare-bootstrap-and-github-cicd/contracts/workflows.md and docs/CI_SETUP.md
 # Runs after a successful CI run for a push to main in this repository, or manually on main.
 # Skips with a notice (and succeeds) until CLOUDFLARE_API_TOKEN and WM_INSTALLATION_ID are configured.
 name: Deploy
@@ -42,7 +42,7 @@ jobs:
             echo "configured=true" >> "$GITHUB_OUTPUT"
           else
             echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Deployment not configured — see docs/CI_SETUP.md"
+            echo "::notice::Deployment not configured. See docs/CI_SETUP.md"
           fi
 
   deploy:
@@ -67,5 +67,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
           WM_INSTALLATION_ID: ${{ vars.WM_INSTALLATION_ID }}
+          # Optional: serve on a custom domain in a Cloudflare zone of the same account.
+          WM_CUSTOM_DOMAIN: ${{ vars.WM_CUSTOM_DOMAIN }}
           WM_BUILD_ID: ${{ github.event.workflow_run.head_sha || github.sha }}
           CI: 'true'

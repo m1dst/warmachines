@@ -56,7 +56,14 @@ export function settingsSeedSql(c: ClubChoices, now: number, update: boolean): s
   return rows.map(([k, v]) => sql`${new SqlLiteral(verb)} INTO settings (key, value_json, updated_at) VALUES (${k}, ${JSON.stringify(v)}, ${now})`);
 }
 
-export function writeProductionConfig(o: { workerName: string; databaseName: string; databaseId: string; accountId?: string; installationId: string }): string {
+export function writeProductionConfig(o: {
+  workerName: string;
+  databaseName: string;
+  databaseId: string;
+  accountId?: string;
+  installationId: string;
+  customDomain?: string;
+}): string {
   writeConfig(
     PROD_CONFIG,
     renderWranglerConfig({
@@ -64,6 +71,7 @@ export function writeProductionConfig(o: { workerName: string; databaseName: str
       databaseName: o.databaseName,
       databaseId: o.databaseId,
       accountId: o.accountId,
+      customDomain: o.customDomain,
       environment: 'production',
       installationId: o.installationId,
       appVersion: packageVersion(),

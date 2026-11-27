@@ -1,4 +1,4 @@
-# War Machines — CI/CD setup
+# War Machines: CI/CD setup
 
 This repository has two GitHub Actions workflows:
 
@@ -7,8 +7,8 @@ This repository has two GitHub Actions workflows:
 | **CI** | [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) | every pull request and every push to `main` | no |
 | **Deploy** | [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) | after CI succeeds for a push to `main`, or run manually on `main` | yes (below) |
 
-CI works in any fork or copy without configuration. Deploy does nothing — it finishes green with
-the notice *"Deployment not configured"* — until the secret and variable below are set, so a fork
+CI works in any fork or copy without configuration. Deploy does nothing (it finishes green with
+the notice *"Deployment not configured"*) until the secret and variable below are set, so a fork
 never deploys by accident.
 
 ## 1. What CI checks
@@ -37,7 +37,7 @@ Use a **custom token** scoped to the club's account only, with exactly these per
 2. Name it e.g. `war-machines-github-deploy` and add the three permissions above.
 3. **Account Resources**: *Include → the club's account* (not "All accounts").
 4. Optional: set a TTL and renew it on a schedule.
-5. Create the token and copy it once — Cloudflare will not show it again.
+5. Create the token and copy it once: Cloudflare will not show it again.
 
 You also need:
 
@@ -57,6 +57,7 @@ Values go in **Settings → Secrets and variables → Actions** of the GitHub re
 | `CLOUDFLARE_API_TOKEN` | Secret | the token from step 2 |
 | `CLOUDFLARE_ACCOUNT_ID` | Variable (or secret) | the account ID |
 | `WM_INSTALLATION_ID` | Variable | the installation ID |
+| `WM_CUSTOM_DOMAIN` | Variable (optional) | a custom hostname, e.g. `warmachines.example.org` (see section 7) |
 
 ### With the GitHub CLI
 
@@ -91,7 +92,7 @@ reviewers*, move the secret into it, and add `environment: production` to the `d
    fork. Never reuse another club's token or installation ID.
 
 Deploy only runs for pushes to `main` in the repository that owns the workflow, so pull requests
-— including from other forks — never receive these secrets.
+(including from other forks) never receive these secrets.
 
 ## 5. Transferring an installation
 
@@ -114,9 +115,9 @@ description (enforced by `npm run check:rollback-note`; the PR template has the 
 
 A rollback is one of:
 
-1. **Forward fix (preferred)** — a new migration and/or a revert PR merged to `main`; Deploy ships
+1. **Forward fix (preferred)**: a new migration and/or a revert PR merged to `main`; Deploy ships
    it like any other change. Data written since the bad deploy is kept.
-2. **Point-in-time restore** — every deploy records the D1 Time Travel bookmark *before* applying
+2. **Point-in-time restore**: every deploy records the D1 Time Travel bookmark *before* applying
    migrations and prints it in the log and the run summary. Restoring to it discards **all** writes
    made after that point:
 
@@ -131,3 +132,37 @@ A rollback is one of:
 
 If migrations fail during a deploy, nothing is deployed and the log prints the bookmark to restore
 to.
+
+## 7. Custom domain (optional)
+
+The site always works on its free `workers.dev` address. To also serve it on your own hostname,
+the domain's DNS must be on Cloudflare **in the same account** as the Worker.
+
+1. Choose a hostname in that zone, e.g. `warmachines.example.org`. It must **not** already have
+   a DNS record: Cloudflare creates the record and the certificate itself. Delete any existing
+   record for that exact name first.
+2. Give the deploy token access to that zone. Edit the token from section 2 and add, under
+   **Zone Resources**, *Include → Specific zone → your zone*:
+
+   | Permission group | Level |
+   |---|---|
+   | Zone → Workers Routes | Edit |
+   | Zone → Zone | Read |
+   | Zone → DNS | Edit |
+
+   Cloudflare's requirements for custom domains can change; if a deploy fails with a permission
+   error, its log shows Cloudflare's own message naming what is missing.
+3. Set the variable and deploy:
+
+   ```bash
+   gh variable set WM_CUSTOM_DOMAIN --body "warmachines.example.org"
+   ```
+
+   For deploys from your workstation, run `npm run setup -- --custom-domain warmachines.example.org`
+   once (it is stored in `.wm/installation.json`; `--custom-domain none` removes it).
+
+The first deploy with a new hostname can take a few minutes before it answers (DNS and
+certificate). The deploy reports this in its log and run summary but does not fail on it; smoke
+checks always run against the `workers.dev` address. To stop using the hostname, delete the
+variable and remove the custom domain under **Workers & Pages → your Worker → Settings →
+Domains & Routes**.

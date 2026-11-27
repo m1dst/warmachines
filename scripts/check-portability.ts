@@ -1,5 +1,5 @@
 /**
- * npm run check:portability — fails if tracked files contain installation-specific identifiers
+ * npm run check:portability: fails if tracked files contain installation-specific identifiers
  * or credentials (constitution II; spec 008 FR-827): Cloudflare account IDs/API tokens, real D1
  * database IDs, workers.dev URLs of a specific installation, private keys, generated configs or
  * private data. Synthetic fixtures under tests/fixtures/ and `{{…}}` template placeholders are
@@ -14,7 +14,7 @@ export interface Finding {
   /** 1-based line number; 0 for whole-file findings. */
   line: number;
   rule: string;
-  /** Redacted excerpt — never the full matched value. */
+  /** Redacted excerpt, never the full matched value. */
   excerpt: string;
 }
 

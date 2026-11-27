@@ -13,7 +13,7 @@
 ## Rollback
 
 <!--
-Required when this PR changes migrations/, scripts/, wrangler.jsonc.example or .github/ —
+Required when this PR changes migrations/, scripts/, wrangler.jsonc.example or .github/;
 CI fails if this section is missing or empty. See docs/CI_SETUP.md#rollback-policy.
 Describe ONE of:
   - Forward fix: the new migration / revert PR that would undo the change, or

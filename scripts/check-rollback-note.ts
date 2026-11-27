@@ -1,5 +1,5 @@
 /**
- * npm run check:rollback-note -- --base <sha> — spec 008 FR-826: a pull request that changes
+ * npm run check:rollback-note -- --base <sha> (spec 008 FR-826): a pull request that changes
  * migrations, infrastructure scripts, the Wrangler template or workflows MUST describe how to roll
  * back in a non-empty `## Rollback` section of its description (read from the PR_BODY env var).
  * See docs/CI_SETUP.md#rollback-policy. Exit: 0 ok or not required, 1 missing/empty or bad input.
@@ -53,7 +53,7 @@ export function main(argv: string[], env: NodeJS.ProcessEnv = process.env, cwd?:
   const problem = rollbackNoteProblem(changed, env.PR_BODY ?? '');
   if (problem) {
     console.error(`✗ ${problem}`);
-    console.error('  Describe a forward fix or the bookmark restore to use — see docs/CI_SETUP.md#rollback-policy.');
+    console.error('  Describe a forward fix or the bookmark restore to use. See docs/CI_SETUP.md#rollback-policy.');
     return 1;
   }
   const n = changed.filter(isInfraPath).length;

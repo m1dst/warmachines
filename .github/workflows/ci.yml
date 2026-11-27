@@ -1,4 +1,4 @@
-# CI — see specs/008-cloudflare-bootstrap-and-github-cicd/contracts/workflows.md
+# CI: see specs/008-cloudflare-bootstrap-and-github-cicd/contracts/workflows.md
 # Uses no secrets. Third-party actions are pinned to full commit SHAs.
 name: CI
 

@@ -1,10 +1,10 @@
 /**
- * npm run migrations:check -- [--base <sha>] — validates version-controlled D1 migrations
+ * npm run migrations:check -- [--base <sha>]: validates version-controlled D1 migrations
  * (constitution: forward-only; spec 008 FR-822, FR-826; research R12):
  *  1. file names are NNNN_snake_case.sql, numbered contiguously from 0001
  *  2. no destructive statements without an explicit `-- allow-destructive: <reason>` marker
  *  3. with --base (or MIGRATIONS_BASE): existing migrations are never modified, renamed or
- *     deleted between <base> and HEAD — only new files may be added
+ *     deleted between <base> and HEAD; only new files may be added
  *  4. all migrations apply cleanly to a brand-new local D1 and `PRAGMA foreign_key_check` is empty
  * Exit: 0 valid, 1 problems found.
  */
@@ -56,7 +56,7 @@ export function forwardOnlyProblems(changes: ChangedFile[]): string[] {
     .filter((c) => c.status !== 'A')
     .map((c) => {
       const what = c.status === 'D' ? 'deleted' : c.status === 'M' ? 'modified' : `changed (${c.status})`;
-      return `${c.path}: existing migration ${what} — migrations are forward-only; add a new migration instead`;
+      return `${c.path}: existing migration ${what}. Migrations are forward-only; add a new migration instead`;
     });
 }
 

@@ -184,5 +184,5 @@ describe('organiser workflow on isolated local D1', () => {
     } finally {
       delete process.env.WM_BACKUP_PASSPHRASE;
     }
-  }, 120_000);
+  }, 300_000); // slow on GitHub windows-latest runners (timed out at 120 s in CI run 46016858659)
 });

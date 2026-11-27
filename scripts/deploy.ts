@@ -9,13 +9,15 @@
  * Flags: --skip-build, --skip-smoke, --dry-run (bundle + validate only; no account needed),
  *        --ci (environment values only: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID and
  *        WM_INSTALLATION_ID are required, the local manifest is ignored; exit 2 if any is missing).
+ * Optional: WM_CUSTOM_DOMAIN (or manifest customDomain) adds a Workers Custom Domain route; the
+ *        hostname must be in a zone on the same Cloudflare account (docs/CI_SETUP.md).
  */
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { bool, parseArgs, str } from './lib/args.js';
 import { isMain } from './lib/cli.js';
 import { findD1, whoami } from './lib/cloudflare.js';
-import { LOCAL_DB_ID, packageVersion, readManifest, renderWranglerConfig, writeManifest, isValidInstallationId } from './lib/manifest.js';
+import { LOCAL_DB_ID, packageVersion, readManifest, renderWranglerConfig, writeManifest, isValidInstallationId, isValidCustomDomain } from './lib/manifest.js';
 import { applyRemoteMigrations, buildFrontend, buildId, deploy, writeProductionConfig } from './lib/provision.js';
 import { printSmoke, runSmoke, waitForHealthy } from './lib/smoke.js';
 import { parseJsonOutput, wrangler } from './lib/wrangler.js';
@@ -27,7 +29,7 @@ export function missingCiEnv(env: NodeJS.ProcessEnv): string[] {
   return CI_REQUIRED_ENV.filter((k) => !env[k]?.trim());
 }
 
-/** Current D1 Time Travel bookmark — the point-in-time restore handle — or null if unavailable. */
+/** Current D1 Time Travel bookmark (the point-in-time restore handle), or null if unavailable. */
 async function currentBookmark(config: string, env: Record<string, string | undefined>): Promise<string | null> {
   const r = await wrangler(['d1', 'time-travel', 'info', 'DB', '-c', config, '--json'], { allowFailure: true, env });
   if (r.code !== 0) return null;
@@ -53,6 +55,9 @@ async function main(): Promise<void> {
   if (!installationId || !isValidInstallationId(installationId))
     throw new Error('No installation id. Pass --installation-id, set WM_INSTALLATION_ID, or run `npm run setup` first.');
   const databaseName = `${installationId}-db`;
+  const customDomain = process.env.WM_CUSTOM_DOMAIN?.trim().toLowerCase() || manifest?.customDomain || undefined;
+  if (customDomain && !isValidCustomDomain(customDomain))
+    throw new Error(`Invalid custom domain "${customDomain}" (WM_CUSTOM_DOMAIN / manifest customDomain): use a hostname such as warmachines.example.org.`);
 
   if (bool(args, 'dry-run')) {
     // Validates the Worker bundle and assets without touching any Cloudflare account.
@@ -67,6 +72,7 @@ async function main(): Promise<void> {
         installationId,
         appVersion: packageVersion(),
         buildId: buildId(),
+        customDomain,
       }),
     );
     if (!bool(args, 'skip-build')) await buildFrontend();
@@ -92,7 +98,8 @@ async function main(): Promise<void> {
   const db = await findD1(databaseName, env);
   if (!db) throw new Error(`D1 database "${databaseName}" not found in this account. Run \`npm run setup\` once to create the installation.`);
   console.log(`• Installation ${installationId}, database ${db.name}`);
-  const config = writeProductionConfig({ workerName: installationId, databaseName, databaseId: db.uuid, accountId, installationId });
+  const config = writeProductionConfig({ workerName: installationId, databaseName, databaseId: db.uuid, accountId, installationId, customDomain });
+  if (customDomain) console.log(`• Custom domain: ${customDomain} (Workers Custom Domain; workers.dev stays enabled)`);
 
   const bookmark = await currentBookmark(config, env);
   console.log(
@@ -120,6 +127,17 @@ async function main(): Promise<void> {
     await waitForHealthy(workerUrl);
     ok = printSmoke(await runSmoke(workerUrl, { version: packageVersion() }));
   }
+  // A new custom domain needs DNS and certificate provisioning, which can take a few minutes:
+  // report its state but never fail the deploy on it (smoke checks above use workers.dev).
+  let customOk: boolean | null = null;
+  if (customDomain && !bool(args, 'skip-smoke')) {
+    customOk = await waitForHealthy(`https://${customDomain}`, 90_000);
+    console.log(
+      customOk
+        ? `✓ https://${customDomain} is serving`
+        : `! https://${customDomain} is not answering yet. A new custom domain can take a few minutes (DNS + certificate). Check again shortly.`,
+    );
+  }
   if (manifest)
     writeManifest({
       ...manifest,
@@ -129,7 +147,7 @@ async function main(): Promise<void> {
   if (process.env.GITHUB_STEP_SUMMARY) {
     appendFileSync(
       process.env.GITHUB_STEP_SUMMARY,
-      `### War Machines deployed\n\n- Version: ${packageVersion()}\n- Build: ${buildId()}\n- URL: ${workerUrl ?? 'unknown'}\n- D1 bookmark before migrations: ${bookmark ? `\`${bookmark}\`` : 'unavailable'}\n- Smoke checks: ${ok ? 'passed ✅' : 'FAILED ❌'}\n`,
+      `### War Machines deployed\n\n- Version: ${packageVersion()}\n- Build: ${buildId()}\n- URL: ${workerUrl ?? 'unknown'}\n${customDomain ? `- Custom domain: https://${customDomain} ${customOk === null ? '' : customOk ? '(serving ✅)' : '(not answering yet ⏳)'}\n` : ''}- D1 bookmark before migrations: ${bookmark ? `\`${bookmark}\`` : 'unavailable'}\n- Smoke checks: ${ok ? 'passed ✅' : 'FAILED ❌'}\n`,
     );
   }
   if (!ok) process.exitCode = 1;

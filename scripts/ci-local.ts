@@ -1,5 +1,5 @@
 /**
- * npm run ci:local — runs the same checks as .github/workflows/ci.yml on this machine, in order,
+ * npm run ci:local: runs the same checks as .github/workflows/ci.yml on this machine, in order,
  * and prints a summary table. Reuses the existing node_modules and Playwright browsers.
  *
  * Flags:

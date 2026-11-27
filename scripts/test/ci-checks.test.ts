@@ -14,6 +14,7 @@ import { isInfraPath, main as rollbackMain, rollbackNoteProblem, rollbackSection
 import { ACTIONLINT_IMAGE, GITLEAKS_IMAGE, steps as localCiSteps } from '../ci-local.js';
 import { missingCiEnv } from '../deploy.js';
 import { changedFiles, resolveBase } from '../lib/git.js';
+import { isValidCustomDomain, renderWranglerConfig } from '../lib/manifest.js';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -307,7 +308,7 @@ describe('Deploy workflow (deploy.yml)', () => {
     const p = job(deploy, 'preflight');
     expect(p).toContain("HAS_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}");
     expect(p).toContain("HAS_INSTALLATION: ${{ vars.WM_INSTALLATION_ID != '' }}");
-    expect(p).toContain('::notice::Deployment not configured — see docs/CI_SETUP.md');
+    expect(p).toContain('::notice::Deployment not configured. See docs/CI_SETUP.md');
     expect(job(deploy, 'deploy')).toContain("if: needs.preflight.outputs.configured == 'true'");
   });
 
@@ -348,5 +349,44 @@ describe('npm run ci:local stays in sync with ci.yml', () => {
   it('uses the same gitleaks and actionlint images', () => {
     expect(ci).toContain(GITLEAKS_IMAGE);
     expect(ci).toContain(ACTIONLINT_IMAGE);
+  });
+});
+
+describe('custom domain', () => {
+  const base = {
+    workerName: 'club-wm',
+    databaseName: 'club-wm-db',
+    databaseId: '00000000-0000-4000-8000-000000000000',
+    environment: 'production' as const,
+    installationId: 'club-wm',
+    appVersion: '1.0.0',
+    buildId: 'abc1234',
+  };
+
+  it('accepts plain hostnames and rejects URLs, wildcards, ports and workers.dev', () => {
+    for (const h of ['warmachines.sdarc.net', 'wm.example.org', 'a-b.c-d.example.co.uk']) expect(isValidCustomDomain(h), h).toBe(true);
+    for (const h of [
+      'https://wm.example.org',
+      '*.example.org',
+      'wm.example.org:443',
+      'localhost',
+      'WM.Example.org',
+      'x.club.workers.dev',
+      'wm.example.org/path',
+      '',
+    ])
+      expect(isValidCustomDomain(h), h).toBe(false);
+  });
+
+  it('renders a Workers Custom Domain route only when configured', () => {
+    expect(renderWranglerConfig(base)).not.toContain('"routes"');
+    const withDomain = renderWranglerConfig({ ...base, customDomain: 'warmachines.sdarc.net' });
+    expect(withDomain).toContain('"routes": [{ "pattern": "warmachines.sdarc.net", "custom_domain": true }],');
+    expect(withDomain).toContain('"workers_dev": true');
+    expect(() => renderWranglerConfig({ ...base, customDomain: 'https://evil/"' })).toThrow(/Invalid custom domain/);
+  });
+
+  it('the deploy workflow passes WM_CUSTOM_DOMAIN from a repository variable', () => {
+    expect(job(deploy, 'deploy')).toContain('WM_CUSTOM_DOMAIN: ${{ vars.WM_CUSTOM_DOMAIN }}');
   });
 });
