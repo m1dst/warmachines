@@ -52,7 +52,12 @@ Rationale: clubs adopt the project only if it costs nothing and cannot surprise 
 - Each game MUST store an immutable snapshot of its rules, region, eligibility mask, fleet, and
   engine version at creation. Later configuration changes MUST NOT alter any existing game.
 - Fleets MAY be regenerated only before a game starts and before any QSO is attributed to it.
-- Completed games MUST persist their final standings and remain reproducible by replay.
+- Completed games MUST persist their final standings permanently and MUST remain reproducible
+  by replay for as long as their QSO records are retained. Raw QSOs MAY be purged only by the
+  documented retention policy (default 24 months) or a processed player deletion request
+  (privacy obligations); the persisted final standings then remain the authoritative record
+  (ADR-0013). Tooling MUST report such games/players as "not replayable" rather than as
+  mismatches.
 - Rule semantics changes MUST bump the engine/rules version and be recorded in an ADR.
 
 ### V. Hidden Information Stays Hidden
@@ -124,4 +129,7 @@ artifacts and ADRs. Every review and every `/speckit-analyze` run checks complia
 conflicts are treated as critical findings. Runtime development guidance for agents lives in
 `AGENTS.md`.
 
-**Version**: 1.0.0 | **Ratified**: 2026-11-27 | **Last Amended**: 2026-11-27
+**Version**: 1.0.1 | **Ratified**: 2026-11-27 | **Last Amended**: 2026-11-27
+
+Amendment log: 1.0.1 (PATCH) — clarified Principle IV's replayability guarantee against the
+retention and deletion obligations in master spec §8 (ADR-0013).
