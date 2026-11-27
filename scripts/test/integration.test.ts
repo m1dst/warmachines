@@ -143,7 +143,10 @@ describe('organiser workflow on isolated local D1', () => {
   }, 180_000);
 
   it('issues a recovery code: verifier stored, sessions revoked, code never stored in plaintext', async () => {
+    // Time the command itself: earlier tests can take minutes on slow CI runners.
+    const before = Math.floor(Date.now() / 1000);
     const r = await run('recovery', 'issue', 'DL2XYZ');
+    const after = Math.ceil(Date.now() / 1000);
     expect(r.exitCode).toBe(0);
     const code = (r.data as { recoveryCode: string }).recoveryCode;
     expect(code).toMatch(/^WM-([0-9A-Z]{4}-){6}[0-9A-Z]{2}$/);
@@ -152,8 +155,8 @@ describe('organiser workflow on isolated local D1', () => {
     );
     expect(cred?.verifier).toBe(await recoveryCodeVerifier(code));
     expect(cred?.created_by).toBe('organiser');
-    expect(cred!.expires_at - now).toBeGreaterThanOrEqual(72 * 3600 - 5);
-    expect(cred!.expires_at - now).toBeLessThanOrEqual(72 * 3600 + 120);
+    expect(cred!.expires_at).toBeGreaterThanOrEqual(before + 72 * 3600);
+    expect(cred!.expires_at).toBeLessThanOrEqual(after + 72 * 3600);
     const live = await dbA.first<{ n: number }>(sql`SELECT COUNT(*) AS n FROM sessions WHERE player_id = ${ids.keep} AND revoked_at IS NULL`);
     expect(live?.n).toBe(0);
     const leaked = await dbA.first<{ n: number }>(sql`SELECT COUNT(*) AS n FROM audit_log WHERE details_json LIKE ${`%${code.slice(3, 12)}%`}`);
