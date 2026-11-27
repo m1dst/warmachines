@@ -1,12 +1,12 @@
 /**
  * Browser-side import pipeline (ADR-0003/0011): parse → normalise with the same shared code the
- * server uses → keep FT8 QSOs from open games → cap to the earliest `qsoAllowance` per month →
+ * server uses → keep QSOs in open games whose mode counts → cap to the earliest `qsoAllowance` per month →
  * send bounded, idempotent batches with retry and resumption. The server re-validates all of it.
  */
 import type { AdifError } from '@war-machines/adif-parser';
 import { parseAdif, recordToQsoInput } from '@war-machines/adif-parser';
 import type { GameDetail, ImportBatchResponse, ImportMode, ImportStatus, PlayerIdentity, QsoInput, QsoRejectReason } from '@war-machines/shared';
-import { MAX_IMPORT_RECORDS_PER_BATCH, isFt8, monthWindow } from '@war-machines/shared';
+import { MAX_IMPORT_RECORDS_PER_BATCH, isModeAllowed, monthWindow } from '@war-machines/shared';
 import { computePlayerResult, earliestPerMonth, prepareQsos } from '@war-machines/game-engine';
 import { ApiClientError, get, isTransient, post } from '../../lib/api.js';
 
@@ -74,7 +74,8 @@ export interface GamePreview {
 
 export interface ImportPreview {
   totalRecords: number;
-  ft8Records: number;
+  /** Records in an open month whose mode that month's rules do not count. */
+  wrongModeRecords: number;
   acceptedInOpenGames: number;
   outsideOpenGames: number;
   rejected: Partial<Record<QsoRejectReason, number>>;
@@ -88,8 +89,12 @@ export function buildPreview(parsed: ParsedFile, identity: PlayerIdentity, openG
   const rejected: ImportPreview['rejected'] = {};
   for (const r of prepared.rejected) rejected[r.reason] = (rejected[r.reason] ?? 0) + 1;
   const byId = new Map(openGames.map((g) => [g.id, g]));
-  const inOpen = prepared.accepted.filter((q) => byId.has(q.monthId));
-  const outside = prepared.accepted.length - inOpen.length;
+  const inOpenMonths = prepared.accepted.filter((q) => byId.has(q.monthId));
+  const outside = prepared.accepted.length - inOpenMonths.length;
+  // Same rule as the server: only modes the month counts are kept, before the allowance cap.
+  const inOpen = inOpenMonths.filter((q) => isModeAllowed(byId.get(q.monthId)!.rules, q.mode));
+  const wrongMode = inOpenMonths.length - inOpen.length;
+  if (wrongMode) rejected.MODE_NOT_ALLOWED = (rejected.MODE_NOT_ALLOWED ?? 0) + wrongMode;
   const games: GamePreview[] = [];
   const toSend: QsoInput[] = [];
   for (const g of openGames) {
@@ -111,7 +116,7 @@ export function buildPreview(parsed: ParsedFile, identity: PlayerIdentity, openG
   }
   return {
     totalRecords: parsed.records.length,
-    ft8Records: parsed.records.filter((r) => isFt8(r.mode, r.submode)).length,
+    wrongModeRecords: wrongMode,
     acceptedInOpenGames: inOpen.length,
     outsideOpenGames: outside,
     rejected,

@@ -21,6 +21,7 @@ import {
   checkLogoBytes,
   logoDataUri,
   parseLogoDataUri,
+  describeModes,
 } from '@war-machines/shared';
 import {
   DEFAULT_RULES,
@@ -117,6 +118,16 @@ export function parseCallsignArg(input: string | undefined, label = 'callsign'):
 }
 
 /** Validates a YYYY-MM game id (exit 2 when invalid). */
+/** Parses `all` or a comma-separated list of modes (e.g. `FT8,FT4,SSB`) for `game set-modes`. */
+export function parseModesArg(input: string | undefined): 'all' | string[] {
+  if (!input) usage('Missing modes: "all" or a comma-separated list such as FT8,FT4,SSB.');
+  if (input.trim().toLowerCase() === 'all') return 'all';
+  const modes = [...new Set(input.split(',').map((m) => m.trim().toUpperCase()))].filter(Boolean);
+  const bad = modes.filter((m) => !/^[A-Z0-9][A-Z0-9-]{0,19}$/.test(m));
+  if (!modes.length || bad.length) throw new CliError('INVALID_MODES', `Invalid mode list "${input}"; use "all" or e.g. FT8,FT4,SSB.`, EXIT.USAGE);
+  return modes;
+}
+
 export function parseGameIdArg(input: string | undefined): string {
   if (!input) usage('Missing game id (YYYY-MM).');
   if (!isMonthId(input) || !/^\d{4}-(0[1-9]|1[0-2])$/.test(input))
@@ -180,8 +191,8 @@ async function loadFleet(ctx: Ctx, gameId: string): Promise<FleetMachine[]> {
 
 const qsosSql = (gameId: string, playerId?: number) =>
   playerId === undefined
-    ? sql`SELECT id, player_id, fingerprint, worked_callsign, qso_at, band, locator FROM qsos WHERE game_id = ${gameId} ORDER BY player_id, id`
-    : sql`SELECT id, player_id, fingerprint, worked_callsign, qso_at, band, locator FROM qsos WHERE game_id = ${gameId} AND player_id = ${playerId} ORDER BY id`;
+    ? sql`SELECT id, player_id, fingerprint, worked_callsign, qso_at, band, mode, locator FROM qsos WHERE game_id = ${gameId} ORDER BY player_id, id`
+    : sql`SELECT id, player_id, fingerprint, worked_callsign, qso_at, band, mode, locator FROM qsos WHERE game_id = ${gameId} AND player_id = ${playerId} ORDER BY id`;
 
 function groupQsos(rows: Record<string, unknown>[]): Map<number, EngineQso[]> {
   const by = new Map<number, EngineQso[]>();
@@ -194,6 +205,7 @@ function groupQsos(rows: Record<string, unknown>[]): Map<number, EngineQso[]> {
       workedCallsign: r.worked_callsign as string,
       qsoAt: r.qso_at as number,
       band: r.band as string,
+      mode: r.mode as string,
       locator: (r.locator as string | null) ?? null,
     });
   }
@@ -755,7 +767,8 @@ export async function buildGameCreationSql(
 ): Promise<{ statements: string[]; seed: string; commitment: string; hash: string }> {
   const window = monthWindow(monthId);
   if (!window) throw new Error(`Invalid month ${monthId}`);
-  const rules: GameRules = { ...rulesTemplate, engineVersion: ENGINE_VERSION, rulesVersion: RULES_VERSION };
+  // A template without `modes` (e.g. seeded before modes were configurable) means every mode counts.
+  const rules: GameRules = { ...rulesTemplate, modes: rulesTemplate.modes ?? 'all', engineVersion: ENGINE_VERSION, rulesVersion: RULES_VERSION };
   const seed = randomHex(16);
   const fleet = generateFleet(seed, rules);
   const commitment = await computeFleetCommitment(seed, fleet);
@@ -1070,6 +1083,68 @@ async function cmdGame(ctx: Ctx, sub: string | undefined, rest: string[]): Promi
       ctx.print(`✔ Recomputed ${ids.size} player result(s) for ${id} from ${[...qsos.values()].reduce((a, l) => a + l.length, 0)} stored QSO(s).`);
       return { id, players: ids.size };
     }
+    case 'set-modes': {
+      // Audited exception to rules immutability (spec 006 FR-6xx addendum, 2026-11-27): only the
+      // counting modes of a game that is not yet completed may change. The fleet and its published
+      // commitment are untouched; the rules hash changes and results are recomputed.
+      const id = parseGameIdArg(rest[0]);
+      const modes = parseModesArg(rest[1]);
+      const g = await requireGame(ctx, id);
+      if (g.finalised_at !== null) refuse('GAME_COMPLETED', `${id} is completed; its rules can never change.`);
+      const rules = JSON.parse(g.rules_json) as GameRules;
+      const next: GameRules = { ...rules, modes, rulesVersion: RULES_VERSION };
+      try {
+        validateRules(next);
+      } catch (e) {
+        throw new CliError('INVALID_MODES', e instanceof RulesError ? e.message : 'invalid modes', EXIT.USAGE);
+      }
+      const hash = await rulesHash(next);
+      if (hash === (await rulesHash(rules))) {
+        ctx.print(`${id} already counts ${describeModes(rules)}; nothing changed.`);
+        return { id, changed: false };
+      }
+      const dropped =
+        modes === 'all'
+          ? 0
+          : ((
+              await ctx.db.first<{ n: number }>(
+                sql`SELECT COUNT(*) AS n FROM qsos WHERE game_id = ${id} AND mode NOT IN (SELECT value FROM json_each(${JSON.stringify(modes)}))`,
+              )
+            )?.n ?? 0);
+      ctx.warn(
+        `${targetLine(ctx.target)}\nThis changes the modes that count in ${id} from ${describeModes(rules)} to ${describeModes(next)}.\n` +
+          `The rules hash changes (${g.rules_hash.slice(0, 12)}… → ${hash.slice(0, 12)}…); the fleet and its commitment do not.\n` +
+          `All results for ${id} are recomputed from stored QSOs. Contacts in newly counted modes only appear after players upload their logs again.` +
+          (dropped ? `\n${dropped} stored QSO(s) in modes that no longer count will be deleted.` : ''),
+      );
+      await confirmTyped(ctx.args, id, `Change the counting modes of ${id}?`);
+      const [fleetRows, qsoRows, existing] = await ctx.db.queryMany([fleetSql(id), qsosSql(id), sql`SELECT player_id FROM game_results WHERE game_id = ${id}`]);
+      const fleet = fleetFromRows(fleetRows!);
+      const qsos = groupQsos(qsoRows!);
+      const ids = new Set<number>([...qsos.keys(), ...existing!.map((r) => r.player_id as number)]);
+      const statements: string[] = [
+        sql`UPDATE games SET rules_json = ${JSON.stringify(next)}, rules_hash = ${hash} WHERE id = ${id} AND finalised_at IS NULL AND rules_hash = ${g.rules_hash}`,
+      ];
+      if (modes !== 'all') statements.push(sql`DELETE FROM qsos WHERE game_id = ${id} AND mode NOT IN (SELECT value FROM json_each(${JSON.stringify(modes)}))`);
+      for (const pid of ids) statements.push(upsertResultSql(id, pid, compute(g, next, fleet, qsos.get(pid) ?? []), ctx.now));
+      statements.push(
+        audit(ctx.now, 'game.set_modes', id, {
+          from: rules.modes ?? null,
+          to: modes,
+          previousRulesHash: g.rules_hash,
+          rulesHash: hash,
+          deletedQsos: dropped,
+          players: ids.size,
+          ...note(ctx),
+        }),
+      );
+      await ctx.db.exec(statements);
+      const after = await requireGame(ctx, id);
+      if (after.rules_hash !== hash) refuse('GAME_CHANGED', `${id} changed concurrently (finalised or amended); modes not changed.`);
+      ctx.print(`✔ ${id} now counts ${describeModes(next)}. Recomputed ${ids.size} player result(s). New rules hash ${hash}.`);
+      if (modes === 'all' || rules.modes === undefined) ctx.print('  Ask players to upload their logs again so contacts in the newly counted modes are added.');
+      return { id, changed: true, modes, rulesHash: hash, players: ids.size, deletedQsos: dropped };
+    }
     case 'verify':
     case 'replay-verify': {
       const ids =
@@ -1090,7 +1165,7 @@ async function cmdGame(ctx: Ctx, sub: string | undefined, rest: string[]): Promi
       return dispute(ctx, parseGameIdArg(rest[0]), parseCallsignArg(rest[1]));
     default:
       return usage(
-        'game list|inspect <ID> [--show-fleet]|prepare [ID]|regenerate <ID>|finalise <ID> [--allow-early]|rebuild <ID>|verify <ID>|dispute <ID> <CALL>',
+        'game list|inspect <ID> [--show-fleet]|prepare [ID]|regenerate <ID>|set-modes <ID> <all|MODE,...>|finalise <ID> [--allow-early]|rebuild <ID>|verify <ID>|dispute <ID> <CALL>',
       );
   }
 }
@@ -1272,7 +1347,7 @@ Usage: npm run admin -- <group> <command> [args] [--env local|remote] [--json] [
   settings get [key] | set <key> <json|@file.json> | set-logo <file.png|.jpg|.webp> | clear-logo
   recovery issue <CALL>
   sessions revoke <CALL>
-  game list | inspect <YYYY-MM> [--show-fleet] | prepare [YYYY-MM] | regenerate <YYYY-MM>
+  game list | inspect <YYYY-MM> [--show-fleet] | prepare [YYYY-MM] | regenerate <YYYY-MM> | set-modes <YYYY-MM> <all|FT8,FT4,...>
        finalise <YYYY-MM> [--allow-early] | rebuild <YYYY-MM> | verify <YYYY-MM>|--all | dispute <YYYY-MM> <CALL>
   retention apply [--yes]
   audit list [--limit N] [--action prefix] [--actor A]

@@ -1,10 +1,10 @@
 /**
  * Pure scoring: chronological allowance, shots, hits, destruction, counters (ADR-0005).
- * Input QSOs must already be eligible FT8 contacts attributed to the player (station identity
- * and mode checked by the caller using @war-machines/shared). QSOs outside the game window
+ * Input QSOs must already be attributed to the player (station identity checked by the caller
+ * using @war-machines/shared). QSOs outside the game window or in a mode the rules do not count
  * are ignored defensively.
  */
-import type { Achievement, GameRules } from '@war-machines/shared';
+import { isModeAllowed, type Achievement, type GameRules } from '@war-machines/shared';
 import type { FleetMachine } from './fleet.js';
 import { cellIndex, locatorToCell } from './region.js';
 import { parseLocator } from '@war-machines/shared';
@@ -17,6 +17,8 @@ export interface EngineQso {
   band: string;
   /** Locator as logged (validated on replay); null when missing. */
   locator: string | null;
+  /** Normalised mode; absent means FT8 (inputs from before modes were configurable). */
+  mode?: string;
 }
 
 export interface GameWindow {
@@ -84,6 +86,7 @@ export function computePlayerResult(input: { qsos: readonly EngineQso[]; rules: 
   const inWindow: EngineQso[] = [];
   for (const q of input.qsos) {
     if (q.qsoAt < window.start || q.qsoAt >= window.end) continue;
+    if (!isModeAllowed(rules, q.mode ?? 'FT8')) continue;
     if (seen.has(q.fingerprint)) continue;
     seen.add(q.fingerprint);
     inWindow.push(q);

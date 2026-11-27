@@ -110,7 +110,11 @@ function Shell() {
       </main>
       <footer className="footer">
         <p>
-          War Machines — open-source FT8 club competition. Times in UTC. Map data: Natural Earth (public domain). <Link to="/help">Rules &amp; privacy</Link>
+          War Machines, an open-source amateur radio club competition. Game design and website by{' '}
+          <a href="https://github.com/m1dst/warmachines" rel="noopener">
+            M1DST
+          </a>
+          . Times in UTC. Map data: Natural Earth (public domain). <Link to="/help">Rules &amp; privacy</Link>
         </p>
       </footer>
     </>

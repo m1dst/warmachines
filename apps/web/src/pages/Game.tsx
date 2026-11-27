@@ -132,11 +132,11 @@ export function MyBoard() {
             </div>
             <dl className="counters">
               <Counter
-                label="FT8 QSOs used"
+                label="QSOs used"
                 value={`${data.counters.consumedQsos} / ${data.game.rules.qsoAllowance}`}
                 hint={`${data.counters.remainingAllowance} left`}
               />
-              <Counter label="Eligible FT8 uploaded" value={data.counters.eligibleQsos} />
+              <Counter label="Eligible uploaded" value={data.counters.eligibleQsos} />
               <Counter label="On-board contacts" value={data.counters.onBoardContacts} />
               <Counter label="Distinct shots" value={data.counters.uniqueShots} />
               <Counter label="Hits" value={data.counters.hits} />
@@ -283,8 +283,8 @@ export function Leaderboard() {
           </p>
           <LeaderboardTable lb={data} />
           <p className="small muted">
-            Ranking: points, then machines destroyed, then hits, then fewer FT8 QSOs needed to reach the final score, then the earlier last scoring contact.
-            Exact ties share a rank.
+            Ranking: points, then machines destroyed, then hits, then fewer QSOs needed to reach the final score, then the earlier last scoring contact. Exact
+            ties share a rank.
           </p>
         </>
       ) : null}

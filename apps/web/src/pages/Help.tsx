@@ -2,6 +2,7 @@ import { useApp } from '../lib/app-state.js';
 import { Link } from '../lib/router.js';
 import { MachineIcon } from '../components/Art.js';
 import { utc } from '../lib/format.js';
+import { describeModes } from '@war-machines/shared';
 
 /** Rules and FAQ. All numbers come from the active game's immutable rules snapshot. */
 export function Help() {
@@ -31,13 +32,13 @@ export function Help() {
       <h2>Your ammunition</h2>
       <ul>
         <li>
-          Your <strong>earliest {r.qsoAllowance} FT8 QSOs</strong> of the calendar month (UTC) count — in time order, not upload order. Uploading an earlier QSO
+          Your <strong>earliest {r.qsoAllowance} QSOs</strong> of the calendar month (UTC) count, in time order, not upload order. Uploading an earlier QSO
           later re-orders your allowance.
         </li>
-        <li>Every eligible FT8 QSO uses allowance, even without a locator or outside the board.</li>
+        <li>Every eligible QSO uses allowance, even without a locator or outside the board.</li>
         <li>Only the contacted station's locator (GRIDSQUARE) is used — never your own (MY_GRIDSQUARE).</li>
         <li>Each square can be shot only once per month. Working the same square again (any band) uses allowance but scores nothing.</li>
-        <li>FT8 only: FT4, SSB and other modes don't count.</li>
+        <li>{r.modes === 'all' ? 'Every mode counts: FT8, FT4, SSB, CW and the rest.' : `Only ${describeModes(r)} count this month; other modes don't.`}</li>
       </ul>
 
       <h2>The enemy fleet ({fleetCells} squares)</h2>
@@ -78,7 +79,7 @@ export function Help() {
       <h2>FAQ</h2>
       <details>
         <summary>Can I upload my whole log every time?</summary>
-        <p>Yes. The browser only sends this month's FT8 contacts, and contacts already received are recognised. Nothing is counted twice.</p>
+        <p>Yes. The browser only sends this month's contacts that count, and contacts already received are recognised. Nothing is counted twice.</p>
       </details>
       <details>
         <summary>My log has no STATION_CALLSIGN.</summary>
@@ -106,7 +107,7 @@ export function Help() {
 
       <h2>Privacy</h2>
       <p>
-        {config?.clubName ?? 'The club'} stores your callsign, the minimum details of your eligible FT8 contacts (time, band, worked callsign and locator) and
+        {config?.clubName ?? 'The club'} stores your callsign, the minimum details of your eligible contacts (time, band, mode, worked callsign and locator) and
         hashed credentials. Your ADIF file is never stored. The leaderboard is{' '}
         {config?.leaderboardVisibility === 'members' ? 'visible to signed-in members only' : 'public'}. You can download your data or request deletion on your
         profile page.

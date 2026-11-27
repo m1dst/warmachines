@@ -17,6 +17,7 @@
 - Q: How are exact same-second duplicates treated? → A: Same station, worked callsign, second, band and mode collapse to one contact. (C-4)
 - Q: How many contacts does the browser send? → A: At most the game's QSO allowance of earliest eligible contacts per open month per upload; the server is authoritative and re-validates everything. (C-5)
 - Q: Which modes are FT8? → A: `MODE=FT8`, or `MODE=MFSK` + `SUBMODE=FT8`; everything else (incl. MFSK without submode, FT4) is not. (C-6)
+- Q (revised 2026-11-27): Which contacts are sent and stored? → A: Those whose normalised mode the target month's rules count (default: every mode); others are rejected as `MODE_NOT_ALLOWED` before the allowance cap, in the browser preview and on the server alike. Each stored QSO keeps its normalised mode. (C-6 revised, ADR-0014)
 - Q: How is `TIME_ON` with only HHMM read? → A: Seconds = 00. (C-8)
 - Q: What happens to contacts dated in a future month or in a month whose game is completed? → A: They are rejected with a reason. (C-9)
 - Q: May real club logs be used as test data? → A: Only locally from the gitignored private folder; committed fixtures are synthetic. (C-10)

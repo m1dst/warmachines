@@ -46,6 +46,11 @@ export interface GameRules {
   rulesVersion: string;
   engineVersion: string;
   qsoAllowance: number;
+  /**
+   * Modes that count (C-6, revised 2026-11-27): "all", or a list of normalised ADIF modes such as
+   * ["FT8", "FT4"]. Absent in snapshots created before this field existed, which means FT8 only.
+   */
+  modes?: 'all' | string[];
   fleet: MachineSpec[];
   scoring: { hitPoints: number; destroyBonus: number };
   placement: { noTouch: boolean };
@@ -280,6 +285,7 @@ export interface QsoSummaryItem {
   workedCallsign: string;
   qsoAt: string;
   band: string;
+  mode: string;
   locator: string | null;
   stationCallsign: string;
   stationSource: string;

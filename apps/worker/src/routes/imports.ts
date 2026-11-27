@@ -4,7 +4,7 @@
  * player's results from scratch for every affected game (never trusts client results).
  */
 import type { ImportBatchResponse, ImportMode, ImportRejection, ImportStatus, QsoRejectReason } from '@war-machines/shared';
-import { MAX_IMPORT_BATCHES, MAX_IMPORT_RECORDS_PER_BATCH, isMonthId, isQsoInputShape, isoUtc } from '@war-machines/shared';
+import { MAX_IMPORT_BATCHES, MAX_IMPORT_RECORDS_PER_BATCH, isModeAllowed, isMonthId, isQsoInputShape, isoUtc, type GameRules } from '@war-machines/shared';
 import { prepareQsos } from '@war-machines/game-engine';
 import { LIMITS, assertSameOrigin, auditStatement, consumeLimit } from '../auth/guards.js';
 import { requirePrincipal, type SessionPrincipal } from '../auth/session.js';
@@ -106,6 +106,13 @@ function parseBatch(body: Record<string, unknown>): ParsedBatch {
 }
 
 /** Resolves which month games are open; creates current/previous-in-grace games on demand. */
+const rulesCache = new WeakMap<GameRow, GameRules>();
+function rulesOf(game: GameRow): GameRules {
+  let r = rulesCache.get(game);
+  if (!r) rulesCache.set(game, (r = JSON.parse(game.rules_json) as GameRules));
+  return r;
+}
+
 async function openGames(c: RequestContext, monthIds: string[]): Promise<Map<string, GameRow>> {
   const open = new Map<string, GameRow>();
   for (const id of monthIds) {
@@ -162,7 +169,10 @@ async function postBatch(c: RequestContext): Promise<Response> {
   };
   const accepted = prepared.accepted.filter((q) => {
     if (q.qsoAt > c.now + FUTURE_TOLERANCE_SECONDS) return !reject('INVALID_DATETIME')(q);
-    if (!open.has(q.monthId)) return !reject('OUTSIDE_OPEN_GAMES')(q);
+    const game = open.get(q.monthId);
+    if (!game) return !reject('OUTSIDE_OPEN_GAMES')(q);
+    // Only modes the month's rules count are stored (data minimisation).
+    if (!isModeAllowed(rulesOf(game), q.mode)) return !reject('MODE_NOT_ALLOWED')(q);
     return true;
   });
   if (batch.mode === 'replace') {
@@ -194,6 +204,7 @@ async function postBatch(c: RequestContext): Promise<Response> {
       w: q.workedCallsign,
       t: q.qsoAt,
       b: q.band,
+      m: q.mode,
       l: q.locator,
     })),
   );
@@ -209,7 +220,7 @@ async function postBatch(c: RequestContext): Promise<Response> {
       .prepare(
         `INSERT INTO qsos (player_id, game_id, fingerprint, station_callsign, station_source, worked_callsign, qso_at, band, mode, locator, first_import_id, last_import_id, created_at)
          SELECT ?1, json_extract(value, '$.g'), json_extract(value, '$.f'), json_extract(value, '$.s'), json_extract(value, '$.ss'), json_extract(value, '$.w'),
-                json_extract(value, '$.t'), json_extract(value, '$.b'), 'FT8', json_extract(value, '$.l'), ?2, ?2, ?3
+                json_extract(value, '$.t'), json_extract(value, '$.b'), json_extract(value, '$.m'), json_extract(value, '$.l'), ?2, ?2, ?3
            FROM json_each(?4)
           WHERE (SELECT finalised_at FROM games WHERE id = json_extract(value, '$.g')) IS NULL
          ON CONFLICT (player_id, fingerprint) DO UPDATE SET last_import_id = excluded.last_import_id,

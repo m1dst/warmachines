@@ -6,7 +6,8 @@ import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { monthIdOf, monthWindow } from '@war-machines/shared';
+import { monthIdOf, monthWindow, type GameRules } from '@war-machines/shared';
+import { rulesHash } from '@war-machines/game-engine';
 import { accessKeyVerifier, recoveryCodeVerifier } from '../../apps/worker/src/auth/crypto.js';
 import { D1, sql } from '../lib/d1.js';
 import { main as admin, type VerifyReport } from '../admin.js';
@@ -91,6 +92,45 @@ describe('organiser workflow on isolated local D1', () => {
     expect(outcomes.map((o) => o.kind)).toContain('missing_locator');
     expect(outcomes.map((o) => o.kind)).toContain('duplicate_square');
   }, 120_000);
+
+  it('changes the counting modes of a running game (set-modes): audited, recomputed, verifiable', async () => {
+    const eligible = async () =>
+      (await dbA.first<{ n: number }>(sql`SELECT eligible_qsos AS n FROM game_results WHERE game_id = ${gameId} AND player_id = 1`))!.n;
+    const game = async () =>
+      (await dbA.first<{ rules_json: string; rules_hash: string; fleet_commitment: string }>(sql`SELECT * FROM games WHERE id = ${gameId}`))!;
+    // Make the game look like one created before modes were configurable (FT8 only), add an SSB contact.
+    const { modes: _m, ...legacyRules } = JSON.parse((await game()).rules_json) as GameRules;
+    const legacyRulesHash = await rulesHash(legacyRules as GameRules);
+    await dbA.exec([
+      sql`UPDATE games SET rules_json = ${JSON.stringify(legacyRules)}, rules_hash = ${legacyRulesHash} WHERE id = ${gameId}`,
+      sql`INSERT INTO qsos (player_id, game_id, fingerprint, station_callsign, station_source, worked_callsign, qso_at, band, mode, locator, first_import_id, last_import_id, created_at)
+          VALUES (1, ${gameId}, 'f1-ssb', 'DL1ABC', 'station_callsign', 'OK1SSB', ${start + 30}, '40m', 'SSB', 'JO70', 'imp1', 'imp1', ${now})`,
+    ]);
+    await run('game', 'rebuild', gameId);
+    const before = await eligible();
+    const commitment = (await game()).fleet_commitment;
+
+    expect((await run('game', 'set-modes', gameId, 'all', '--confirm', 'wrong')).exitCode).toBe(3); // typed confirmation required
+    const all = await run('game', 'set-modes', gameId, 'all', '--confirm', gameId);
+    expect(all.exitCode).toBe(0);
+    expect(all.data).toMatchObject({ changed: true, modes: 'all', deletedQsos: 0 });
+    expect(await eligible()).toBe(before + 1);
+    const g1 = await game();
+    expect(JSON.parse(g1.rules_json).modes).toBe('all');
+    expect(g1.rules_hash).not.toBe(legacyRulesHash);
+    expect(g1.fleet_commitment).toBe(commitment);
+    expect((await run('game', 'verify', gameId)).exitCode).toBe(0);
+    expect((await run('game', 'set-modes', gameId, 'all', '--confirm', gameId)).data).toMatchObject({ changed: false });
+
+    const ft8 = await run('game', 'set-modes', gameId, 'ft8', '--confirm', gameId);
+    expect(ft8.data).toMatchObject({ changed: true, modes: ['FT8'], deletedQsos: 1 });
+    expect(await eligible()).toBe(before);
+    expect((await dbA.first<{ n: number }>(sql`SELECT COUNT(*) AS n FROM qsos WHERE mode = 'SSB'`))!.n).toBe(0);
+    expect((await run('game', 'verify', gameId)).exitCode).toBe(0);
+    const audits = await dbA.query<{ action: string }>(sql`SELECT action FROM audit_log WHERE action = 'game.set_modes'`);
+    expect(audits).toHaveLength(2);
+    expect((await run('game', 'set-modes', gameId, 'FT 8', '--confirm', gameId)).exitCode).not.toBe(0);
+  }, 180_000);
 
   it('issues a recovery code: verifier stored, sessions revoked, code never stored in plaintext', async () => {
     const r = await run('recovery', 'issue', 'DL2XYZ');

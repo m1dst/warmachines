@@ -46,7 +46,7 @@ describe('Board', () => {
 });
 
 describe('import preview', () => {
-  it('applies FT8, station, open-month and earliest-N rules locally', () => {
+  it('applies mode, station, open-month and earliest-N rules locally', () => {
     const rec = (call: string, date: string, time: string, extra: Record<string, string> = {}) => ({ call, date, time, mode: 'FT8', band: '20m', ...extra });
     const parsed: ParsedFile = {
       name: 'x.adi',
@@ -64,10 +64,16 @@ describe('import preview', () => {
       ],
     };
     const p = buildPreview(parsed, { callsign: 'M0TST', aliases: [] }, [game('2026-11')]);
-    expect(p).toMatchObject({ totalRecords: 6, ft8Records: 5, acceptedInOpenGames: 3, outsideOpenGames: 1 });
-    expect(p.rejected).toEqual({ NOT_FT8: 1, STATION_MISMATCH: 1 });
-    expect(p.games[0]).toMatchObject({ eligible: 3, toSend: 3, shots: 2, onBoard: 3 });
-    expect(p.records.map((r) => r.call)).toEqual(['DL1AA', 'DL1AB', 'DL1AF']);
+    // Default rules: every mode counts, so the FT4 contact (no locator) is eligible but not a shot.
+    expect(p).toMatchObject({ totalRecords: 6, wrongModeRecords: 0, acceptedInOpenGames: 4, outsideOpenGames: 1 });
+    expect(p.rejected).toEqual({ STATION_MISMATCH: 1 });
+    expect(p.games[0]).toMatchObject({ eligible: 4, toSend: 4, shots: 2, onBoard: 3 });
+    expect(p.records.map((r) => r.call)).toEqual(['DL1AA', 'DL1AB', 'DL1AC', 'DL1AF']);
+    // A game restricted to FT8 drops the FT4 contact before the allowance cap.
+    const ft8Only = buildPreview(parsed, { callsign: 'M0TST', aliases: [] }, [{ ...game('2026-11'), rules: { ...DEFAULT_RULES, modes: ['FT8'] } }]);
+    expect(ft8Only).toMatchObject({ wrongModeRecords: 1, acceptedInOpenGames: 3 });
+    expect(ft8Only.rejected).toEqual({ MODE_NOT_ALLOWED: 1, STATION_MISMATCH: 1 });
+    expect(ft8Only.records.map((r) => r.call)).toEqual(['DL1AA', 'DL1AB', 'DL1AF']);
     const capped = buildPreview(parsed, { callsign: 'M0TST', aliases: [] }, [{ ...game('2026-11'), rules: { ...DEFAULT_RULES, qsoAllowance: 2 } }]);
     expect(capped.records.map((r) => r.call)).toEqual(['DL1AA', 'DL1AB']);
   });

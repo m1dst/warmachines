@@ -93,7 +93,8 @@ export async function buildGameCreation(
 ): Promise<{ statements: D1PreparedStatement[]; seed: string }> {
   const window = monthWindow(monthId);
   if (!window) throw new Error(`Invalid month ${monthId}`);
-  const rules: GameRules = { ...rulesTemplate, engineVersion: ENGINE_VERSION, rulesVersion: RULES_VERSION };
+  // A template without `modes` (e.g. seeded before modes were configurable) means every mode counts.
+  const rules: GameRules = { ...rulesTemplate, modes: rulesTemplate.modes ?? 'all', engineVersion: ENGINE_VERSION, rulesVersion: RULES_VERSION };
   const seed = randomHex(16);
   const fleet = generateFleet(seed, rules);
   const commitment = await computeFleetCommitment(seed, fleet);

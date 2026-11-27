@@ -55,6 +55,7 @@ export const DEFAULT_RULES: GameRules = Object.freeze({
   rulesVersion: RULES_VERSION,
   engineVersion: ENGINE_VERSION,
   qsoAllowance: 250,
+  modes: 'all',
   fleet: FLEET_PRESETS['standard-14']!,
   scoring: { hitPoints: 1, destroyBonus: 5 },
   placement: { noTouch: false },
@@ -75,6 +76,14 @@ export function validateRules(rules: GameRules): void {
     throw new RulesError(`Engine major version ${rules.engineVersion} is not supported by engine ${ENGINE_VERSION}`);
   if (!Number.isInteger(rules.qsoAllowance) || rules.qsoAllowance < 1 || rules.qsoAllowance > 5000)
     throw new RulesError('qsoAllowance must be an integer 1–5000');
+  if (rules.modes !== undefined && rules.modes !== 'all') {
+    if (!Array.isArray(rules.modes) || rules.modes.length < 1 || rules.modes.length > 30)
+      throw new RulesError('modes must be "all" or a list of 1 to 30 modes');
+    for (const m of rules.modes)
+      if (typeof m !== 'string' || !/^[A-Z0-9][A-Z0-9-]{0,19}$/.test(m))
+        throw new RulesError(`Invalid mode "${String(m)}" (use upper-case ADIF modes such as FT8, SSB, CW)`);
+    if (new Set(rules.modes).size !== rules.modes.length) throw new RulesError('modes must not repeat');
+  }
   if (!Array.isArray(rules.fleet) || rules.fleet.length < 1 || rules.fleet.length > 12) throw new RulesError('fleet must contain 1–12 machines');
   const types = new Set<string>();
   for (const m of rules.fleet) {

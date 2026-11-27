@@ -1,6 +1,6 @@
 # War Machines
 
-A monthly FT8 battleship-style competition for amateur radio clubs. Every contacted station's
+A monthly battleship-style competition for amateur radio clubs. Every contacted station's
 four-character Maidenhead square is a shot on a shared 10 × 10 battlefield over Europe; players
 upload their ADIF logs to hunt a hidden enemy fleet and climb the club leaderboard.
 
@@ -15,18 +15,19 @@ Each club runs its **own independent installation** in its own Cloudflare accoun
 
 - **One battle per calendar month (UTC).** Every player hunts the same secret fleet: tank,
   artillery battery, fighter squadron, missile launcher and command vehicle.
-- **Your FT8 contacts are your ammunition.** The earliest 250 FT8 QSOs of the month count. Each new
-  on-board locator square you contact fires one shot.
+- **Your contacts are your ammunition.** The earliest 250 QSOs of the month count, in any mode by
+  default (organisers can restrict modes). Each new on-board locator square you contact fires one
+  shot.
 - **Scoring:** 1 point per hit; destroying a whole machine adds 5.
-- **Upload as often as you like.** Logs are parsed in your browser; only this month's FT8 contacts
-  are sent, and duplicates never count twice. Uploads stay open for a few days' grace after the
+- **Upload as often as you like.** Logs are parsed in your browser; only this month's contacts that
+  count are sent, and duplicates never count twice. Uploads stay open for a few days' grace after the
   month ends, then results are final.
 - **No passwords.** Your first upload registers your callsign and shows a private access key once;
   organisers can help with recovery.
 - **Verifiable.** When a month is finalised the fleet and its seed are revealed so anyone can
   recompute the layout and check it against the commitment published at the start.
 
-Fleet sizes, scoring, QSO allowance and the board's eligible squares are configurable and
+Fleet sizes, scoring, QSO allowance, counting modes and the board's eligible squares are configurable and
 versioned per game. Results are on the honour system, intended for a small, trusted club trial.
 
 ## Running it for your club
@@ -72,7 +73,7 @@ npm run dev          # local Worker + D1 on :8787 and the web UI on :5173; no Cl
 | Path | Contents |
 |---|---|
 | [`packages/game-engine`](packages/game-engine) | Pure, deterministic game engine: Maidenhead mapping, fleet placement, scoring, replay |
-| [`packages/adif-parser`](packages/adif-parser) | Streaming ADIF parser and FT8 record extraction (runs in the browser) |
+| [`packages/adif-parser`](packages/adif-parser) | Streaming ADIF parser and QSO record extraction (runs in the browser) |
 | [`packages/shared`](packages/shared) | Types, API contracts, validators |
 | [`apps/worker`](apps/worker) | Cloudflare Worker: JSON API, auth, imports, game lifecycle, daily cron |
 | [`apps/web`](apps/web) | React + Vite single-page app with the SVG battle board |
@@ -99,6 +100,10 @@ touch migrations, scripts or workflows need a **Rollback** section in their desc
 - [Backup and restore](docs/BACKUP_RESTORE.md)
 - [CI/CD setup](docs/CI_SETUP.md): automatic deployment from GitHub
 - [Product specification](WAR_MACHINES_SPEC.md)
+
+## Credits
+
+Game design and website by **M1DST**. Source code: [github.com/m1dst/warmachines](https://github.com/m1dst/warmachines).
 
 ## Licence
 

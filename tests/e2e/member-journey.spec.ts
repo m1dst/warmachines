@@ -16,8 +16,8 @@ test.describe('member journey', () => {
     const preview = page.getByRole('region', { name: 'Import preview' });
     await expect(preview).toContainText('Records in file');
     await expect(preview.locator('dd').nth(0)).toHaveText('10');
-    await expect(preview.locator('dd').nth(1)).toHaveText('9'); // FT4 excluded
-    await expect(preview).toContainText('7 distinct squares'); // JO31, JO40, JN18, JO70, JN45, JN97, JN88
+    await expect(preview.locator('dd').nth(1)).toHaveText('0'); // every mode counts by default (the FT4 contact too)
+    await expect(preview).toContainText('8 distinct squares'); // JO31, JO40, JN18, JO70, JN45, JN76 (FT4), JN97, JN88
 
     await page.getByRole('button', { name: 'Register and upload' }).click();
     const keyText = (await page.getByTestId('access-key').textContent())!.trim();
@@ -27,11 +27,11 @@ test.describe('member journey', () => {
     await page.getByLabel('I have saved my access key somewhere safe').check();
     await cont.click();
     await expect(page.getByRole('heading', { name: 'Upload complete' })).toBeVisible();
-    await expect(page.getByRole('status').filter({ hasText: 'Upload complete' })).toContainText('9 new contacts');
+    await expect(page.getByRole('status').filter({ hasText: 'Upload complete' })).toContainText('10 new contacts');
 
     await page.getByRole('link', { name: 'View my battle board' }).click();
     await expect(page.getByRole('heading', { name: 'My battle board' })).toBeVisible();
-    await expect(page.locator('.counter').filter({ hasText: 'FT8 QSOs used' })).toContainText('9 / 250');
+    await expect(page.locator('.counter').filter({ hasText: 'QSOs used' })).toContainText('10 / 250');
     await expect(page.locator('.counter').filter({ hasText: 'Missing locator' })).toContainText('1');
     await expect(page.locator('.counter').filter({ hasText: 'Outside board' })).toContainText('1');
     // Shots are rendered as misses or hits; B? JO31 is C2 on the default board.
@@ -61,7 +61,7 @@ test.describe('member journey', () => {
     await p2.getByRole('button', { name: 'Upload contacts' }).click();
     const done = p2.getByRole('status').filter({ hasText: 'Upload complete' });
     await expect(done).toContainText('1 new contact');
-    await expect(done).toContainText('9 duplicates ignored');
+    await expect(done).toContainText('10 duplicates ignored');
 
     // Wrong key is rejected without revealing whether the callsign exists.
     const p3 = await (await browser.newContext()).newPage();
@@ -98,7 +98,7 @@ test.describe('member journey', () => {
   test('rules page reflects the active game snapshot', async ({ page }) => {
     await page.goto('/help');
     await expect(page.getByRole('heading', { name: 'Rules & help' })).toBeVisible();
-    await expect(page.getByText('earliest 250 FT8 QSOs')).toBeVisible();
+    await expect(page.getByText('earliest 250 QSOs')).toBeVisible();
     await expect(page.getByText('Command Vehicle: 4 squares in a straight line')).toBeVisible();
   });
 });

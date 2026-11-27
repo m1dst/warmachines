@@ -21,7 +21,7 @@ import { computePlayerResult, sortEligibleQsos, type EngineQso, type GameWindow,
 export interface PreparedQso extends EngineQso {
   stationCallsign: string;
   stationSource: StationSource;
-  mode: 'FT8';
+  mode: string;
   monthId: string;
   /** Index of the first input record that produced this QSO. */
   sourceIndex: number;
@@ -77,7 +77,7 @@ export function prepareQsos(records: readonly QsoInput[], player: PlayerIdentity
       locator,
       stationCallsign: station.stationCallsign,
       stationSource: station.source,
-      mode: 'FT8',
+      mode: n.qso.mode,
       monthId: monthIdOf(n.qso.qsoAt),
       sourceIndex: index,
     };

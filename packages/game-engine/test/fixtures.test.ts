@@ -14,20 +14,22 @@ describe('ADIF edge-case fixture end-to-end through the engine', () => {
     expect(parsed.records[11]!.NAME).toBe('Jürgen');
   });
 
-  it('applies FT8, station identity and duplicate rules', () => {
+  it('applies mode, station identity and duplicate rules', () => {
     const { accepted, rejected } = prepareQsos(parsed.records.map(recordToQsoInput), { callsign: 'M0TEST', aliases: [] });
-    expect(accepted.map((q) => q.workedCallsign)).toEqual(['OH2XO', 'DL1ABC', 'F4XYZ', 'I2ABC', 'W1AW', 'HA5XX', 'SP3AB', 'PA0AB']);
-    expect(rejected).toEqual([
-      { index: 4, reason: 'NOT_FT8' },
-      { index: 5, reason: 'NOT_FT8' },
-      { index: 8, reason: 'STATION_MISMATCH' },
-    ]);
+    expect(accepted.map((q) => q.workedCallsign)).toEqual(['OH2XO', 'DL1ABC', 'F4XYZ', 'I2ABC', 'S51AA', 'OK1AB', 'W1AW', 'HA5XX', 'SP3AB', 'PA0AB']);
+    expect(accepted.map((q) => q.mode)).toEqual(['FT8', 'FT8', 'FT8', 'FT8', 'FT4', 'SSB', 'FT8', 'FT8', 'FT8', 'FT8']);
+    expect(rejected).toEqual([{ index: 8, reason: 'STATION_MISMATCH' }]);
     expect(accepted.find((q) => q.workedCallsign === 'I2ABC')).toMatchObject({ band: '20m', stationSource: 'assumed' });
     expect(accepted.find((q) => q.workedCallsign === 'HA5XX')).toMatchObject({ band: '15m', stationSource: 'operator' });
     expect(accepted.find((q) => q.workedCallsign === 'F4XYZ')!.locator).toBeNull();
     const nov = accepted.filter((q) => q.monthId === '2026-11');
-    const r = computePlayerResult({ qsos: nov, rules: DEFAULT_RULES, fleet: [], window: monthWindow('2026-11')! });
-    expect(r).toMatchObject({ eligibleQsos: 7, missingLocator: 1, outOfBoard: 2, uniqueShots: 4 });
+    // Default rules count every mode: the FT4 (JN76) and SSB (JO70) contacts add two shots.
+    const all = computePlayerResult({ qsos: nov, rules: DEFAULT_RULES, fleet: [], window: monthWindow('2026-11')! });
+    expect(all).toMatchObject({ eligibleQsos: 9, missingLocator: 1, outOfBoard: 2, uniqueShots: 6 });
+    // A rules snapshot without `modes` (games created before modes were configurable) stays FT8 only.
+    const { modes: _modes, ...legacyRules } = DEFAULT_RULES;
+    const legacy = computePlayerResult({ qsos: nov, rules: legacyRules, fleet: [], window: monthWindow('2026-11')! });
+    expect(legacy).toMatchObject({ eligibleQsos: 7, missingLocator: 1, outOfBoard: 2, uniqueShots: 4 });
     expect(earliestPerMonth(accepted, 2).map((q) => q.workedCallsign)).toEqual(['OH2XO', 'DL1ABC', 'SP3AB']);
   });
 });

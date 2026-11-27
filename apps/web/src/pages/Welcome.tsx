@@ -3,6 +3,7 @@ import { Link } from '../lib/router.js';
 import { Board, emptyCells } from '../components/Board.js';
 import { MachineIcon } from '../components/Art.js';
 import { utc } from '../lib/format.js';
+import { describeModes } from '@war-machines/shared';
 
 export function Welcome() {
   const { config, currentGame, principal } = useApp();
@@ -11,8 +12,8 @@ export function Welcome() {
     <>
       <section className="hero">
         <div className="hero__text">
-          <p className="eyebrow">{config?.clubName ?? 'War Machines'} · monthly FT8 competition</p>
-          <h1 tabIndex={-1}>Hunt the hidden fleet with your FT8 contacts</h1>
+          <p className="eyebrow">{config?.clubName ?? 'War Machines'} · monthly radio competition</p>
+          <h1 tabIndex={-1}>Hunt the hidden fleet with your radio contacts</h1>
           <p className="lead">
             Every contacted station's Maidenhead square is a shot on a shared 10×10 battlefield over Europe. Find and destroy the enemy war machines before the
             month runs out.
@@ -56,16 +57,17 @@ export function Welcome() {
         <h2 id="how">How it works</h2>
         <ol className="cards">
           <li className="card">
-            <h3>1 · Operate FT8</h3>
+            <h3>1 · Get on the air</h3>
             <p>
-              Make FT8 contacts as usual during the calendar month (UTC). The earliest {rules?.qsoAllowance ?? 250} FT8 QSOs of the month are your ammunition.
+              Make contacts as usual during the calendar month (UTC){rules ? (rules.modes === 'all' ? ', in any mode' : `; ${describeModes(rules)} count`) : ''}
+              . The earliest {rules?.qsoAllowance ?? 250} QSOs of the month are your ammunition.
             </p>
           </li>
           <li className="card">
             <h3>2 · Upload your ADIF</h3>
             <p>
-              Drop your log in the browser. It's parsed locally; only this month's FT8 contacts are sent. Upload again whenever you like — duplicates never
-              count twice.
+              Drop your log in the browser. It's parsed locally; only this month's contacts that count are sent. Upload again whenever you like; duplicates
+              never count twice.
             </p>
           </li>
           <li className="card">

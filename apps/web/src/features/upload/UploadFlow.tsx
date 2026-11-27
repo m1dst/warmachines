@@ -138,7 +138,7 @@ export function UploadFlow({ identity, submitLabel, beforeSend, onComplete, disa
           data-testid="adif-input"
           onChange={(e) => void choose(e.target.files?.[0] ?? undefined)}
         />
-        <p className="small muted">Your log is read in this browser. Only FT8 contacts for the open competition month are sent — never the whole file.</p>
+        <p className="small muted">Your log is read in this browser. Only contacts that count for the open competition month are sent, never the whole file.</p>
       </div>
 
       {phase === 'parsing' ? (
@@ -165,8 +165,8 @@ export function UploadFlow({ identity, submitLabel, beforeSend, onComplete, disa
                   <dd>{preview.totalRecords.toLocaleString('en-GB')}</dd>
                 </div>
                 <div>
-                  <dt>FT8 records</dt>
-                  <dd>{preview.ft8Records.toLocaleString('en-GB')}</dd>
+                  <dt>Mode not counted</dt>
+                  <dd>{preview.wrongModeRecords.toLocaleString('en-GB')}</dd>
                 </div>
                 <div>
                   <dt>Eligible in open month(s)</dt>
@@ -181,8 +181,8 @@ export function UploadFlow({ identity, submitLabel, beforeSend, onComplete, disa
                 <div key={g.gameId} className="preview__game">
                   <h4 className="h5">{g.name}</h4>
                   <p>
-                    {plural(g.eligible, 'eligible FT8 QSO')}; the earliest {Math.min(g.eligible, g.allowance)} count (allowance {g.allowance}). Locators present
-                    on {pct(g.withLocator, g.eligible)}. In this file: <strong>{plural(g.shots, 'distinct square')}</strong> on the board from{' '}
+                    {plural(g.eligible, 'eligible QSO')}; the earliest {Math.min(g.eligible, g.allowance)} count (allowance {g.allowance}). Locators present on{' '}
+                    {pct(g.withLocator, g.eligible)}. In this file: <strong>{plural(g.shots, 'distinct square')}</strong> on the board from{' '}
                     {plural(g.onBoard, 'on-board contact')}. {plural(g.toSend, 'record')} will be uploaded.
                   </p>
                 </div>

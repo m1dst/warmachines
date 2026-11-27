@@ -73,7 +73,7 @@ export function Join() {
   return (
     <section className="narrow">
       <h1 tabIndex={-1}>Join War Machines</h1>
-      <p className="lead">Register with your callsign and your first FT8 log. You'll receive a private access key — no email or password needed.</p>
+      <p className="lead">Register with your callsign and your first log. You'll receive a private access key; no email or password needed.</p>
       {closed ? (
         <p className="notice notice--warn">Registration is currently closed. Please contact your club organiser.</p>
       ) : (

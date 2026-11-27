@@ -16,6 +16,9 @@ import {
   qsoFingerprint,
   resolveStation,
   CLUB_LOGO_MAX_BYTES,
+  describeModes,
+  isFt8,
+  isModeAllowed,
   checkLogoBytes,
   logoDataUri,
   parseLogoDataUri,
@@ -136,13 +139,31 @@ describe('QSO normalisation', () => {
     expect(r.qso).toMatchObject({ workedCallsign: 'OH2XO', band: '20m', mode: 'FT8', locator: 'KP20' });
     expect(r.qso.qsoAt).toBe(Date.UTC(2026, 10, 2, 12, 39) / 1000);
   });
-  it('accepts legacy MFSK/FT8 and rejects FT4, MFSK without submode, SSB', () => {
-    expect(normalizeQso({ ...base, mode: 'MFSK', submode: 'FT8' }).ok).toBe(true);
-    expect(normalizeQso({ ...base, mode: 'MFSK', submode: 'FT4' })).toMatchObject({ ok: false, reason: 'NOT_FT8' });
-    expect(normalizeQso({ ...base, mode: 'MFSK' })).toMatchObject({ ok: false, reason: 'NOT_FT8' });
-    expect(normalizeQso({ ...base, mode: 'FT4' })).toMatchObject({ ok: false, reason: 'NOT_FT8' });
-    expect(normalizeQso({ ...base, mode: 'SSB' })).toMatchObject({ ok: false, reason: 'NOT_FT8' });
-    expect(normalizeQso({ ...base, mode: 'FT8X' })).toMatchObject({ ok: false, reason: 'NOT_FT8' });
+  it('normalises modes: MFSK takes its submode, others keep MODE; malformed modes are rejected', () => {
+    const mode = (m: string, s?: string) => {
+      const r = normalizeQso({ ...base, mode: m, submode: s });
+      return r.ok ? r.qso.mode : r.reason;
+    };
+    expect(mode('MFSK', 'FT8')).toBe('FT8');
+    expect(mode('mfsk', 'ft4')).toBe('FT4');
+    expect(mode('MFSK')).toBe('MFSK');
+    expect(mode('FT8')).toBe('FT8');
+    expect(mode('SSB', 'USB')).toBe('SSB');
+    expect(mode(' cw ')).toBe('CW');
+    expect(mode('')).toBe('INVALID_MODE');
+    expect(mode('FT 8')).toBe('INVALID_MODE');
+    expect(isFt8('MFSK', 'FT8')).toBe(true);
+    expect(isFt8('FT4', undefined)).toBe(false);
+  });
+  it('decides which modes count from the rules (absent modes = FT8 only, for older games)', () => {
+    expect(isModeAllowed({}, 'FT8')).toBe(true);
+    expect(isModeAllowed({}, 'SSB')).toBe(false);
+    expect(isModeAllowed({ modes: 'all' }, 'SSB')).toBe(true);
+    expect(isModeAllowed({ modes: ['FT8', 'FT4'] }, 'FT4')).toBe(true);
+    expect(isModeAllowed({ modes: ['FT8', 'FT4'] }, 'CW')).toBe(false);
+    expect(describeModes({ modes: 'all' })).toBe('any mode');
+    expect(describeModes({})).toBe('FT8');
+    expect(describeModes({ modes: ['FT8', 'FT4', 'CW'] })).toBe('FT8, FT4 and CW');
   });
   it('derives band from frequency when BAND is missing or invalid', () => {
     const r = normalizeQso({ ...base, band: undefined, freq: '14.074' });

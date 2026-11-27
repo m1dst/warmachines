@@ -1,5 +1,7 @@
 import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_RULES } from '@war-machines/game-engine';
+import { clearSettingsCache } from '../src/services/settings.js';
 import { Client, NOV_15, emptyCells, importBody, qso, register, secretFleet, squareOf } from './helpers.js';
 
 async function setup(callsign = 'M0IMP') {
@@ -141,7 +143,7 @@ describe('import batches', () => {
     expect(late.rejections).toEqual([{ index: -1, reason: 'OUTSIDE_OPEN_GAMES' }]);
   });
 
-  it('rejects non-FT8 modes and other stations, and accepts approved aliases', async () => {
+  it('accepts any mode by default, rejects other stations and accepts approved aliases', async () => {
     const { client } = await setup('M0STA');
     const me = await client.json(await client.get('/auth/me'));
     await env.DB.prepare("INSERT INTO player_aliases (player_id, callsign, created_at) VALUES (?1, 'GB2STA', 0)").bind(me.principal.playerId).run();
@@ -153,11 +155,22 @@ describe('import batches', () => {
       qso({ station: 'GB2STA' }),
     ];
     const res = await client.json(await client.post('/imports', importBody(records)));
-    expect(res.batch).toMatchObject({ accepted: 3, rejected: 2 });
-    expect(res.rejections).toEqual([
-      { index: 0, reason: 'NOT_FT8' },
-      { index: 2, reason: 'STATION_MISMATCH' },
-    ]);
+    expect(res.batch).toMatchObject({ accepted: 4, rejected: 1 });
+    expect(res.rejections).toEqual([{ index: 2, reason: 'STATION_MISMATCH' }]);
+    const modes = await env.DB.prepare('SELECT mode FROM qsos WHERE player_id = ?1 ORDER BY mode').bind(me.principal.playerId).all<{ mode: string }>();
+    expect(modes.results.map((r) => r.mode)).toEqual(['FT4', 'FT8', 'FT8', 'FT8']);
+  });
+
+  it('stores only modes the month counts when its rules restrict them', async () => {
+    await env.DB.prepare("INSERT INTO settings (key, value_json, updated_at) VALUES ('game.defaultRules', ?1, 0)")
+      .bind(JSON.stringify({ ...DEFAULT_RULES, modes: ['FT8'] }))
+      .run();
+    clearSettingsCache();
+    const { client } = await setup('M0MOD');
+    const res = await client.json(await client.post('/imports', importBody([qso(), { ...qso(), mode: 'SSB' }])));
+    expect(res.batch).toMatchObject({ accepted: 1, rejected: 1 });
+    expect(res.rejections).toEqual([{ index: -1, reason: 'MODE_NOT_ALLOWED' }]);
+    clearSettingsCache();
   });
 
   it('bounds batch size and validates the envelope', async () => {

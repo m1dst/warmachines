@@ -90,7 +90,7 @@ async function myQsos(c: RequestContext): Promise<Response> {
   const offset = Math.max(0, Number(c.url.searchParams.get('offset') ?? '0') || 0);
   const total = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM qsos WHERE player_id = ?1 AND game_id = ?2').bind(p.playerId, gameId).first<{ n: number }>();
   const { results } = await c.env.DB.prepare(
-    `SELECT game_id, worked_callsign, qso_at, band, locator, station_callsign, station_source FROM qsos
+    `SELECT game_id, worked_callsign, qso_at, band, mode, locator, station_callsign, station_source FROM qsos
       WHERE player_id = ?1 AND game_id = ?2 ORDER BY qso_at, worked_callsign, band, fingerprint LIMIT ?3 OFFSET ?4`,
   )
     .bind(p.playerId, gameId, limit, offset)
@@ -99,6 +99,7 @@ async function myQsos(c: RequestContext): Promise<Response> {
       worked_callsign: string;
       qso_at: number;
       band: string;
+      mode: string;
       locator: string | null;
       station_callsign: string;
       station_source: string;
@@ -111,6 +112,7 @@ async function myQsos(c: RequestContext): Promise<Response> {
       workedCallsign: r.worked_callsign,
       qsoAt: isoUtc(r.qso_at),
       band: r.band,
+      mode: r.mode,
       locator: r.locator,
       stationCallsign: r.station_callsign,
       stationSource: r.station_source,

@@ -78,6 +78,7 @@ session tokens or verifiers.
 | `game list [--limit N]` | Games with state, dates, participants, QSO counts |
 | `game inspect <YYYY-MM> [--show-fleet]` | Rules, hashes, commitment, counts; the hidden fleet only with `--show-fleet` |
 | `game prepare [YYYY-MM]` | Creates a game now (default: next month) exactly as the Worker would |
+| `game set-modes <YYYY-MM> <all\|MODE,...>` | Changes which modes count in a game that is not completed (see §4.8). Typed confirmation |
 | `game regenerate <YYYY-MM>` | New hidden fleet — only before the game starts and while it has no QSOs |
 | `game rebuild <YYYY-MM>` | Recomputes every player's provisional result from stored QSOs |
 | `game verify <YYYY-MM>` / `game verify --all` | Replays and compares with stored results; exit 1 on differences |
@@ -318,6 +319,28 @@ War Machines does not and cannot verify that any contact took place on the air; 
 against the other station's log or third-party services is outside the system. Keep exported
 dispute files out of git (`data/private/` is gitignored). Disputes must be raised while the raw
 QSOs are retained (§5).
+
+### 4.8 Which modes count
+
+Each game's rules say which modes count: `all` (the default for new games) or a list such as
+`FT8,FT4`. Games created before 2026-11-27 count FT8 only. To restrict future months, put
+`"modes": ["FT8", "FT4"]` in `game.defaultRules` (`settings set game.defaultRules @rules.json`).
+
+To change a game that is **already running** (never a completed one):
+
+```text
+npm run admin -- --env remote game set-modes 2026-11 all
+npm run admin -- --env remote game set-modes 2026-12 FT8,FT4
+```
+
+* You type the game id to confirm. The fleet and its published commitment do not change; the
+  rules hash does, and the change is written to the audit log (`game.set_modes`).
+* Every player's result is recomputed straight away. When you **widen** the modes, contacts in the
+  newly counted modes have never been uploaded, so ask players to upload their logs again
+  (duplicates are recognised). When you **narrow** them, stored contacts in modes that no longer
+  count are deleted.
+* Because the earliest QSOs of the month count, newly counted early contacts can push later ones
+  out of the allowance: some scores may go down. Tell members before you change a running month.
 
 ## 5. Retention and deletion
 

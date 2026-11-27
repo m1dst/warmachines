@@ -24,13 +24,20 @@ export interface QsoBasis {
 
 export async function loadPlayerQsosWithBasis(db: D1Database, gameId: string, playerId: number): Promise<{ qsos: EngineQso[]; basis: QsoBasis }> {
   const { results } = await db
-    .prepare('SELECT id, fingerprint, worked_callsign, qso_at, band, locator FROM qsos WHERE game_id = ?1 AND player_id = ?2')
+    .prepare('SELECT id, fingerprint, worked_callsign, qso_at, band, mode, locator FROM qsos WHERE game_id = ?1 AND player_id = ?2')
     .bind(gameId, playerId)
-    .all<{ id: number; fingerprint: string; worked_callsign: string; qso_at: number; band: string; locator: string | null }>();
+    .all<{ id: number; fingerprint: string; worked_callsign: string; qso_at: number; band: string; mode: string; locator: string | null }>();
   let maxId = 0;
   for (const r of results) if (r.id > maxId) maxId = r.id;
   return {
-    qsos: results.map((r) => ({ fingerprint: r.fingerprint, workedCallsign: r.worked_callsign, qsoAt: r.qso_at, band: r.band, locator: r.locator })),
+    qsos: results.map((r) => ({
+      fingerprint: r.fingerprint,
+      workedCallsign: r.worked_callsign,
+      qsoAt: r.qso_at,
+      band: r.band,
+      mode: r.mode,
+      locator: r.locator,
+    })),
     basis: { count: results.length, maxId },
   };
 }
