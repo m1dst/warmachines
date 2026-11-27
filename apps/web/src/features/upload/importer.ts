@@ -1,0 +1,204 @@
+/**
+ * Browser-side import pipeline (ADR-0003/0011): parse → normalise with the same shared code the
+ * server uses → keep FT8 QSOs from open games → cap to the earliest `qsoAllowance` per month →
+ * send bounded, idempotent batches with retry and resumption. The server re-validates all of it.
+ */
+import type { AdifError } from '@war-machines/adif-parser';
+import { parseAdif, recordToQsoInput } from '@war-machines/adif-parser';
+import type { GameDetail, ImportBatchResponse, ImportMode, ImportStatus, PlayerIdentity, QsoInput, QsoRejectReason } from '@war-machines/shared';
+import { MAX_IMPORT_RECORDS_PER_BATCH, isFt8, monthWindow } from '@war-machines/shared';
+import { computePlayerResult, earliestPerMonth, prepareQsos } from '@war-machines/game-engine';
+import { ApiClientError, get, isTransient, post } from '../../lib/api.js';
+
+export const MAX_FILE_BYTES = 50 * 1024 * 1024;
+
+export interface ParsedFile {
+  name: string;
+  bytes: number;
+  records: QsoInput[];
+  errors: AdifError[];
+  errorCount: number;
+  headerText: string;
+}
+
+/** Parses in a Web Worker when available, falling back to the main thread. */
+export function parseFile(file: File, onProgress?: (records: number, fraction: number) => void): Promise<ParsedFile> {
+  if (file.size > MAX_FILE_BYTES) return Promise.reject(new Error(`This file is ${(file.size / 1048576).toFixed(1)} MB; the limit is 50 MB. Export only recent QSOs from your logger.`));
+  if (!/\.(adi|adif)$/i.test(file.name)) return Promise.reject(new Error('Please choose an ADIF file (.adi or .adif). ADX/XML files are not supported.'));
+  return file.arrayBuffer().then(
+    (buffer) =>
+      new Promise<ParsedFile>((resolve, reject) => {
+        const finish = (d: { records: QsoInput[]; errors: AdifError[]; errorCount: number; headerText: string; bytes: number }) =>
+          resolve({ name: file.name, bytes: d.bytes, records: d.records, errors: d.errors, errorCount: d.errorCount, headerText: d.headerText });
+        if (typeof Worker === 'undefined') {
+          try {
+            const r = parseAdif(new Uint8Array(buffer));
+            finish({ records: r.records.map(recordToQsoInput), errors: r.errors, errorCount: r.errors.length, headerText: r.headerText, bytes: r.bytes });
+          } catch (e) {
+            reject(e);
+          }
+          return;
+        }
+        const worker = new Worker(new URL('./parser.worker.ts', import.meta.url), { type: 'module' });
+        worker.onmessage = (e: MessageEvent) => {
+          const m = e.data as { type: string; records?: number; bytesRead?: number; totalBytes?: number; message?: string };
+          if (m.type === 'progress') onProgress?.(m.records ?? 0, (m.bytesRead ?? 0) / Math.max(1, m.totalBytes ?? 1));
+          else if (m.type === 'done') {
+            worker.terminate();
+            finish(e.data);
+          } else if (m.type === 'error') {
+            worker.terminate();
+            reject(new Error(m.message));
+          }
+        };
+        worker.onerror = (e) => {
+          worker.terminate();
+          reject(new Error(e.message || 'The parser crashed'));
+        };
+        worker.postMessage({ buffer }, [buffer]);
+      }),
+  );
+}
+
+export interface GamePreview {
+  gameId: string;
+  name: string;
+  allowance: number;
+  eligible: number;
+  toSend: number;
+  withLocator: number;
+  onBoard: number;
+  shots: number;
+}
+
+export interface ImportPreview {
+  totalRecords: number;
+  ft8Records: number;
+  acceptedInOpenGames: number;
+  outsideOpenGames: number;
+  rejected: Partial<Record<QsoRejectReason, number>>;
+  games: GamePreview[];
+  records: QsoInput[];
+}
+
+/** Local preview using exactly the shared/engine rules; nothing is uploaded yet. */
+export function buildPreview(parsed: ParsedFile, identity: PlayerIdentity, openGames: GameDetail[]): ImportPreview {
+  const prepared = prepareQsos(parsed.records, identity);
+  const rejected: ImportPreview['rejected'] = {};
+  for (const r of prepared.rejected) rejected[r.reason] = (rejected[r.reason] ?? 0) + 1;
+  const byId = new Map(openGames.map((g) => [g.id, g]));
+  const inOpen = prepared.accepted.filter((q) => byId.has(q.monthId));
+  const outside = prepared.accepted.length - inOpen.length;
+  const games: GamePreview[] = [];
+  const toSend: QsoInput[] = [];
+  for (const g of openGames) {
+    const mine = inOpen.filter((q) => q.monthId === g.id);
+    const capped = earliestPerMonth(mine, g.rules.qsoAllowance);
+    const window = monthWindow(g.id)!;
+    const result = computePlayerResult({ qsos: mine, rules: g.rules, fleet: [], window });
+    games.push({
+      gameId: g.id,
+      name: g.name,
+      allowance: g.rules.qsoAllowance,
+      eligible: mine.length,
+      toSend: capped.length,
+      withLocator: mine.filter((q) => q.locator).length,
+      onBoard: result.onBoardContacts,
+      shots: result.uniqueShots,
+    });
+    for (const q of capped) toSend.push(parsed.records[q.sourceIndex]!);
+  }
+  return {
+    totalRecords: parsed.records.length,
+    ft8Records: parsed.records.filter((r) => isFt8(r.mode, r.submode)).length,
+    acceptedInOpenGames: inOpen.length,
+    outsideOpenGames: outside,
+    rejected,
+    games,
+    records: toSend,
+  };
+}
+
+export interface ImportProgress {
+  sent: number;
+  total: number;
+  batch: number;
+  batches: number;
+  status: string;
+}
+
+export interface ImportOutcome {
+  status: ImportStatus;
+  results: ImportBatchResponse['results'];
+  rejections: Partial<Record<QsoRejectReason, number>>;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+/**
+ * Sends records in batches. Safe to call again with the same `importToken` after a failure:
+ * batches the server already has are skipped (GET /imports/:id) or acknowledged idempotently.
+ */
+export async function sendImport(opts: {
+  records: QsoInput[];
+  importToken: string;
+  mode: ImportMode;
+  replaceGames?: string[];
+  source?: string;
+  knownImportId?: string;
+  onProgress?: (p: ImportProgress) => void;
+}): Promise<ImportOutcome> {
+  const batches: QsoInput[][] = [];
+  for (let i = 0; i < opts.records.length; i += MAX_IMPORT_RECORDS_PER_BATCH) batches.push(opts.records.slice(i, i + MAX_IMPORT_RECORDS_PER_BATCH));
+  if (batches.length === 0) batches.push([]);
+  let done = new Set<number>();
+  if (opts.knownImportId) {
+    try {
+      const st = await get<ImportStatus>(`/imports/${opts.knownImportId}`);
+      done = new Set(st.batchesReceived);
+    } catch {
+      /* start over; the server dedupes */
+    }
+  }
+  const rejections: ImportOutcome['rejections'] = {};
+  let last: ImportBatchResponse | null = null;
+  let sent = 0;
+  for (let i = 0; i < batches.length; i++) {
+    const batch = batches[i]!;
+    if (done.has(i)) {
+      sent += batch.length;
+      continue;
+    }
+    opts.onProgress?.({ sent, total: opts.records.length, batch: i + 1, batches: batches.length, status: `Sending batch ${i + 1} of ${batches.length}…` });
+    for (let attempt = 0; ; attempt++) {
+      try {
+        last = await post<ImportBatchResponse>('/imports', {
+          importToken: opts.importToken,
+          batchIndex: i,
+          batchCount: batches.length,
+          mode: opts.mode,
+          ...(opts.mode === 'replace' ? { replaceGames: opts.replaceGames } : {}),
+          source: opts.source,
+          records: batch,
+        });
+        break;
+      } catch (e) {
+        if (!isTransient(e) || attempt >= 3) throw e;
+        const wait = e instanceof ApiClientError && e.retryAfter ? Math.min(e.retryAfter, 60) * 1000 : 1000 * 2 ** attempt;
+        opts.onProgress?.({ sent, total: opts.records.length, batch: i + 1, batches: batches.length, status: `Connection problem — retrying in ${Math.round(wait / 1000)} s…` });
+        await sleep(wait);
+      }
+    }
+    for (const r of last.rejections) rejections[r.reason] = (rejections[r.reason] ?? 0) + 1;
+    sent += batch.length;
+  }
+  opts.onProgress?.({ sent, total: opts.records.length, batch: batches.length, batches: batches.length, status: 'Complete' });
+  const status = last ? last.import : await get<ImportStatus>(`/imports/${opts.knownImportId}`);
+  return { status, results: last?.results ?? [], rejections };
+}
+
+export function newImportToken(): string {
+  return crypto.randomUUID();
+}

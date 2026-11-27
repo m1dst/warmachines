@@ -1,0 +1,121 @@
+import { useState } from 'react';
+import { AppStateProvider, useApp } from './lib/app-state.js';
+import { Link, RouterProvider, matchPath, useRouter } from './lib/router.js';
+import { LogoMark } from './components/Art.js';
+import { Welcome } from './pages/Welcome.js';
+import { Join, Recover, SignIn } from './pages/Auth.js';
+import { History, HistoryGame, Leaderboard, MyBoard, UploadPage } from './pages/Game.js';
+import { Profile } from './pages/Profile.js';
+import { Help } from './pages/Help.js';
+
+function Routes() {
+  const { path } = useRouter();
+  if (path === '/') return <Welcome />;
+  if (path === '/join') return <Join />;
+  if (path === '/signin') return <SignIn />;
+  if (path === '/recover') return <Recover />;
+  if (path === '/upload') return <UploadPage />;
+  if (path === '/board') return <MyBoard />;
+  if (path === '/leaderboard') return <Leaderboard />;
+  if (path === '/history') return <History />;
+  const h = matchPath('/history/:id', path);
+  if (h && /^\d{4}-\d{2}$/.test(h.id!)) return <HistoryGame id={h.id!} />;
+  if (path === '/profile') return <Profile />;
+  if (path === '/help') return <Help />;
+  return (
+    <section>
+      <h1 tabIndex={-1}>Square not found</h1>
+      <p>
+        That page is off the board. <Link to="/">Return to base</Link>.
+      </p>
+    </section>
+  );
+}
+
+function Shell() {
+  const { config, principal, loading, error, sessionLost, dismissSessionLost } = useApp();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const nav = [
+    { to: '/board', label: 'My board', auth: true },
+    { to: '/upload', label: 'Upload', auth: true },
+    { to: '/leaderboard', label: 'Leaderboard' },
+    { to: '/history', label: 'History' },
+    { to: '/help', label: 'Rules' },
+  ].filter((n) => !n.auth || principal);
+  return (
+    <>
+      <a className="skip" href="#main">
+        Skip to content
+      </a>
+      <header className="topbar">
+        <Link to="/" className="brand" aria-label="War Machines home">
+          <LogoMark size={36} />
+          <span className="brand__text">
+            <span className="brand__name">War Machines</span>
+            <span className="brand__club">{config?.clubName ?? ''}</span>
+          </span>
+        </Link>
+        <button type="button" className="menu-toggle" aria-expanded={menuOpen} aria-controls="nav" onClick={() => setMenuOpen(!menuOpen)}>
+          Menu
+        </button>
+        <nav id="nav" className={`nav${menuOpen ? ' nav--open' : ''}`} aria-label="Main" onClick={() => setMenuOpen(false)}>
+          <ul>
+            {nav.map((n) => (
+              <li key={n.to}>
+                <Link to={n.to}>{n.label}</Link>
+              </li>
+            ))}
+            <li>
+              {principal ? (
+                <Link to="/profile" className="nav__user">
+                  {principal.callsign}
+                </Link>
+              ) : (
+                <Link to="/signin" className="nav__user">
+                  Sign in
+                </Link>
+              )}
+            </li>
+          </ul>
+        </nav>
+      </header>
+      {sessionLost ? (
+        <div className="banner" role="alert">
+          Your session has expired. <Link to="/signin">Sign in again</Link> with your callsign and access key.{' '}
+          <button type="button" className="linkbtn" onClick={dismissSessionLost}>
+            Dismiss
+          </button>
+        </div>
+      ) : null}
+      <main id="main" className="main">
+        {loading ? (
+          <p className="muted" role="status">
+            Establishing radio contact…
+          </p>
+        ) : error ? (
+          <div className="notice notice--error" role="alert">
+            <h1 tabIndex={-1}>Cannot reach the server</h1>
+            <p>{error}</p>
+          </div>
+        ) : (
+          <Routes />
+        )}
+      </main>
+      <footer className="footer">
+        <p>
+          War Machines — open-source FT8 club competition. Times in UTC. Map data: Natural Earth (public domain). <Link to="/help">Rules &amp; privacy</Link>
+        </p>
+      </footer>
+    </>
+  );
+}
+
+export function App() {
+  return (
+    <RouterProvider>
+      <AppStateProvider>
+        <Shell />
+      </AppStateProvider>
+    </RouterProvider>
+  );
+}

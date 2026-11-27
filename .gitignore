@@ -48,3 +48,4 @@ Thumbs.db
 
 # Downloaded public-domain source data (regenerated on demand)
 data/natural-earth/
+/wrangler.e2e.generated.jsonc

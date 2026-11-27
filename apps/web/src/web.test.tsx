@@ -1,0 +1,74 @@
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { GameDetail } from '@war-machines/shared';
+import { DEFAULT_RULES } from '@war-machines/game-engine';
+import { Board, emptyCells } from './components/Board.js';
+import { buildPreview, type ParsedFile } from './features/upload/importer.js';
+
+afterEach(cleanup);
+
+const game = (id: string): GameDetail => ({
+  id,
+  name: id,
+  startsAt: `${id}-01T00:00:00Z`,
+  endsAt: '',
+  submissionClosesAt: '',
+  state: 'active',
+  finalisedAt: null,
+  fleetRevealed: false,
+  playerCount: 0,
+  rules: DEFAULT_RULES,
+  rulesHash: 'x',
+  engineVersion: '1.0.0',
+  fleetCommitment: 'c',
+});
+
+describe('Board', () => {
+  it('renders 100 labelled, keyboard-navigable cells with non-colour state text', () => {
+    const cells = emptyCells(DEFAULT_RULES);
+    cells[21] = { ...cells[21]!, state: 'hit' };
+    cells[44] = { ...cells[44]!, state: 'destroyed', machineType: 'tank', machineName: 'Tank' };
+    render(<Board rules={DEFAULT_RULES} cells={cells} caption="Test board" initialGeo={false} />);
+    const buttons = screen.getAllByRole('button', { name: /square/ });
+    expect(buttons).toHaveLength(100);
+    expect(screen.getByRole('button', { name: /^B3, square JO20: Hit/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^E5, square JN58: Destroyed, Tank/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^A1, square JO12: Not yet targeted, machines cannot deploy here/ })).toBeTruthy();
+    // Roving tabindex: exactly one focusable cell.
+    expect(buttons.filter((b) => b.tabIndex === 0)).toHaveLength(1);
+    const a1 = buttons[0]!;
+    a1.focus();
+    fireEvent.keyDown(a1, { key: 'ArrowRight' });
+    expect(document.activeElement?.getAttribute('aria-label')).toMatch(/^B1,/);
+    fireEvent.click(document.activeElement!);
+    expect(screen.getByText('JO22', { selector: '.mono' })).toBeTruthy();
+  });
+});
+
+describe('import preview', () => {
+  it('applies FT8, station, open-month and earliest-N rules locally', () => {
+    const rec = (call: string, date: string, time: string, extra: Record<string, string> = {}) => ({ call, date, time, mode: 'FT8', band: '20m', ...extra });
+    const parsed: ParsedFile = {
+      name: 'x.adi',
+      bytes: 1,
+      errors: [],
+      errorCount: 0,
+      headerText: '',
+      records: [
+        rec('DL1AA', '20261102', '1000', { grid: 'JO31' }),
+        rec('DL1AB', '20261102', '1001', { grid: 'JO31' }),
+        rec('DL1AC', '20261103', '1000', { mode: 'FT4' }),
+        rec('DL1AD', '20261005', '1000', { grid: 'JN58' }),
+        rec('DL1AE', '20261104', '1000', { grid: 'FN31', station: 'G0OTHER' }),
+        rec('DL1AF', '20261104', '1100', { grid: 'JN58' }),
+      ],
+    };
+    const p = buildPreview(parsed, { callsign: 'M0TST', aliases: [] }, [game('2026-11')]);
+    expect(p).toMatchObject({ totalRecords: 6, ft8Records: 5, acceptedInOpenGames: 3, outsideOpenGames: 1 });
+    expect(p.rejected).toEqual({ NOT_FT8: 1, STATION_MISMATCH: 1 });
+    expect(p.games[0]).toMatchObject({ eligible: 3, toSend: 3, shots: 2, onBoard: 3 });
+    expect(p.records.map((r) => r.call)).toEqual(['DL1AA', 'DL1AB', 'DL1AF']);
+    const capped = buildPreview(parsed, { callsign: 'M0TST', aliases: [] }, [{ ...game('2026-11'), rules: { ...DEFAULT_RULES, qsoAllowance: 2 } }]);
+    expect(capped.records.map((r) => r.call)).toEqual(['DL1AA', 'DL1AB']);
+  });
+});

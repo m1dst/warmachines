@@ -1,0 +1,356 @@
+import { useEffect, useState } from 'react';
+import type { FleetRevealResponse, GameDetail, GameSummary, LeaderboardResponse, PlayerGameState } from '@war-machines/shared';
+import { computeFleetCommitment, generateFleet, revealedBoard } from '@war-machines/game-engine';
+import { ApiClientError, errorText, get } from '../lib/api.js';
+import { useApp } from '../lib/app-state.js';
+import { ACHIEVEMENT_LABELS, plural, utc } from '../lib/format.js';
+import { Link, useRouter } from '../lib/router.js';
+import { Board, Legend } from '../components/Board.js';
+import { MachineIcon } from '../components/Art.js';
+import { UploadFlow } from '../features/upload/UploadFlow.js';
+
+function useFetch<T>(path: string | null, deps: unknown[] = []): { data: T | null; error: unknown; loading: boolean; reload: () => void } {
+  const [data, setData] = useState<T | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [loading, setLoading] = useState(true);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!path) return;
+    const ac = new AbortController();
+    setLoading(true);
+    get<T>(path, ac.signal).then(
+      (d) => {
+        setData(d);
+        setError(null);
+        setLoading(false);
+      },
+      (e: unknown) => {
+        if ((e as Error).name === 'AbortError') return;
+        setError(e);
+        setLoading(false);
+      },
+    );
+    return () => ac.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path, tick, ...deps]);
+  return { data, error, loading, reload: () => setTick((t) => t + 1) };
+}
+
+function Loading({ what }: { what: string }) {
+  return (
+    <p className="muted" role="status">
+      Loading {what}…
+    </p>
+  );
+}
+
+function ErrorNote({ error }: { error: unknown }) {
+  return (
+    <p className="notice notice--error" role="alert">
+      {errorText(error)}
+    </p>
+  );
+}
+
+function RequireSignIn({ next }: { next: string }) {
+  return (
+    <section className="narrow">
+      <h1 tabIndex={-1}>Sign in required</h1>
+      <p>
+        <Link to={`/signin?next=${encodeURIComponent(next)}`}>Sign in with your callsign and key</Link>, or <Link to="/join">join with your first log</Link>.
+      </p>
+    </section>
+  );
+}
+
+export function UploadPage() {
+  const { principal, currentGame } = useApp();
+  if (!principal) return <RequireSignIn next="/upload" />;
+  return (
+    <section className="narrow">
+      <h1 tabIndex={-1}>Upload a log</h1>
+      <p>
+        Upload your whole log or just the latest part, as often as you like. Contacts already received are recognised and never counted twice; QSOs are always processed in UTC order. Current
+        battle: <strong>{currentGame?.name}</strong>.
+      </p>
+      <UploadFlow identity={{ callsign: principal.callsign, aliases: principal.aliases }} submitLabel="Upload contacts" />
+    </section>
+  );
+}
+
+function Counter({ label, value, hint }: { label: string; value: number | string; hint?: string }) {
+  return (
+    <div className="counter">
+      <dt>{label}</dt>
+      <dd>
+        {value}
+        {hint ? <span className="counter__hint">{hint}</span> : null}
+      </dd>
+    </div>
+  );
+}
+
+export function MyBoard() {
+  const { principal, config } = useApp();
+  const { search, navigate } = useRouter();
+  const gameId = search.get('game') ?? config?.currentGameId ?? null;
+  const { data, error, loading } = useFetch<PlayerGameState>(principal && gameId ? `/me/games/${gameId}` : null);
+  if (!principal) return <RequireSignIn next="/board" />;
+  return (
+    <section>
+      <div className="pagehead">
+        <h1 tabIndex={-1}>My battle board</h1>
+        {config && config.openGames.length > 1 ? (
+          <label>
+            Month{' '}
+            <select value={gameId ?? ''} onChange={(e) => navigate(`/board?game=${e.target.value}`)}>
+              {config.openGames.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.id}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+      </div>
+      {loading && !data ? <Loading what="your board" /> : null}
+      {error ? <ErrorNote error={error} /> : null}
+      {data ? (
+        <div className="boardpage">
+          <div className="boardpage__main">
+            <Board rules={data.game.rules} cells={data.cells} caption={`${principal.callsign} · ${data.game.name}`} />
+            <Legend />
+          </div>
+          <aside className="boardpage__side" aria-label="Progress">
+            <div className="scorecard">
+              <p className="scorecard__score">
+                <span className="scorecard__value">{data.counters.score}</span> points
+              </p>
+              <p className="muted">
+                {data.rank ? `Rank ${data.rank}` : 'Not ranked yet'} · {data.game.state === 'completed' ? 'final' : data.game.state === 'closed' ? 'grace period' : 'in progress'}
+              </p>
+            </div>
+            <dl className="counters">
+              <Counter label="FT8 QSOs used" value={`${data.counters.consumedQsos} / ${data.game.rules.qsoAllowance}`} hint={`${data.counters.remainingAllowance} left`} />
+              <Counter label="Eligible FT8 uploaded" value={data.counters.eligibleQsos} />
+              <Counter label="On-board contacts" value={data.counters.onBoardContacts} />
+              <Counter label="Distinct shots" value={data.counters.uniqueShots} />
+              <Counter label="Hits" value={data.counters.hits} />
+              <Counter label="Repeat squares" value={data.counters.duplicateSquareContacts} />
+              <Counter label="Missing locator" value={data.counters.missingLocator} />
+              <Counter label="Outside board" value={data.counters.outOfBoard} />
+            </dl>
+            <h2 className="h4">Enemy fleet</h2>
+            <ul className="fleet fleet--status">
+              {data.fleetStatus.map((m) => (
+                <li key={m.ordinal} className={`fleet__item${m.destroyed ? ' fleet__item--destroyed' : ''}`}>
+                  <MachineIcon type={m.type} size={32} />
+                  <span>
+                    <strong>{m.name}</strong> ({m.length}) — {m.destroyed ? 'Destroyed ✓' : 'Hidden'}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {data.achievements.length ? (
+              <>
+                <h2 className="h4">Achievements</h2>
+                <ul className="badges">
+                  {data.achievements.map((a) => (
+                    <li key={a} className="badge">
+                      ★ {ACHIEVEMENT_LABELS[a]}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : null}
+            <p className="small muted">Last recalculated {utc(data.recalculatedAt)}.</p>
+            {data.game.state !== 'completed' ? (
+              <Link className="btn btn--primary" to="/upload">
+                Upload more contacts
+              </Link>
+            ) : null}
+          </aside>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function LeaderboardTable({ lb }: { lb: LeaderboardResponse }) {
+  if (lb.entries.length === 0) return <p className="muted">No scores yet for {lb.game.name}. Be the first to upload!</p>;
+  return (
+    <div className="tablewrap" tabIndex={0} role="region" aria-label={`Leaderboard table for ${lb.game.name}`}>
+      <table className="table">
+        <caption className="visually-hidden">
+          Leaderboard for {lb.game.name}
+          {lb.provisional ? ' (provisional)' : ' (final)'}
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">Rank</th>
+            <th scope="col">Callsign</th>
+            <th scope="col" className="num">
+              Points
+            </th>
+            <th scope="col" className="num">
+              Shots
+            </th>
+            <th scope="col" className="num">
+              Hits
+            </th>
+            <th scope="col" className="num">
+              Destroyed
+            </th>
+            <th scope="col" className="num">
+              QSOs
+            </th>
+            <th scope="col">Achievements</th>
+          </tr>
+        </thead>
+        <tbody>
+          {lb.entries.map((e) => (
+            <tr key={`${e.rank}-${e.callsign}`}>
+              <td>{e.rank}</td>
+              <th scope="row" className="mono">
+                {e.callsign}
+              </th>
+              <td className="num strong">{e.score}</td>
+              <td className="num">{e.uniqueShots}</td>
+              <td className="num">{e.hits}</td>
+              <td className="num">{e.machinesDestroyed}</td>
+              <td className="num">{e.consumedQsos}</td>
+              <td>
+                {e.achievements.map((a) => (
+                  <span key={a} className="badge badge--sm" title={ACHIEVEMENT_LABELS[a]}>
+                    ★ {ACHIEVEMENT_LABELS[a]}
+                  </span>
+                ))}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export function Leaderboard() {
+  const { config } = useApp();
+  const { search, navigate } = useRouter();
+  const history = useFetch<{ games: GameSummary[] }>('/games/history');
+  const gameId = search.get('game') ?? config?.currentGameId ?? null;
+  const { data, error, loading } = useFetch<LeaderboardResponse>(gameId ? `/games/${gameId}/leaderboard` : null);
+  return (
+    <section>
+      <div className="pagehead">
+        <h1 tabIndex={-1}>Leaderboard</h1>
+        {history.data ? (
+          <label>
+            Month{' '}
+            <select value={gameId ?? ''} onChange={(e) => navigate(`/leaderboard?game=${e.target.value}`)}>
+              {history.data.games.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+      </div>
+      {loading && !data ? <Loading what="leaderboard" /> : null}
+      {error ? (
+        error instanceof ApiClientError && error.code === 'UNAUTHENTICATED' ? (
+          <p className="notice">
+            The leaderboard is visible to club members only. <Link to="/signin?next=/leaderboard">Sign in</Link>.
+          </p>
+        ) : (
+          <ErrorNote error={error} />
+        )
+      ) : null}
+      {data ? (
+        <>
+          <p className="muted">
+            {data.game.name} · {plural(data.entries.length, 'ranked operator')} ·{' '}
+            {data.provisional ? <span className="tag tag--amber">Provisional — results can change until uploads close {utc(data.game.submissionClosesAt)}</span> : <span className="tag">Final</span>}
+          </p>
+          <LeaderboardTable lb={data} />
+          <p className="small muted">
+            Ranking: points, then machines destroyed, then hits, then fewer FT8 QSOs needed to reach the final score, then the earlier last scoring contact. Exact ties share a rank.
+          </p>
+        </>
+      ) : null}
+    </section>
+  );
+}
+
+export function History() {
+  const { data, error, loading } = useFetch<{ games: GameSummary[] }>('/games/history');
+  return (
+    <section>
+      <h1 tabIndex={-1}>History</h1>
+      {loading ? <Loading what="history" /> : null}
+      {error ? <ErrorNote error={error} /> : null}
+      {data ? (
+        <ul className="cards cards--list">
+          {data.games.map((g) => (
+            <li key={g.id} className="card">
+              <h2 className="h4">
+                <Link to={`/history/${g.id}`}>{g.name}</Link>
+              </h2>
+              <p className="small">
+                <span className={`tag${g.state === 'completed' ? '' : ' tag--amber'}`}>{g.state}</span> {plural(g.playerCount, 'operator')}
+                {g.fleetRevealed ? ' · fleet revealed' : ''}
+              </p>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </section>
+  );
+}
+
+export function HistoryGame({ id }: { id: string }) {
+  const game = useFetch<GameDetail>(`/games/${id}`);
+  const lb = useFetch<LeaderboardResponse>(`/games/${id}/leaderboard`);
+  const [fleet, setFleet] = useState<FleetRevealResponse | null>(null);
+  const [verified, setVerified] = useState<boolean | null>(null);
+  useEffect(() => {
+    const g = game.data;
+    if (!g || !g.fleetRevealed) return;
+    void get<FleetRevealResponse>(`/games/${id}/fleet`).then(async (f) => {
+      setFleet(f);
+      // Independently recompute the layout from the revealed seed and check the commitment.
+      try {
+        const regenerated = generateFleet(f.seed, g.rules);
+        const same = JSON.stringify(regenerated.map((m) => m.cells)) === JSON.stringify(f.machines.map((m) => m.cells));
+        setVerified(same && (await computeFleetCommitment(f.seed, regenerated)) === g.fleetCommitment);
+      } catch {
+        setVerified(false);
+      }
+    });
+  }, [game.data, id]);
+  if (game.error) return <ErrorNote error={game.error} />;
+  if (!game.data) return <Loading what="game" />;
+  const g = game.data;
+  return (
+    <section>
+      <h1 tabIndex={-1}>{g.name}</h1>
+      <p className="muted">
+        {utc(g.startsAt, false)} – {utc(g.endsAt, false)} · state <strong>{g.state}</strong> · rules v{g.rules.rulesVersion}, engine v{g.engineVersion} · allowance {g.rules.qsoAllowance} · fleet{' '}
+        {g.rules.fleet.map((m) => m.length).join('/')} · region {g.rules.region.id}
+      </p>
+      {fleet ? (
+        <>
+          <Board rules={g.rules} cells={revealedBoard(fleet.machines, g.rules)} caption={`${g.name} — revealed fleet`} />
+          <p className={`notice ${verified ? 'notice--ok' : verified === false ? 'notice--error' : ''}`}>
+            {verified === null ? 'Verifying fleet commitment…' : verified ? 'Fleet verified ✓ — recomputed from the revealed seed and matching the commitment published when the game started.' : 'Fleet verification failed.'}
+          </p>
+        </>
+      ) : (
+        <p className="notice">{g.state === 'completed' ? 'The organiser chose not to reveal this fleet.' : 'The fleet is revealed after the month is finalised.'}</p>
+      )}
+      <h2>{lb.data?.provisional === false ? 'Final standings' : 'Standings'}</h2>
+      {lb.data ? <LeaderboardTable lb={lb.data} /> : lb.error ? <ErrorNote error={lb.error} /> : <Loading what="standings" />}
+    </section>
+  );
+}

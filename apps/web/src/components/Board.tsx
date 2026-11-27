@@ -1,0 +1,280 @@
+/**
+ * Battle board: an accessible grid of cell buttons layered over a georeferenced SVG map.
+ * Projection: equirectangular with standard parallel 60° (x = lon·cos60°, y = −lat), so each
+ * 2°×1° Maidenhead square is drawn as a square and the grid aligns exactly with the map
+ * (ADR-0010). State is conveyed by symbol + text, never colour alone.
+ */
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import type { BoardCell, GameRules } from '@war-machines/shared';
+import { cellBounds, cellLabel, cellSquare, columnLabel } from '@war-machines/game-engine';
+import { MachineIcon } from './Art.js';
+import { utc } from '../lib/format.js';
+
+interface GeoData {
+  regionId: string;
+  countries: { id: string; name: string; path: string; label?: [number, number] }[];
+  lakes: string[];
+}
+
+const geoModules = import.meta.glob<GeoData>('../geo/*.json', { import: 'default' });
+const X_SCALE = 0.5; // cos(60°)
+const TINY = new Set(['MCO', 'SMR', 'LIE', 'AND', 'VAT', 'LUX']);
+
+export const STATE_TEXT: Record<BoardCell['state'], string> = {
+  unplayed: 'Not yet targeted',
+  miss: 'Miss',
+  hit: 'Hit',
+  destroyed: 'Destroyed',
+};
+
+export function emptyCells(rules: GameRules): BoardCell[] {
+  const n = rules.region.cols * rules.region.rows;
+  return Array.from({ length: n }, (_, index) => ({
+    index,
+    label: cellLabel(index, rules.region),
+    square: cellSquare(index, rules.region),
+    state: 'unplayed' as const,
+    blocked: rules.mask.cells[index] !== '1',
+  }));
+}
+
+function useGeo(regionId: string): GeoData | null {
+  const [geo, setGeo] = useState<GeoData | null>(null);
+  useEffect(() => {
+    const loader = geoModules[`../geo/${regionId}.json`];
+    if (!loader) {
+      setGeo(null);
+      return;
+    }
+    let alive = true;
+    void loader().then((g) => alive && setGeo(g));
+    return () => {
+      alive = false;
+    };
+  }, [regionId]);
+  return geo;
+}
+
+function cellDescription(c: BoardCell): string {
+  const parts = [`${c.label}, square ${c.square}: ${STATE_TEXT[c.state]}`];
+  if (c.machineName) parts.push(c.machineName);
+  if (c.blocked) parts.push('machines cannot deploy here');
+  if (c.shotBy) parts.push(`shot by contact with ${c.shotBy}`);
+  return parts.join(', ');
+}
+
+export interface BoardProps {
+  rules: GameRules;
+  cells: BoardCell[];
+  caption: string;
+  /** Show the geographic layer initially. */
+  initialGeo?: boolean;
+  compact?: boolean;
+}
+
+export function Board({ rules, cells, caption, initialGeo = true, compact = false }: BoardProps) {
+  const { cols, rows, west, north } = rules.region;
+  const geo = useGeo(rules.region.id);
+  const [showGeo, setShowGeo] = useState(initialGeo);
+  const [focus, setFocus] = useState(0);
+  const [selected, setSelected] = useState<number | null>(null);
+  const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const byIndex = useMemo(() => new Map(cells.map((c) => [c.index, c])), [cells]);
+
+  const move = (e: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const r = Math.floor(index / cols);
+    const c = index % cols;
+    let next = index;
+    if (e.key === 'ArrowRight') next = r * cols + Math.min(cols - 1, c + 1);
+    else if (e.key === 'ArrowLeft') next = r * cols + Math.max(0, c - 1);
+    else if (e.key === 'ArrowDown') next = Math.min(rows - 1, r + 1) * cols + c;
+    else if (e.key === 'ArrowUp') next = Math.max(0, r - 1) * cols + c;
+    else if (e.key === 'Home') next = r * cols;
+    else if (e.key === 'End') next = r * cols + cols - 1;
+    else if (e.key === 'Escape') {
+      setSelected(null);
+      return;
+    } else return;
+    e.preventDefault();
+    setFocus(next);
+    refs.current[next]?.focus();
+  };
+
+  const sel = selected === null ? null : (byIndex.get(selected) ?? null);
+  const selBounds = selected === null ? null : cellBounds(selected, rules.region);
+  const viewBox = `${west * X_SCALE} ${-north} ${cols} ${rows}`;
+
+  return (
+    <figure className={`board${compact ? ' board--compact' : ''}`}>
+      <figcaption className="board__caption">
+        <span>{caption}</span>
+        {geo ? (
+          <label className="toggle">
+            <input type="checkbox" checked={showGeo} onChange={(e) => setShowGeo(e.target.checked)} />
+            <span>Map layer</span>
+          </label>
+        ) : null}
+      </figcaption>
+      <div className="board__frame" style={{ ['--cols' as string]: cols, ['--rows' as string]: rows }}>
+        <div className="board__collabels" aria-hidden="true">
+          {Array.from({ length: cols }, (_, c) => (
+            <span key={c}>{columnLabel(c)}</span>
+          ))}
+        </div>
+        <div className="board__rowlabels" aria-hidden="true">
+          {Array.from({ length: rows }, (_, r) => (
+            <span key={r}>{r + 1}</span>
+          ))}
+        </div>
+        <div className="board__surface">
+          <svg className="board__map" viewBox={viewBox} preserveAspectRatio="none" aria-hidden="true" focusable="false">
+            <rect x={west * X_SCALE} y={-north} width={cols} height={rows} className="map-sea" />
+            {showGeo && geo ? (
+              <>
+                <g transform={`scale(${X_SCALE} 1)`}>
+                  {geo.countries.map((c) => (
+                    <path key={c.id} d={c.path} className="map-land" vectorEffect="non-scaling-stroke" />
+                  ))}
+                  {geo.lakes.map((d, i) => (
+                    <path key={i} d={d} className="map-lake" vectorEffect="non-scaling-stroke" />
+                  ))}
+                </g>
+                {compact
+                  ? null
+                  : geo.countries
+                      .filter((c) => c.label && !TINY.has(c.id))
+                      .map((c) => (
+                        <text key={c.id} x={c.label![0] * X_SCALE} y={c.label![1]} className="map-label" textAnchor="middle">
+                          {c.name}
+                        </text>
+                      ))}
+              </>
+            ) : null}
+          </svg>
+          <div className="board__grid" role="grid" aria-label={`${caption}. ${cols} columns A to ${columnLabel(cols - 1)}, ${rows} rows. Use arrow keys to move and Enter for details.`}>
+            {Array.from({ length: rows }, (_, r) => (
+              <div className="board__row" role="row" key={r}>
+                {Array.from({ length: cols }, (_, c) => {
+                  const index = r * cols + c;
+                  const cell = byIndex.get(index)!;
+                  return (
+                    <div role="gridcell" key={index} className="board__gridcell">
+                      <button
+                        type="button"
+                        ref={(el) => {
+                          refs.current[index] = el;
+                        }}
+                        tabIndex={index === focus ? 0 : -1}
+                        className={`cell cell--${cell.state}${cell.blocked ? ' cell--blocked' : ''}${selected === index ? ' cell--selected' : ''}`}
+                        aria-label={cellDescription(cell)}
+                        aria-pressed={selected === index}
+                        onFocus={() => setFocus(index)}
+                        onClick={() => setSelected(selected === index ? null : index)}
+                        onKeyDown={(e) => move(e, index)}
+                      >
+                        <CellSymbol cell={cell} />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+      <div className="board__details" aria-live="polite">
+        {sel && selBounds ? (
+          <dl className="details">
+            <div>
+              <dt>Cell</dt>
+              <dd>
+                {sel.label} · <span className="mono">{sel.square}</span>
+              </dd>
+            </div>
+            <div>
+              <dt>Status</dt>
+              <dd>
+                {STATE_TEXT[sel.state]}
+                {sel.machineName ? ` — ${sel.machineName}` : ''}
+              </dd>
+            </div>
+            <div>
+              <dt>Bounds</dt>
+              <dd className="mono">
+                {selBounds.west}°…{selBounds.east}°E, {selBounds.south}°…{selBounds.north}°N
+              </dd>
+            </div>
+            <div>
+              <dt>Deployment</dt>
+              <dd>{sel.blocked ? 'Blocked — mostly sea; machines are never placed here' : 'Eligible for machines'}</dd>
+            </div>
+            {sel.shotBy ? (
+              <div>
+                <dt>Shot</dt>
+                <dd>
+                  QSO with <span className="mono">{sel.shotBy}</span> at {utc(sel.shotAt)}
+                </dd>
+              </div>
+            ) : null}
+            {rules.mask.notes?.[sel.label] ? (
+              <div className="details__wide">
+                <dt>Mask note</dt>
+                <dd>{rules.mask.notes[sel.label]}</dd>
+              </div>
+            ) : null}
+          </dl>
+        ) : (
+          <p className="muted small">Select a square (click, or arrow keys + Enter) to see its locator, bounds and history.</p>
+        )}
+      </div>
+    </figure>
+  );
+}
+
+function CellSymbol({ cell }: { cell: BoardCell }) {
+  if (cell.state === 'destroyed') return <MachineIcon type={cell.machineType ?? 'tank'} size={22} />;
+  if (cell.state === 'hit')
+    return (
+      <svg viewBox="0 0 20 20" aria-hidden="true" className="sym">
+        <path d="M4 4l12 12M16 4L4 16" />
+      </svg>
+    );
+  if (cell.state === 'miss')
+    return (
+      <svg viewBox="0 0 20 20" aria-hidden="true" className="sym">
+        <circle cx="10" cy="10" r="4.5" />
+      </svg>
+    );
+  return null;
+}
+
+export function Legend() {
+  return (
+    <ul className="legend" aria-label="Board legend">
+      <li>
+        <span className="cell cell--unplayed legend__swatch" aria-hidden="true" /> Not targeted
+      </li>
+      <li>
+        <span className="cell cell--miss legend__swatch" aria-hidden="true">
+          <CellSymbol cell={{ index: 0, label: '', square: '', state: 'miss', blocked: false }} />
+        </span>{' '}
+        Miss
+      </li>
+      <li>
+        <span className="cell cell--hit legend__swatch" aria-hidden="true">
+          <CellSymbol cell={{ index: 0, label: '', square: '', state: 'hit', blocked: false }} />
+        </span>{' '}
+        Hit
+      </li>
+      <li>
+        <span className="cell cell--destroyed legend__swatch" aria-hidden="true">
+          <MachineIcon type="tank" size={18} />
+        </span>{' '}
+        Destroyed machine
+      </li>
+      <li>
+        <span className="cell cell--unplayed cell--blocked legend__swatch" aria-hidden="true" /> Blocked (sea)
+      </li>
+    </ul>
+  );
+}

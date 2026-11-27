@@ -23,6 +23,8 @@ export interface PreparedQso extends EngineQso {
   stationSource: StationSource;
   mode: 'FT8';
   monthId: string;
+  /** Index of the first input record that produced this QSO. */
+  sourceIndex: number;
 }
 
 export interface PrepareOutcome {
@@ -77,6 +79,7 @@ export function prepareQsos(records: readonly QsoInput[], player: PlayerIdentity
       stationSource: station.source,
       mode: 'FT8',
       monthId: monthIdOf(n.qso.qsoAt),
+      sourceIndex: index,
     };
     byFingerprint.set(fingerprint, q);
     accepted.push(q);

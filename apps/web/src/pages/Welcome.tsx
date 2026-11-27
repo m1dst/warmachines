@@ -1,0 +1,96 @@
+import { useApp } from '../lib/app-state.js';
+import { Link } from '../lib/router.js';
+import { Board, emptyCells } from '../components/Board.js';
+import { MachineIcon } from '../components/Art.js';
+import { utc } from '../lib/format.js';
+
+export function Welcome() {
+  const { config, currentGame, principal } = useApp();
+  const rules = currentGame?.rules;
+  return (
+    <>
+      <section className="hero">
+        <div className="hero__text">
+          <p className="eyebrow">{config?.clubName ?? 'War Machines'} · monthly FT8 competition</p>
+          <h1 tabIndex={-1}>Hunt the hidden fleet with your FT8 contacts</h1>
+          <p className="lead">
+            Every contacted station's Maidenhead square is a shot on a shared 10×10 battlefield over Europe. Find and destroy the enemy war machines before the month runs out.
+          </p>
+          <div className="row">
+            {principal ? (
+              <>
+                <Link className="btn btn--primary" to="/upload">
+                  Upload this month's log
+                </Link>
+                <Link className="btn" to="/board">
+                  My battle board
+                </Link>
+              </>
+            ) : (
+              <>
+                <Link className="btn btn--primary" to="/join">
+                  Join with your first log
+                </Link>
+                <Link className="btn" to="/signin">
+                  I already have a key
+                </Link>
+              </>
+            )}
+          </div>
+          {currentGame ? (
+            <p className="small muted">
+              Current battle: <strong>{currentGame.name}</strong> · ends {utc(currentGame.endsAt)} · uploads accepted until {utc(currentGame.submissionClosesAt)} · {currentGame.playerCount} operators in action
+            </p>
+          ) : null}
+        </div>
+        {rules ? (
+          <div className="hero__board">
+            <Board rules={rules} cells={emptyCells(rules)} caption="The battlefield" compact />
+          </div>
+        ) : null}
+      </section>
+
+      <section className="steps" aria-labelledby="how">
+        <h2 id="how">How it works</h2>
+        <ol className="cards">
+          <li className="card">
+            <h3>1 · Operate FT8</h3>
+            <p>Make FT8 contacts as usual during the calendar month (UTC). The earliest {rules?.qsoAllowance ?? 250} FT8 QSOs of the month are your ammunition.</p>
+          </li>
+          <li className="card">
+            <h3>2 · Upload your ADIF</h3>
+            <p>Drop your log in the browser. It's parsed locally; only this month's FT8 contacts are sent. Upload again whenever you like — duplicates never count twice.</p>
+          </li>
+          <li className="card">
+            <h3>3 · Reveal the board</h3>
+            <p>Each new on-board locator square fires one shot. Hits score {rules?.scoring.hitPoints ?? 1} point; destroying a whole machine adds {rules?.scoring.destroyBonus ?? 5}.</p>
+          </li>
+        </ol>
+      </section>
+
+      {rules ? (
+        <section aria-labelledby="fleet">
+          <h2 id="fleet">This month's enemy fleet</h2>
+          <ul className="fleet">
+            {rules.fleet.map((m) => (
+              <li key={m.type} className="fleet__item">
+                <MachineIcon type={m.type} size={44} />
+                <span>
+                  <strong>{m.name}</strong>
+                  <span className="pips" role="img" aria-label={`${m.length} squares`}>
+                    {Array.from({ length: m.length }, (_, i) => (
+                      <span key={i} className="pip" />
+                    ))}
+                  </span>
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="small muted">
+            Every player hunts the same secret fleet. Positions stay hidden until the month is finalised. <Link to="/help">Full rules</Link>
+          </p>
+        </section>
+      ) : null}
+    </>
+  );
+}
