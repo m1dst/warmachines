@@ -37,7 +37,8 @@
     "traceability": "tsx scripts/traceability.ts",
     "fixtures": "tsx scripts/make-fixtures.ts",
     "smoke": "tsx scripts/smoke.ts",
-    "deploy:dry-run": "tsx scripts/deploy.ts --dry-run --installation-id ci-dry-run"
+    "deploy:dry-run": "tsx scripts/deploy.ts --dry-run --installation-id ci-dry-run",
+    "check:portability": "tsx scripts/check-portability.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
