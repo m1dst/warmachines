@@ -1,0 +1,38 @@
+// War Machines — Wrangler configuration TEMPLATE (committed).
+//
+// Do not edit or copy this by hand. `npm run setup` / `npm run deploy` render it into the
+// gitignored `wrangler.jsonc` (production) and `npm run dev` into `wrangler.dev.jsonc`,
+// filling the __PLACEHOLDERS__ from your installation manifest (.wm/installation.json) and
+// from Cloudflare lookups (the D1 database is found by name). No IDs are committed.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "__WORKER_NAME__",
+  "main": "apps/worker/src/index.ts",
+  "compatibility_date": "2026-11-20",
+  __ACCOUNT_LINE__
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": {
+    "directory": "apps/web/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "__DATABASE_NAME__",
+      "database_id": "__DATABASE_ID__",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "triggers": { "crons": ["5 0 * * *"] },
+  "observability": { "enabled": true, "head_sampling_rate": 1 },
+  "vars": {
+    "ENVIRONMENT": "__ENVIRONMENT__",
+    "INSTALLATION_ID": "__INSTALLATION_ID__",
+    "APP_VERSION": "__APP_VERSION__",
+    "BUILD_ID": "__BUILD_ID__",
+    "DEV_ALLOWED_ORIGINS": "__DEV_ALLOWED_ORIGINS__"
+  }
+}

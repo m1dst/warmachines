@@ -182,7 +182,8 @@ async function postBatch(c: RequestContext): Promise<Response> {
         `INSERT INTO qsos (player_id, game_id, fingerprint, station_callsign, station_source, worked_callsign, qso_at, band, mode, locator, first_import_id, last_import_id, created_at)
          SELECT ?1, json_extract(value, '$.g'), json_extract(value, '$.f'), json_extract(value, '$.s'), json_extract(value, '$.ss'), json_extract(value, '$.w'),
                 json_extract(value, '$.t'), json_extract(value, '$.b'), 'FT8', json_extract(value, '$.l'), ?2, ?2, ?3
-           FROM json_each(?4) WHERE true
+           FROM json_each(?4)
+          WHERE (SELECT finalised_at FROM games WHERE id = json_extract(value, '$.g')) IS NULL
          ON CONFLICT (player_id, fingerprint) DO UPDATE SET last_import_id = excluded.last_import_id,
            locator = CASE
              WHEN qsos.locator IS NULL THEN excluded.locator
