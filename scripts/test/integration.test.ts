@@ -2,7 +2,7 @@
  * End-to-end organiser workflow against isolated local D1 state directories (Miniflare via
  * `wrangler --persist-to`). Never touches .wrangler/state or any remote resource.
  */
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -272,4 +272,85 @@ describe('organiser workflow on isolated local D1', () => {
       delete process.env.WM_BACKUP_PASSPHRASE;
     }
   }, 300_000); // slow on GitHub windows-latest runners (timed out at 120 s in CI run 46016858659)
+});
+
+describe("game load: organiser uploads a club log export on members' behalf", () => {
+  const stateD = join(root, 'd');
+  const dbD = new D1({ target: 'local', persistTo: stateD });
+  const runD = (...argv: string[]) => admin([...argv, '--persist-to', stateD]);
+  // Contact times in the current month, a few seconds apart and never in the future.
+  const at = (n: number) => new Date((start + n) * 1000).toISOString().slice(0, 19) + 'Z';
+  const csvFile = join(root, 'club.csv');
+
+  beforeAll(async () => {
+    await dbD.applyMigrations();
+    await dbD.exec([sql`INSERT INTO players (id, callsign, status, created_at, updated_at) VALUES (1, 'G4AAA', 'active', ${now}, ${now})`]);
+    expect((await runD('game', 'prepare', gameId)).exitCode).toBe(0);
+    const prev = monthWindow(addMonths(gameId, -1))!.start;
+    const rows = [
+      'PartitionKey,RowKey,Callsign,QsoDate,Mode,SubMode,BandTx,Frequency,GridSquare',
+      `G4AAA,1,DL1ABC,${at(1)},FT8,,20m,14.074,JO62`,
+      `G4AAA,2,F5XYZ,${at(2)},MFSK,FT4,40m,7.047,JN18`,
+      `G4AAA,3,OK1ZZ,${at(3)},FT8,,20m,14.074,`, // no locator: stored, uses no allowance
+      `G4AAA,4,OLD1,${new Date((prev + 60) * 1000).toISOString()},FT8,,20m,14.074,JO31`, // previous month: ignored
+      `M0NEW,5,DL2BBB,${at(4)},FT8,,20m,14.074,JO31`,
+      `MONEW,6,DL3CCC,${at(5)},FT8,,20m,14.074,JN58`, // mistyped operator, merged into M0NEW
+      `MONEW,7,DL2BBB,${at(4)},FT8,,20m,14.074,JO31`, // same contact again: stored once
+      `M0NEW,8,BAD CALL,${at(6)},FT8,,20m,14.074,JO31`,
+    ];
+    writeFileSync(csvFile, rows.join('\n') + '\n');
+  }, 60_000);
+
+  it('dry-runs, loads (creating missing players), dedupes a re-load and verifies', async () => {
+    const merge = ['--merge', 'MONEW=M0NEW'];
+    const dry = await runD('game', 'load', gameId, csvFile, ...merge, '--dry-run');
+    expect(dry.exitCode).toBe(0);
+    expect(dry.data).toMatchObject({
+      dryRun: true,
+      newPlayers: ['M0NEW'],
+      operators: [
+        { callsign: 'G4AAA', status: 'existing', contacts: 3, accepted: 3, duplicate: 0 },
+        { callsign: 'M0NEW', status: 'new', contacts: 4, accepted: 2, rejected: { INVALID_CALLSIGN: 1 } },
+      ],
+    });
+    expect((await dbD.first<{ n: number }>('SELECT COUNT(*) AS n FROM qsos'))!.n).toBe(0);
+    expect((await dbD.first<{ n: number }>("SELECT COUNT(*) AS n FROM players WHERE callsign = 'M0NEW'"))!.n).toBe(0);
+
+    expect((await runD('game', 'load', gameId, csvFile, ...merge, '--confirm', 'wrong')).exitCode).toBe(3);
+    const load = await runD('game', 'load', gameId, csvFile, ...merge, '--confirm', gameId);
+    expect(load.error).toBeUndefined();
+    expect(load.exitCode).toBe(0);
+    expect(load.data).toMatchObject({ players: 2 });
+    expect(
+      await dbD.query('SELECT p.callsign, COUNT(*) AS n FROM qsos q JOIN players p ON p.id = q.player_id GROUP BY p.callsign ORDER BY p.callsign'),
+    ).toEqual([
+      { callsign: 'G4AAA', n: 3 },
+      { callsign: 'M0NEW', n: 2 },
+    ]);
+    // The new player has no credential; the load is audited and listed as an upload.
+    expect((await dbD.first<{ n: number }>("SELECT COUNT(*) AS n FROM credentials c JOIN players p ON p.id = c.player_id WHERE p.callsign = 'M0NEW'"))!.n).toBe(
+      0,
+    );
+    expect(await dbD.query("SELECT action FROM audit_log WHERE action IN ('game.load', 'game.rebuild') ORDER BY id")).toEqual([
+      { action: 'game.load' },
+      { action: 'game.rebuild' },
+    ]);
+    expect((await dbD.first<{ source: string }>('SELECT source FROM imports LIMIT 1'))!.source).toBe('organiser load: club.csv');
+    const g4 = await dbD.first<{ eligible_qsos: number }>(
+      "SELECT r.eligible_qsos FROM game_results r JOIN players p ON p.id = r.player_id WHERE p.callsign = 'G4AAA'",
+    );
+    expect(g4!.eligible_qsos).toBe(2); // the contact without a locator uses no allowance
+    expect((await runD('game', 'verify', gameId)).exitCode).toBe(0);
+
+    // Loading the same file again changes nothing: every contact is a duplicate.
+    const again = await runD('game', 'load', gameId, csvFile, ...merge, '--confirm', gameId);
+    expect(again.data).toMatchObject({ newPlayers: [], operators: [{ duplicate: 3 }, { duplicate: 2, status: 'existing' }] });
+    expect((await dbD.first<{ n: number }>('SELECT COUNT(*) AS n FROM qsos'))!.n).toBe(5);
+    expect((await runD('game', 'verify', gameId)).exitCode).toBe(0);
+  }, 180_000);
+
+  it('refuses a missing file argument or file', async () => {
+    expect((await runD('game', 'load', gameId)).exitCode).toBe(2);
+    expect((await runD('game', 'load', gameId, join(root, 'missing.csv'))).exitCode).toBe(3);
+  });
 });

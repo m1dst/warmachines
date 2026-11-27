@@ -6,8 +6,10 @@
  * same pure engine. Every mutating command writes an `audit_log` row with actor `organiser`.
  * See docs/OPERATIONS.md for the runbook.
  */
-import { readFileSync } from 'node:fs';
-import type { GameRules } from '@war-machines/shared';
+import { existsSync, readFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { basename } from 'node:path';
+import type { GameRules, QsoInput } from '@war-machines/shared';
 import {
   SECONDS_PER_DAY,
   addMonths,
@@ -26,6 +28,8 @@ import {
   normalizeBand,
   isValidClubUrl,
   isValidContactEmail,
+  isModeAllowed,
+  isBandAllowed,
 } from '@war-machines/shared';
 import {
   DEFAULT_RULES,
@@ -37,6 +41,7 @@ import {
   computeGameResults,
   computePlayerResult,
   generateFleet,
+  prepareQsos,
   rankResults,
   rulesHash,
   validateRules,
@@ -63,6 +68,7 @@ import {
   type TargetInfo,
 } from './lib/cli.js';
 import { sql, type D1 } from './lib/d1.js';
+import { loadHistorical } from './lib/qso-sources.js';
 
 export const ACTOR = 'organiser';
 export const RECOVERY_TTL_SECONDS = 72 * 3600;
@@ -1171,19 +1177,12 @@ async function cmdGame(ctx: Ctx, sub: string | undefined, rest: string[]): Promi
       const id = parseGameIdArg(rest[0]);
       const g = await requireGame(ctx, id);
       if (g.finalised_at !== null) refuse('GAME_COMPLETED', `${id} is completed; final standings are never rewritten. Use "game verify ${id}" instead.`);
-      const rules = JSON.parse(g.rules_json) as GameRules;
-      const [fleetRows, qsoRows, existing] = await ctx.db.queryMany([fleetSql(id), qsosSql(id), sql`SELECT player_id FROM game_results WHERE game_id = ${id}`]);
-      const fleet = fleetFromRows(fleetRows!);
-      const qsos = groupQsos(qsoRows!);
-      const ids = new Set<number>([...qsos.keys(), ...existing!.map((r) => r.player_id as number)]);
-      const statements: string[] = [];
-      const results = await computeMonth(ctx, g, rules, fleet, qsos, ids);
-      for (const pid of ids) statements.push(upsertResultSql(id, pid, results.get(pid)!, ctx.now));
-      statements.push(audit(ctx.now, 'game.rebuild', id, { players: ids.size, ...note(ctx) }));
-      await ctx.db.exec(statements);
-      ctx.print(`✔ Recomputed ${ids.size} player result(s) for ${id} from ${[...qsos.values()].reduce((a, l) => a + l.length, 0)} stored QSO(s).`);
-      return { id, players: ids.size };
+      const { players, qsos } = await recomputeResults(ctx, g, (n) => [audit(ctx.now, 'game.rebuild', id, { players: n, ...note(ctx) })]);
+      ctx.print(`✔ Recomputed ${players} player result(s) for ${id} from ${qsos} stored QSO(s).`);
+      return { id, players };
     }
+    case 'load':
+      return loadLog(ctx, parseGameIdArg(rest[0]), rest[1]);
     case 'set-modes':
       return amendCountingRules(ctx, parseGameIdArg(rest[0]), { modes: parseModesArg(rest[1]) });
     case 'require-locator':
@@ -1217,7 +1216,7 @@ async function cmdGame(ctx: Ctx, sub: string | undefined, rest: string[]): Promi
       return dispute(ctx, parseGameIdArg(rest[0]), parseCallsignArg(rest[1]));
     default:
       return usage(
-        'game list|inspect <ID> [--show-fleet]|prepare [ID] [--hit-mode shared] [--modes LIST] [--bands LIST]|regenerate <ID>|set-modes <ID> <all|MODE,...>|require-locator <ID> <yes|no>|set-bands <ID> <all|BAND,...>|finalise <ID> [--allow-early]|rebuild <ID>|verify <ID>|dispute <ID> <CALL>',
+        'game list|inspect <ID> [--show-fleet]|load <ID> <file> [--merge FROM=TO,...] [--dry-run]|prepare [ID] [--hit-mode shared] [--modes LIST] [--bands LIST]|regenerate <ID>|set-modes <ID> <all|MODE,...>|require-locator <ID> <yes|no>|set-bands <ID> <all|BAND,...>|finalise <ID> [--allow-early]|rebuild <ID>|verify <ID>|dispute <ID> <CALL>',
       );
   }
 }
@@ -1229,6 +1228,297 @@ async function cmdGame(ctx: Ctx, sub: string | undefined, rest: string[]): Promi
  * published commitment never change; the rules hash does, the change is audited and every player's
  * result is recomputed.
  */
+/** Recomputes and stores every result of a game from its stored QSOs (`game rebuild`, `game load`). */
+async function recomputeResults(ctx: Ctx, g: GameRow, extra: (players: number) => string[]): Promise<{ players: number; qsos: number }> {
+  const id = g.id;
+  const rules = JSON.parse(g.rules_json) as GameRules;
+  const [fleetRows, qsoRows, existing] = await ctx.db.queryMany([fleetSql(id), qsosSql(id), sql`SELECT player_id FROM game_results WHERE game_id = ${id}`]);
+  const fleet = fleetFromRows(fleetRows!);
+  const qsos = groupQsos(qsoRows!);
+  const ids = new Set<number>([...qsos.keys(), ...existing!.map((r) => r.player_id as number)]);
+  const results = await computeMonth(ctx, g, rules, fleet, qsos, ids);
+  const statements = [...ids].map((pid) => upsertResultSql(id, pid, results.get(pid)!, ctx.now));
+  await ctx.db.exec([...statements, ...extra(ids.size)]);
+  return { players: ids.size, qsos: [...qsos.values()].reduce((a, l) => a + l.length, 0) };
+}
+
+/** `--merge MOIEP=M0IEP,...`: operator names in the file to load as another callsign. */
+export function parseMergeArg(input: unknown): Map<string, string> {
+  const out = new Map<string, string>();
+  if (input === undefined) return out;
+  if (typeof input !== 'string') return usage('--merge FROM=TO[,FROM=TO...]');
+  for (const pair of input
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean)) {
+    const [from, to] = pair.split('=').map((x) => x.trim().toUpperCase());
+    if (!from || !to) return usage('--merge FROM=TO[,FROM=TO...]');
+    out.set(from, parseCallsignArg(to, `--merge target for ${from}`));
+  }
+  return out;
+}
+
+/** Rows per QSO insert statement (D1 limits the size of one SQL statement). */
+const LOAD_CHUNK = 200;
+
+interface LoadedQso {
+  fingerprint: string;
+  stationCallsign: string;
+  stationSource: string;
+  workedCallsign: string;
+  qsoAt: number;
+  band: string;
+  mode: string;
+  locator: string | null;
+}
+
+interface LoadOperator {
+  callsign: string;
+  records: number;
+  accepted: LoadedQso[];
+  rejected: Record<string, number>;
+  playerId: number | null;
+  status: 'new' | 'existing' | 'skipped';
+  skipReason?: string;
+}
+
+/**
+ * `game load`: the organiser uploads a club log export (CSV with one row per contact and the
+ * operator in PartitionKey, or ADIF) into an open month on members' behalf. Each operator's contacts
+ * go through the same validation, attribution, deduplication and counting rules as a browser upload;
+ * missing players are created without credentials (members sign in later with a recovery code).
+ */
+async function loadLog(ctx: Ctx, id: string, file: string | undefined): Promise<unknown> {
+  if (!file) return usage('game load <YYYY-MM> <club.csv|log.adi|dir> [--merge FROM=TO,...] [--dry-run]');
+  if (!existsSync(file)) refuse('FILE_NOT_FOUND', `No such file or directory: ${file}`);
+  const g = await requireGame(ctx, id);
+  if (g.finalised_at !== null) refuse('GAME_COMPLETED', `${id} is completed; its results are final.`);
+  if (ctx.now > g.submission_closes_at) refuse('GAME_CLOSED', `${id} stopped accepting contacts at ${iso(g.submission_closes_at)}.`);
+  const rules = JSON.parse(g.rules_json) as GameRules;
+  const merges = parseMergeArg(ctx.args.flags.merge);
+  const dryRun = ctx.args.flags['dry-run'] === true;
+
+  // Group the file by operator (after merges), keeping only rows dated in this month.
+  const prefix = id.replace('-', '');
+  const byOp = new Map<string, QsoInput[]>();
+  const invalidOps = new Map<string, number>();
+  for (const r of loadHistorical(file)) {
+    if (!r.input.date.startsWith(prefix)) continue;
+    const call = normalizeCallsign(merges.get(r.player) ?? r.player);
+    if (!isValidBaseCallsign(call)) {
+      invalidOps.set(r.player, (invalidOps.get(r.player) ?? 0) + 1);
+      continue;
+    }
+    let list = byOp.get(call);
+    if (!list) byOp.set(call, (list = []));
+    list.push(r.input);
+  }
+  if (byOp.size === 0) refuse('NOTHING_TO_LOAD', `No contacts dated in ${id} with a valid operator callsign in ${basename(file)}.`);
+
+  const calls = [...byOp.keys()].sort();
+  const inList = calls.map((c) => sql`${c}`).join(', ');
+  const [playerRows, aliasRows] = await ctx.db.queryMany([
+    `SELECT id, callsign, status FROM players WHERE callsign IN (${inList})`,
+    `SELECT a.callsign, p.callsign AS owner FROM player_aliases a JOIN players p ON p.id = a.player_id WHERE a.status = 'approved' AND a.callsign IN (${inList})`,
+  ]);
+  const players = new Map(playerRows!.map((r) => [r.callsign as string, { id: r.id as number, status: r.status as string }]));
+  const aliases = new Map(aliasRows!.map((r) => [r.callsign as string, r.owner as string]));
+
+  const ops: LoadOperator[] = [];
+  for (const call of calls) {
+    const records = byOp.get(call)!;
+    const op: LoadOperator = { callsign: call, records: records.length, accepted: [], rejected: {}, playerId: null, status: 'new' };
+    ops.push(op);
+    const p = players.get(call);
+    if (aliases.has(call)) {
+      op.status = 'skipped';
+      op.skipReason = `alias of ${aliases.get(call)}; use --merge ${call}=${aliases.get(call)}`;
+      continue;
+    }
+    if (p && p.status !== 'active') {
+      op.status = 'skipped';
+      op.skipReason = `player is ${p.status}`;
+      continue;
+    }
+    if (p) {
+      op.status = 'existing';
+      op.playerId = p.id;
+    }
+    const bump = (reason: string) => (op.rejected[reason] = (op.rejected[reason] ?? 0) + 1);
+    const prepared = prepareQsos(records, { callsign: call, aliases: [] });
+    for (const r of prepared.rejected) bump(r.reason);
+    for (const q of prepared.accepted) {
+      if (q.monthId !== id) bump('OUTSIDE_OPEN_GAMES');
+      else if (q.qsoAt > ctx.now + 300) bump('INVALID_DATETIME');
+      else if (!isModeAllowed(rules, q.mode)) bump('MODE_NOT_ALLOWED');
+      else if (!isBandAllowed(rules, q.band)) bump('BAND_NOT_ALLOWED');
+      else
+        op.accepted.push({
+          fingerprint: q.fingerprint,
+          stationCallsign: q.stationCallsign,
+          stationSource: q.stationSource,
+          workedCallsign: q.workedCallsign,
+          qsoAt: q.qsoAt,
+          band: q.band,
+          mode: q.mode,
+          locator: q.locator,
+        });
+    }
+  }
+
+  // Contacts these players already have in the game are duplicates (the upsert keeps one copy).
+  const existingIds = ops.filter((o) => o.playerId !== null).map((o) => o.playerId!);
+  const known = new Set(
+    existingIds.length
+      ? (
+          await ctx.db.query<{ player_id: number; fingerprint: string }>(
+            `SELECT player_id, fingerprint FROM qsos WHERE game_id = ${sql`${id}`} AND player_id IN (${existingIds.map(Number).join(',')})`,
+          )
+        ).map((r) => `${r.player_id}|${r.fingerprint}`)
+      : [],
+  );
+  const dupes = (o: LoadOperator) => (o.playerId === null ? 0 : o.accepted.filter((q) => known.has(`${o.playerId}|${q.fingerprint}`)).length);
+
+  ctx.print(`${dryRun ? 'Dry run: would load' : 'Loading'} ${basename(file)} into ${id} (${describeModes(rules)}, ${describeBands(rules)}):`);
+  ctx.print(
+    table(
+      ops.map((o) => ({
+        operator: o.callsign,
+        player: o.status === 'skipped' ? `skipped: ${o.skipReason}` : o.status,
+        contacts: o.records,
+        new: o.accepted.length - dupes(o),
+        duplicate: dupes(o),
+        rejected:
+          Object.entries(o.rejected)
+            .map(([k, n]) => `${n} ${k}`)
+            .join(', ') || '0',
+      })),
+    ),
+  );
+  for (const [name, n] of invalidOps) ctx.warn(`Skipped ${n} contact(s) for "${name}": not a valid callsign.`);
+  const loadable = ops.filter((o) => o.status !== 'skipped' && o.accepted.length > 0);
+  const created = loadable.filter((o) => o.status === 'new');
+  const summary = {
+    id,
+    dryRun,
+    operators: ops.map((o) => ({
+      callsign: o.callsign,
+      status: o.status,
+      contacts: o.records,
+      accepted: o.accepted.length,
+      duplicate: dupes(o),
+      rejected: o.rejected,
+      skipReason: o.skipReason,
+    })),
+    newPlayers: created.map((o) => o.callsign),
+  };
+  if (dryRun || loadable.length === 0) {
+    if (!dryRun) ctx.print('Nothing to load.');
+    return summary;
+  }
+
+  const total = loadable.reduce((n, o) => n + o.accepted.length, 0);
+  await confirmTyped(
+    ctx.args,
+    id,
+    `Load ${total} contact(s) for ${loadable.length} operator(s) into ${id}${created.length ? `, creating ${created.length} player(s) without access keys (${created.map((o) => o.callsign).join(', ')})` : ''}?`,
+  );
+
+  if (created.length)
+    await ctx.db.exec(
+      created.map(
+        (o) =>
+          sql`INSERT INTO players (callsign, status, created_at, updated_at) VALUES (${o.callsign}, 'active', ${ctx.now}, ${ctx.now}) ON CONFLICT (callsign) DO NOTHING`,
+      ),
+    );
+  const ids = new Map(
+    (
+      await ctx.db.query<{ id: number; callsign: string }>(
+        `SELECT id, callsign FROM players WHERE callsign IN (${loadable.map((o) => sql`${o.callsign}`).join(', ')})`,
+      )
+    ).map((r) => [r.callsign, r.id]),
+  );
+  const source = `organiser load: ${basename(file)}`.slice(0, 100);
+  const statements: string[] = [];
+  for (const o of loadable) {
+    const pid = ids.get(o.callsign);
+    if (pid === undefined) return refuse('PLAYER_MISSING', `Could not create player ${o.callsign}.`);
+    const importId = randomUUID().replace(/-/g, '');
+    const dup = dupes(o);
+    const rejected = Object.values(o.rejected).reduce((a, n) => a + n, 0);
+    statements.push(
+      sql`INSERT INTO imports (id, player_id, client_token, mode, source, status, batch_count, records_received, records_accepted, records_duplicate, records_rejected,
+             affected_games_json, created_at, updated_at, completed_at)
+           VALUES (${importId}, ${pid}, ${`organiser-${importId}`}, 'merge', ${source}, 'completed', 1, ${o.records}, ${o.accepted.length - dup}, ${dup}, ${rejected},
+             ${JSON.stringify([id])}, ${ctx.now}, ${ctx.now}, ${ctx.now})`,
+      sql`INSERT INTO import_batches (import_id, batch_index, record_count, accepted, duplicate, rejected, received_at)
+           VALUES (${importId}, 0, ${o.records}, ${o.accepted.length - dup}, ${dup}, ${rejected}, ${ctx.now})`,
+    );
+    for (let i = 0; i < o.accepted.length; i += LOAD_CHUNK) {
+      const payload = JSON.stringify(
+        o.accepted
+          .slice(i, i + LOAD_CHUNK)
+          .map((q) => ({ f: q.fingerprint, s: q.stationCallsign, ss: q.stationSource, w: q.workedCallsign, t: q.qsoAt, b: q.band, m: q.mode, l: q.locator })),
+      );
+      // Same upsert as the Worker's import (apps/worker/src/routes/imports.ts), so stored data never depends on upload order.
+      statements.push(
+        sql`INSERT INTO qsos (player_id, game_id, fingerprint, station_callsign, station_source, worked_callsign, qso_at, band, mode, locator, first_import_id, last_import_id, created_at)
+             SELECT ${pid}, ${id}, json_extract(value, '$.f'), json_extract(value, '$.s'), json_extract(value, '$.ss'), json_extract(value, '$.w'),
+                    json_extract(value, '$.t'), json_extract(value, '$.b'), json_extract(value, '$.m'), json_extract(value, '$.l'), ${importId}, ${importId}, ${ctx.now}
+               FROM json_each(${payload})
+              WHERE (SELECT finalised_at FROM games WHERE id = ${id}) IS NULL
+             ON CONFLICT (player_id, fingerprint) DO UPDATE SET last_import_id = excluded.last_import_id,
+               locator = CASE
+                 WHEN qsos.locator IS NULL THEN excluded.locator
+                 WHEN excluded.locator IS NULL THEN qsos.locator
+                 WHEN (excluded.locator GLOB '[A-R][A-R][0-9][0-9]*') <> (qsos.locator GLOB '[A-R][A-R][0-9][0-9]*')
+                   THEN CASE WHEN excluded.locator GLOB '[A-R][A-R][0-9][0-9]*' THEN excluded.locator ELSE qsos.locator END
+                 WHEN excluded.locator < qsos.locator THEN excluded.locator
+                 ELSE qsos.locator END`,
+      );
+    }
+  }
+  statements.push(
+    audit(ctx.now, 'game.load', id, {
+      source: basename(file),
+      operators: loadable.map((o) => o.callsign),
+      createdPlayers: created.map((o) => o.callsign),
+      merges: Object.fromEntries(merges),
+      contacts: total,
+      ...note(ctx),
+    }),
+  );
+  await ctx.db.exec(statements);
+  const { players: recomputed } = await recomputeResults(ctx, g, (n) => [audit(ctx.now, 'game.rebuild', id, { players: n, after: 'game.load', ...note(ctx) })]);
+
+  const standings = await ctx.db.query<{
+    callsign: string;
+    score: number;
+    hits: number;
+    machines_destroyed: number;
+    unique_shots: number;
+    consumed_qsos: number;
+  }>(
+    `SELECT p.callsign, r.score, r.hits, r.machines_destroyed, r.unique_shots, r.consumed_qsos FROM game_results r JOIN players p ON p.id = r.player_id
+      WHERE r.game_id = ${sql`${id}`} AND p.status = 'active' ORDER BY r.score DESC, r.hits DESC, p.callsign`,
+  );
+  ctx.print(`✔ Loaded ${total} contact(s). Recomputed ${recomputed} player result(s). Standings for ${id}:`);
+  ctx.print(
+    table(
+      standings.map((r) => ({
+        callsign: r.callsign,
+        score: r.score,
+        hits: r.hits,
+        destroyed: r.machines_destroyed,
+        shots: r.unique_shots,
+        'QSOs used': r.consumed_qsos,
+      })),
+    ),
+  );
+  if (created.length) ctx.print('New players have no access key; issue one with "recovery issue <CALL>" when a member wants to sign in.');
+  return { ...summary, players: recomputed, standings };
+}
+
 async function amendCountingRules(
   ctx: Ctx,
   id: string,
@@ -1485,6 +1775,7 @@ Usage: npm run admin -- <group> <command> [args] [--env local|remote] [--json] [
   game list | inspect <YYYY-MM> [--show-fleet] | prepare [YYYY-MM] [--hit-mode shared|individual] [--modes FT8,CW] [--bands 20m,40m] | regenerate <YYYY-MM> | set-modes <YYYY-MM> <all|FT8,FT4,...>
        require-locator <YYYY-MM> <yes|no> | set-bands <YYYY-MM> <all|20m,40m,...> (before the month starts)
        finalise <YYYY-MM> [--allow-early] | rebuild <YYYY-MM> | verify <YYYY-MM>|--all | dispute <YYYY-MM> <CALL>
+       load <YYYY-MM> <club.csv|log.adi|dir> [--merge FROM=TO,...] [--dry-run]  (organiser upload on members' behalf)
   retention apply [--yes]
   audit list [--limit N] [--action prefix] [--actor A]
 

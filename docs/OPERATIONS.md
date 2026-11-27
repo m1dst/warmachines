@@ -84,6 +84,7 @@ session tokens or verifiers.
 | `game prepare <YYYY-MM> --hit-mode shared` | Creates a month in shared-hits ("first come, first served") mode (see §4.9) |
 | `game regenerate <YYYY-MM>` | New hidden fleet — only before the game starts and while it has no QSOs |
 | `game rebuild <YYYY-MM>` | Recomputes every player's provisional result from stored QSOs |
+| `game load <YYYY-MM> <file> [--merge FROM=TO] [--dry-run]` | Uploads a club log export into an open month on members' behalf (see §4.10) |
 | `game verify <YYYY-MM>` / `game verify --all` | Replays and compares with stored results; exit 1 on differences |
 | `game finalise <YYYY-MM> [--allow-early]` | Freezes final standings (normally done by the daily cron) |
 | `game dispute <YYYY-MM> <CALL> [--show-fleet]` | The player's consumed QSO sequence with each outcome |
@@ -389,6 +390,28 @@ rules. To make it the default for every new month instead, set `"hitMode": "shar
 `game.defaultRules`. In a shared month one player's upload can change other players' scores while
 uploads are open; `game rebuild`, `game verify` and `game dispute` all compute the month as a whole.
 Suspended players' contacts claim nothing.
+
+### 4.10 Loading a club log export for members
+
+To show members how a month runs, or to load contacts for members who don't upload themselves, load
+a club export into an open month. The file is a club CSV (one row per contact, the operator in
+`PartitionKey`, as used by `npm run simulate`), an ADIF file, or a folder of them:
+
+```text
+npm run admin -- --env remote game load 2026-11 Qso.csv --merge MOIEP=M0IEP --dry-run   # report only
+npm run admin -- --env remote game load 2026-11 Qso.csv --merge MOIEP=M0IEP             # asks you to type 2026-11
+```
+
+* Only contacts dated in that month are used. Each operator's contacts go through the same checks as
+  a browser upload (valid callsign, date, band; the month's modes and bands), so loading the same
+  file twice, or loading contacts a member already uploaded, never counts anything twice.
+* `--merge FROM=TO` loads a mistyped operator name (e.g. letter O for zero) as another callsign.
+* Operators who are not players yet are created **without an access key**. The site will not let
+  anyone register an existing callsign, so when such a member wants to sign in, issue a recovery
+  code (`recovery issue <CALL>`, §3.5).
+* Each operator gets an upload entry ("organiser load: <file>") on their profile, the load is in the
+  audit log (`game.load`), and results are recomputed straight away. `game verify` checks them.
+* Undo for one operator with `player delete <CALL>` (it removes the player and their contacts).
 
 ## 5. Retention and deletion
 
