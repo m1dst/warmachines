@@ -50,18 +50,26 @@ function Shell() {
         Skip to content
       </a>
       <header className="topbar">
-        <Link to="/" className="brand" aria-label="War Machines home">
-          <LogoMark size={36} />
-          <span className="brand__text">
-            <span className="brand__name">War Machines</span>
-            {!showClubLogo && <span className="brand__club">{config?.clubName ?? ''}</span>}
-          </span>
-          {showClubLogo && (
-            <span className="brand__plate">
-              <img src={config!.clubLogoUrl!} alt={config!.clubName} onError={() => setLogoFailed(true)} />
+        <div className="brandbar">
+          <Link to="/" className="brand" aria-label="War Machines home">
+            <LogoMark size={36} />
+            <span className="brand__text">
+              <span className="brand__name">War Machines</span>
+              {!showClubLogo && <span className="brand__club">{config?.clubName ?? ''}</span>}
             </span>
-          )}
-        </Link>
+          </Link>
+          {showClubLogo ? (
+            config!.clubUrl ? (
+              <a className="brand__plate" href={config!.clubUrl} rel="noopener" aria-label={`${config!.clubName} website`}>
+                <img src={config!.clubLogoUrl!} alt={config!.clubName} onError={() => setLogoFailed(true)} />
+              </a>
+            ) : (
+              <span className="brand__plate">
+                <img src={config!.clubLogoUrl!} alt={config!.clubName} onError={() => setLogoFailed(true)} />
+              </span>
+            )
+          ) : null}
+        </div>
         <button type="button" className="menu-toggle" aria-expanded={menuOpen} aria-controls="nav" onClick={() => setMenuOpen(!menuOpen)}>
           Menu
         </button>

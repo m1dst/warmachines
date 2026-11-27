@@ -25,6 +25,11 @@ describe('club logo', () => {
     const c = new Client();
     const cfg = await c.json(await c.get('/config'));
     expect(cfg.clubLogoUrl).toBe('/api/v1/club/logo?v=1764000123');
+    expect(cfg.clubUrl).toBeNull();
+    await env.DB.prepare("INSERT INTO settings (key, value_json, updated_at) VALUES ('club.url', ?1, 0)").bind(JSON.stringify('https://www.sdarc.net')).run();
+    await env.DB.prepare("INSERT INTO settings (key, value_json, updated_at) VALUES ('club.name', ?1, 0)").bind(JSON.stringify('SDARC')).run();
+    clearSettingsCache();
+    expect((await c.json(await c.get('/config'))).clubUrl).toBe('https://www.sdarc.net');
 
     const res = await c.get('/club/logo?v=1764000123');
     expect(res.status).toBe(200);

@@ -475,6 +475,14 @@ npm run admin -- --env remote settings get club.logo     # shows type and size
 npm run admin -- --env remote settings clear-logo         # back to the club name text
 ```
 
+To make the logo link to your club's website (opens on click; leave unset for no link):
+
+```text
+npm run admin -- --env remote settings set club.url '"https://www.example.org"'
+```
+
+It must be an `http(s)` address of at most 200 characters.
+
 * PNG, JPEG or WebP, at most 60 KB. SVG is not accepted (it can carry script).
 * A wide logo works best; it is shown 40 px high (28 px on phones) on a light plate, so logos
   drawn for white backgrounds stay legible on the dark theme.

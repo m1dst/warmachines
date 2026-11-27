@@ -1,7 +1,7 @@
 import { useApp } from '../lib/app-state.js';
 import { Link } from '../lib/router.js';
 import { Board, emptyCells } from '../components/Board.js';
-import { MachineIcon } from '../components/Art.js';
+import { Emblem, MachineIcon } from '../components/Art.js';
 import { utc } from '../lib/format.js';
 import { describeModes } from '@war-machines/shared';
 import { RulesChangedNotice } from '../components/Rules.js';
@@ -13,6 +13,7 @@ export function Welcome() {
     <>
       <section className="hero">
         <div className="hero__text">
+          <Emblem className="hero__emblem" size={200} />
           <p className="eyebrow">{config?.clubName ?? 'War Machines'} · monthly radio competition</p>
           <h1 tabIndex={-1}>Hunt the hidden fleet with your radio contacts</h1>
           <p className="lead">

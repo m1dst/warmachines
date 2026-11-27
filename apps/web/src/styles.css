@@ -198,12 +198,23 @@ h2 {
   font-size: 1.3rem;
   letter-spacing: 0.06em;
 }
+.brandbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+a.brand__plate:hover,
+a.brand__plate:focus-visible {
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.3),
+    0 0 0 2px var(--c-accent);
+}
 /* Club logo (setting club.logo) on a light "insignia plate": club logos are usually drawn for
    white backgrounds and would lose contrast directly on gunmetal. */
 .brand__plate {
   display: inline-flex;
   align-items: center;
-  margin-left: 4px;
   padding: 3px 6px;
   background: #e6e8ea;
   border-radius: 4px;
@@ -856,13 +867,25 @@ details summary {
   transform-origin: 32px 32px;
   animation: sweep 6s linear infinite;
 }
+.emblem-sweep {
+  transform-origin: 200px 200px;
+  animation: sweep 8s linear infinite;
+}
+.hero__emblem {
+  display: block;
+  max-width: 60vw;
+  height: auto;
+  margin: 0 0 12px;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.55));
+}
 @keyframes sweep {
   to {
     transform: rotate(360deg);
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .logo-sweep {
+  .logo-sweep,
+  .emblem-sweep {
     animation: none;
   }
   * {

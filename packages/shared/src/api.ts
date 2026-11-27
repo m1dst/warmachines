@@ -139,6 +139,8 @@ export interface PublicConfig {
   clubName: string;
   /** Same-origin URL of the club's logo (setting `club.logo`), or null when none is set. */
   clubLogoUrl: string | null;
+  /** The club's own website (setting `club.url`); the club logo links to it. Null when not set. */
+  clubUrl: string | null;
   installationId: string;
   registrationMode: 'open' | 'allowlist' | 'closed';
   leaderboardVisibility: 'public' | 'members';

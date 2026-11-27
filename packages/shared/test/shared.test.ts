@@ -16,6 +16,7 @@ import {
   qsoFingerprint,
   resolveStation,
   CLUB_LOGO_MAX_BYTES,
+  isValidClubUrl,
   describeModes,
   isFt8,
   isModeAllowed,
@@ -245,5 +246,22 @@ describe('club logo validation', () => {
     expect(parseLogoDataUri('data:image/svg+xml;base64,PHN2Zy8+').ok).toBe(false);
     expect(parseLogoDataUri('https://example.com/logo.png').ok).toBe(false);
     expect(parseLogoDataUri(42).ok).toBe(false);
+  });
+});
+
+describe('club website setting', () => {
+  it('accepts http(s) web addresses only', () => {
+    for (const ok of ['https://www.sdarc.net', 'http://example.org/club', 'https://club.example.co.uk/path?x=1']) expect(isValidClubUrl(ok), ok).toBe(true);
+    for (const bad of [
+      'javascript:alert(1)',
+      'ftp://example.org',
+      'https://user:pw@example.org',
+      'www.example.org',
+      'https://localhost',
+      'https://' + 'a'.repeat(200) + '.org',
+      42,
+      null,
+    ])
+      expect(isValidClubUrl(bad), String(bad)).toBe(false);
   });
 });

@@ -1,5 +1,5 @@
 /** Original War Machines artwork: logo mark and machine silhouettes (inline SVG, no assets). */
-import type { SVGProps } from 'react';
+import { useId, type SVGProps } from 'react';
 
 export function LogoMark({ size = 40, ...rest }: { size?: number } & SVGProps<SVGSVGElement>) {
   return (
@@ -11,6 +11,59 @@ export function LogoMark({ size = 40, ...rest }: { size?: number } & SVGProps<SV
       <path className="logo-sweep" d="M32 32 L51 13 A27 27 0 0 1 59 32 Z" fill="var(--c-accent)" opacity=".35" />
       <circle cx="45" cy="21" r="4" fill="var(--c-amber)" />
       <path d="M14 46c4-3 8-3 12 0s8 3 12 0 8-3 12 0" fill="none" stroke="var(--c-amber)" strokeWidth="2" opacity=".8" />
+    </svg>
+  );
+}
+
+/**
+ * The War Machines emblem for the front page: an original unit-patch design (octagonal patch,
+ * radar scope over the 10x10 battle grid, tank silhouette, stencil lettering in the bundled
+ * OFL-licensed Black Ops One). Inline SVG, theme colours only; the sweep stops for reduced motion.
+ */
+export function Emblem({ size = 220, className }: { size?: number; className?: string }) {
+  const id = useId().replace(/:/g, '');
+  const grid: string[] = [];
+  for (let i = 1; i < 10; i++) grid.push(`M${100 + i * 20} 100V300M100 ${100 + i * 20}H300`);
+  const octagon = (r: number) =>
+    Array.from({ length: 8 }, (_, i) => {
+      const a = ((i * 45 + 22.5) * Math.PI) / 180;
+      return `${(200 + r * Math.cos(a)).toFixed(1)},${(200 + r * Math.sin(a)).toFixed(1)}`;
+    }).join(' ');
+  return (
+    <svg viewBox="0 0 400 400" width={size} height={size} className={className} role="img" aria-labelledby={`${id}-t`}>
+      <title id={`${id}-t`}>War Machines</title>
+      <defs>
+        <clipPath id={`${id}-scope`}>
+          <circle cx="200" cy="200" r="98" />
+        </clipPath>
+        <path id={`${id}-top`} d="M60 200A140 140 0 0 1 340 200" />
+        <path id={`${id}-bottom`} d="M38 200A162 162 0 0 0 362 200" />
+      </defs>
+      <polygon points={octagon(196)} fill="var(--c-bg2)" stroke="var(--c-accent)" strokeWidth="8" strokeLinejoin="round" />
+      <polygon points={octagon(180)} fill="none" stroke="var(--c-accent)" strokeWidth="2" opacity=".55" strokeLinejoin="round" />
+      <text fill="var(--c-text)" fontFamily="var(--font-display)" fontSize="33" letterSpacing="1">
+        <textPath href={`#${id}-top`} startOffset="50%" textAnchor="middle">
+          WAR MACHINES
+        </textPath>
+      </text>
+      <text fill="var(--c-amber)" fontFamily="var(--font-display)" fontSize="15" letterSpacing="3">
+        <textPath href={`#${id}-bottom`} startOffset="50%" textAnchor="middle">
+          HUNT THE HIDDEN FLEET
+        </textPath>
+      </text>
+      <path d="M44 200l6-4 6 4-6 4zM344 200l6-4 6 4-6 4z" fill="var(--c-amber)" />
+      <circle cx="200" cy="200" r="102" fill="var(--c-scope)" stroke="var(--c-accent)" strokeWidth="5" />
+      <g clipPath={`url(#${id}-scope)`}>
+        <path d={grid.join('')} stroke="var(--c-accent)" strokeWidth="1" opacity=".22" />
+        <path d="M200 98V302M98 200H302" stroke="var(--c-accent)" strokeWidth="1.5" opacity=".5" />
+        <circle cx="200" cy="200" r="66" fill="none" stroke="var(--c-accent)" strokeWidth="1.5" opacity=".45" />
+        <circle cx="200" cy="200" r="33" fill="none" stroke="var(--c-accent)" strokeWidth="1.5" opacity=".35" />
+        <path className="emblem-sweep" d="M200 200L272 128A102 102 0 0 1 302 200Z" fill="var(--c-accent)" opacity=".3" />
+        <circle cx="246" cy="152" r="6" fill="var(--c-amber)" />
+        <circle cx="152" cy="168" r="4" fill="var(--c-amber)" opacity=".75" />
+        <path d="M224 222l12 12M236 222l-12 12" stroke="var(--c-red)" strokeWidth="4" strokeLinecap="round" />
+        <path d={SILHOUETTES.tank} transform="translate(150 222) scale(1.55)" fill="var(--c-accent)" />
+      </g>
     </svg>
   );
 }

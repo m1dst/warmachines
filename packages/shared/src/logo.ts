@@ -64,3 +64,14 @@ export function parseLogoDataUri(value: unknown): LogoCheck {
   if (check.ok && check.type !== m[1]) return { ok: false, reason: `declares ${m[1]} but contains ${check.type}` };
   return check;
 }
+
+/** Club website (setting `club.url`): an absolute http(s) URL of at most 200 characters, no credentials. */
+export function isValidClubUrl(value: unknown): value is string {
+  if (typeof value !== 'string' || value.length > 200) return false;
+  try {
+    const u = new URL(value);
+    return (u.protocol === 'https:' || u.protocol === 'http:') && !u.username && !u.password && u.hostname.includes('.');
+  } catch {
+    return false;
+  }
+}

@@ -22,6 +22,7 @@ import {
   logoDataUri,
   parseLogoDataUri,
   describeModes,
+  isValidClubUrl,
 } from '@war-machines/shared';
 import {
   DEFAULT_RULES,
@@ -245,6 +246,7 @@ export function upsertResultSql(gameId: string, playerId: number, r: PlayerResul
 export const SETTING_KEYS = [
   'club.name',
   'club.logo',
+  'club.url',
   'registration.mode',
   'leaderboard.visibility',
   'turnstile.siteKey',
@@ -262,6 +264,9 @@ export function validateSetting(key: string, value: unknown): unknown {
     case 'club.name':
       if (typeof value !== 'string' || !value.trim() || value.trim().length > 80) bad('must be a non-empty string of at most 80 characters');
       return (value as string).trim();
+    case 'club.url':
+      if (!isValidClubUrl(value)) bad('must be an http(s) web address of at most 200 characters, e.g. "https://www.example.org"');
+      return value;
     case 'club.logo': {
       const check = parseLogoDataUri(value);
       if (!check.ok) bad(`${check.reason}; use "settings set-logo <file>" to upload an image`);

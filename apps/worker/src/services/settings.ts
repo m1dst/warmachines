@@ -2,13 +2,15 @@
  * Club settings stored in D1 (ADR-0008). Cached per isolate for a short time to avoid a query
  * on every request. Unknown or invalid values fall back to safe defaults.
  */
-import { parseLogoDataUri, type ClubLogoType, type GameRules } from '@war-machines/shared';
+import { isValidClubUrl, parseLogoDataUri, type ClubLogoType, type GameRules } from '@war-machines/shared';
 import { DEFAULT_RULES, RulesError, validateRules } from '@war-machines/game-engine';
 
 export interface ClubSettings {
   clubName: string;
   /** `updated_at` of the stored `club.logo` row (cache-busting version), or null if none. */
   clubLogoVersion: number | null;
+  /** Club website (setting `club.url`), or null. */
+  clubUrl: string | null;
   registrationMode: 'open' | 'allowlist' | 'closed';
   leaderboardVisibility: 'public' | 'members';
   turnstileSiteKey: string | null;
@@ -19,6 +21,7 @@ export interface ClubSettings {
 export const SETTING_KEYS = {
   clubName: 'club.name',
   clubLogo: 'club.logo',
+  clubUrl: 'club.url',
   registrationMode: 'registration.mode',
   leaderboardVisibility: 'leaderboard.visibility',
   turnstileSiteKey: 'turnstile.siteKey',
@@ -29,6 +32,7 @@ export const SETTING_KEYS = {
 export const DEFAULT_SETTINGS: ClubSettings = {
   clubName: 'War Machines',
   clubLogoVersion: null,
+  clubUrl: null,
   registrationMode: 'open',
   leaderboardVisibility: 'public',
   turnstileSiteKey: null,
@@ -65,6 +69,8 @@ export async function loadSettings(db: D1Database, log?: (msg: string) => void):
   if (typeof name === 'string' && name.trim() && name.length <= 80) s.clubName = name.trim();
   const logoRow = results.find((r) => r.key === SETTING_KEYS.clubLogo);
   if (logoRow) s.clubLogoVersion = logoRow.updated_at;
+  const url = get<string>(SETTING_KEYS.clubUrl);
+  if (isValidClubUrl(url)) s.clubUrl = url;
   const mode = get<string>(SETTING_KEYS.registrationMode);
   if (mode === 'open' || mode === 'allowlist' || mode === 'closed') s.registrationMode = mode;
   const vis = get<string>(SETTING_KEYS.leaderboardVisibility);

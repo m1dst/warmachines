@@ -162,6 +162,7 @@ export function registerGameRoutes(router: Router): void {
     const body: PublicConfig = {
       openGames,
       clubName: s.clubName,
+      clubUrl: s.clubUrl,
       clubLogoUrl: s.clubLogoVersion === null ? null : `/api/v1/club/logo?v=${s.clubLogoVersion}`,
       installationId: c.env.INSTALLATION_ID ?? 'local',
       registrationMode: s.registrationMode,
