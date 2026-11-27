@@ -46,3 +46,10 @@ The site's Content Security Policy only allows the browser to call our own origi
 - Displayed callsigns are public reception reports, not club data; the cache holds only the
   aggregated summary and is overwritten every refresh.
 - Clubs should consider setting `pskreporter.contact` and telling the maintainer about the usage.
+- **Observed 2026-11-27:** from the live Worker, PSKReporter answered `HTTP 429 Too Many Requests`
+  to the first queries, while the same query from a home connection worked. Workers make outbound
+  requests from Cloudflare's shared addresses, which PSKReporter appears to rate-limit as one
+  client. The Worker therefore backs off for everyone after a 429 or 503 (at least 10 minutes, or
+  `Retry-After` if longer, at most 6 hours, stored in the shared cache) instead of retrying on every
+  page view. Working around the limit is not an option; the fix is an agreement with the maintainer
+  (set `pskreporter.contact` and ask), or switching the feature off.

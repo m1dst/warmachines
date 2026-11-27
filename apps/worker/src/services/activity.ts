@@ -12,6 +12,11 @@ export const ACTIVITY_WINDOW_SECONDS = 60 * 60;
 const RECENT_LIMIT = 6;
 const UPSTREAM_TIMEOUT_MS = 8000;
 const UPSTREAM_MAX_BYTES = 3_000_000;
+/** After PSKReporter says to slow down (429/503), make no calls for at least this long. */
+export const ACTIVITY_COOLDOWN_SECONDS = 10 * 60;
+const ACTIVITY_COOLDOWN_MAX_SECONDS = 6 * 60 * 60;
+/** Cache row holding the shared back-off (not a real locator, so it never collides with a square). */
+const COOLDOWN_KEY = '----';
 
 type Summary = Pick<SquareActivity, 'stations' | 'recent'>;
 
@@ -63,7 +68,15 @@ export function pskReporterQueryUrl(square: string, contact: string | null): str
 }
 
 /** A failure whose message is safe to show (never contains the query URL or contact address). */
-class UpstreamError extends Error {}
+class UpstreamError extends Error {
+  constructor(
+    message: string,
+    /** Seconds to wait before calling again, when PSKReporter asked us to slow down. */
+    readonly backOffSeconds?: number,
+  ) {
+    super(message);
+  }
+}
 
 /** Short, non-sensitive category of why activity could not be fetched or cached. */
 export function failureReason(e: unknown, stage: 'fetch' | 'cache'): string {
@@ -81,6 +94,11 @@ async function fetchSummary(square: string, contact: string | null): Promise<Sum
       signal: ctrl.signal,
       headers: { 'User-Agent': 'War-Machines (amateur radio club competition)', Accept: 'application/xml' },
     });
+    if (res.status === 429 || res.status === 503) {
+      const retryAfter = Number(res.headers.get('Retry-After'));
+      const wait = Math.min(ACTIVITY_COOLDOWN_MAX_SECONDS, Math.max(ACTIVITY_COOLDOWN_SECONDS, Number.isFinite(retryAfter) ? retryAfter : 0));
+      throw new UpstreamError(`PSKReporter returned HTTP ${res.status}`, wait);
+    }
     if (!res.ok) throw new UpstreamError(`PSKReporter returned HTTP ${res.status}`);
     const xml = await res.text();
     if (xml.length > UPSTREAM_MAX_BYTES) throw new UpstreamError('PSKReporter response too large');
@@ -98,10 +116,13 @@ export async function getSquareActivity(
   contact: string | null,
   log?: (msg: string) => void,
 ): Promise<SquareActivity> {
-  const row = await db
-    .prepare('SELECT fetched_at, summary_json FROM activity_cache WHERE square = ?1')
-    .bind(square)
-    .first<{ fetched_at: number; summary_json: string }>();
+  const { results } = await db
+    .prepare('SELECT square, fetched_at, summary_json FROM activity_cache WHERE square IN (?1, ?2)')
+    .bind(square, COOLDOWN_KEY)
+    .all<{ square: string; fetched_at: number; summary_json: string }>();
+  const row = results.find((r) => r.square === square) ?? null;
+  // Shared back-off: fetched_at holds the time until which PSKReporter must not be called.
+  const cooldownUntil = results.find((r) => r.square === COOLDOWN_KEY)?.fetched_at ?? 0;
   const fromRow = (r: { fetched_at: number; summary_json: string }, stale: boolean): SquareActivity => ({
     square,
     available: true,
@@ -112,6 +133,21 @@ export async function getSquareActivity(
     ...(JSON.parse(r.summary_json) as Summary),
   });
   if (row && now - row.fetched_at < ACTIVITY_FRESH_SECONDS) return fromRow(row, false);
+  const unavailable = (reason: string): SquareActivity => ({
+    square,
+    available: false,
+    reason,
+    stale: false,
+    fetchedAt: null,
+    windowMinutes: ACTIVITY_WINDOW_SECONDS / 60,
+    source: 'PSKReporter',
+    stations: 0,
+    recent: [],
+  });
+  if (cooldownUntil > now) {
+    if (row && now - row.fetched_at < ACTIVITY_STALE_SECONDS) return fromRow(row, true);
+    return unavailable(`PSKReporter asked us to slow down; trying again after ${isoUtc(cooldownUntil).slice(11, 16)} UTC`);
+  }
   let stage: 'fetch' | 'cache' = 'fetch';
   try {
     const summary = await fetchSummary(square, contact);
@@ -126,17 +162,16 @@ export async function getSquareActivity(
   } catch (e) {
     const reason = failureReason(e, stage);
     log?.(`Activity unavailable for ${square} (${reason}): ${e instanceof Error ? `${e.name}: ${e.message}` : String(e)}`);
+    if (e instanceof UpstreamError && e.backOffSeconds) {
+      await db
+        .prepare(
+          'INSERT INTO activity_cache (square, fetched_at, summary_json) VALUES (?1, ?2, ?3) ON CONFLICT (square) DO UPDATE SET fetched_at = excluded.fetched_at, summary_json = excluded.summary_json',
+        )
+        .bind(COOLDOWN_KEY, now + e.backOffSeconds, JSON.stringify({ reason }))
+        .run()
+        .catch(() => undefined);
+    }
     if (row && now - row.fetched_at < ACTIVITY_STALE_SECONDS) return fromRow(row, true);
-    return {
-      square,
-      available: false,
-      reason,
-      stale: false,
-      fetchedAt: null,
-      windowMinutes: ACTIVITY_WINDOW_SECONDS / 60,
-      source: 'PSKReporter',
-      stations: 0,
-      recent: [],
-    };
+    return unavailable(reason);
   }
 }

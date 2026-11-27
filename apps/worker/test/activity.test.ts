@@ -72,6 +72,18 @@ describe('GET /activity/:square', () => {
     expect(body).toMatchObject({ available: true, stale: true, stations: 3 });
   });
 
+  it('backs off for everyone after PSKReporter says 429, honouring Retry-After', async () => {
+    const spy = stubUpstream(async () => new Response('slow down', { status: 429, headers: { 'Retry-After': '1800' } }));
+    const c = new Client();
+    expect((await c.json(await c.get('/activity/JO22'))).reason).toBe('PSKReporter returned HTTP 429');
+    const later = await c.json(await c.get('/activity/JN45'));
+    expect(later).toMatchObject({ available: false });
+    expect(later.reason).toBe('PSKReporter asked us to slow down; trying again after 12:30 UTC'); // 12:00 + Retry-After 30 min
+    expect(spy).toHaveBeenCalledTimes(1);
+    const until = await env.DB.prepare("SELECT fetched_at FROM activity_cache WHERE square = '----'").first<{ fetched_at: number }>();
+    expect(until!.fetched_at).toBe(NOV_15 + 1800);
+  });
+
   it('reports unavailable when PSKReporter is down and nothing recent is cached', async () => {
     stubUpstream(async () => {
       throw new Error('network');
