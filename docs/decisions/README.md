@@ -1,0 +1,24 @@
+# Architecture Decision Records
+
+Each ADR records a significant decision: status, date, context, decision, alternatives,
+consequences and links to the Spec Kit features it affects. ADRs are **append-only history**:
+when a decision changes, write a new ADR with `Status: Accepted — supersedes ADR-NNNN` and change
+the old ADR's status line to `Superseded by ADR-MMMM` (the only permitted edit to an accepted ADR).
+
+| ADR | Title | Status |
+|---|---|---|
+| [0001](0001-worker-static-assets-vs-pages.md) | One Worker with Static Assets instead of Pages | Accepted |
+| [0002](0002-d1-persistence.md) | D1 as the only persistence service | Accepted |
+| [0003](0003-browser-side-adif-parsing.md) | Parse ADIF in the browser | Accepted |
+| [0004](0004-authentication-and-recovery.md) | Callsign + access key, cookie sessions, organiser-approved recovery | Accepted |
+| [0005](0005-deterministic-game-replay.md) | Deterministic replay from QSOs + immutable rules + fleet | Accepted |
+| [0006](0006-game-rule-versioning.md) | Per-game immutable rules snapshots and semantic versions | Accepted |
+| [0007](0007-eligibility-mask.md) | Land-fraction eligibility mask with activity evidence and overrides | Accepted |
+| [0008](0008-deployment-ownership.md) | Club-owned deployments generated from templates | Accepted |
+| [0009](0009-minimal-dependencies.md) | Minimal dependencies: hand-written router and validators | Accepted |
+| [0010](0010-svg-geographic-rendering.md) | SVG equirectangular map instead of Leaflet/MapLibre | Accepted |
+| [0011](0011-import-batch-protocol.md) | Idempotent JSON batch import protocol using json_each | Accepted |
+| [0012](0012-game-lifecycle-and-grace-period.md) | UTC monthly lifecycle with submission grace period | Accepted |
+
+Template for new ADRs: copy any ADR, keep the headings
+(Status, Date, Features, Context, Decision, Alternatives, Consequences).
