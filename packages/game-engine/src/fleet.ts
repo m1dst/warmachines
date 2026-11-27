@@ -41,11 +41,8 @@ function placementSeed(seed: string, rules: GameRules): string {
 /** All straight placements of `length` cells within the board, canonical order (H then V). */
 function enumeratePlacements(length: number, cols: number, rows: number): number[][] {
   const out: number[][] = [];
-  for (let r = 0; r < rows; r++)
-    for (let c = 0; c + length <= cols; c++) out.push(Array.from({ length }, (_, k) => r * cols + c + k));
-  if (length > 1)
-    for (let c = 0; c < cols; c++)
-      for (let r = 0; r + length <= rows; r++) out.push(Array.from({ length }, (_, k) => (r + k) * cols + c));
+  for (let r = 0; r < rows; r++) for (let c = 0; c + length <= cols; c++) out.push(Array.from({ length }, (_, k) => r * cols + c + k));
+  if (length > 1) for (let c = 0; c < cols; c++) for (let r = 0; r + length <= rows; r++) out.push(Array.from({ length }, (_, k) => (r + k) * cols + c));
   return out;
 }
 
@@ -78,7 +75,10 @@ export function generateFleet(seed: string, rules: GameRules): FleetMachine[] {
   const legalBase = new Map<number, number[][]>();
   for (const { spec } of order) {
     if (!legalBase.has(spec.length))
-      legalBase.set(spec.length, enumeratePlacements(spec.length, cols, rows).filter((p) => p.every((i) => mask[i] === '1')));
+      legalBase.set(
+        spec.length,
+        enumeratePlacements(spec.length, cols, rows).filter((p) => p.every((i) => mask[i] === '1')),
+      );
   }
 
   const owner = new Int16Array(cols * rows).fill(-1);
@@ -110,8 +110,7 @@ export function generateFleet(seed: string, rules: GameRules): FleetMachine[] {
 
   if (!search(0)) {
     throw new FleetPlacementError(
-      `no legal layout for fleet [${rules.fleet.map((m) => m.length).join(',')}] in mask ${rules.mask.id}` +
-        (noTouch ? ' with the no-touch rule' : ''),
+      `no legal layout for fleet [${rules.fleet.map((m) => m.length).join(',')}] in mask ${rules.mask.id}` + (noTouch ? ' with the no-touch rule' : ''),
     );
   }
 
@@ -155,7 +154,5 @@ export function validateFleetLayout(fleet: FleetMachine[], rules: GameRules): vo
 
 /** Public commitment published at game creation; verifiable after the reveal. */
 export async function computeFleetCommitment(seed: string, fleet: FleetMachine[]): Promise<string> {
-  return sha256Hex(
-    canonicalJson({ seed, machines: fleet.map((m) => ({ ordinal: m.ordinal, type: m.type, length: m.length, cells: m.cells })) }),
-  );
+  return sha256Hex(canonicalJson({ seed, machines: fleet.map((m) => ({ ordinal: m.ordinal, type: m.type, length: m.length, cells: m.cells })) }));
 }

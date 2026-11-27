@@ -75,8 +75,7 @@ export function validateRules(rules: GameRules): void {
     throw new RulesError(`Engine major version ${rules.engineVersion} is not supported by engine ${ENGINE_VERSION}`);
   if (!Number.isInteger(rules.qsoAllowance) || rules.qsoAllowance < 1 || rules.qsoAllowance > 5000)
     throw new RulesError('qsoAllowance must be an integer 1–5000');
-  if (!Array.isArray(rules.fleet) || rules.fleet.length < 1 || rules.fleet.length > 12)
-    throw new RulesError('fleet must contain 1–12 machines');
+  if (!Array.isArray(rules.fleet) || rules.fleet.length < 1 || rules.fleet.length > 12) throw new RulesError('fleet must contain 1–12 machines');
   const types = new Set<string>();
   for (const m of rules.fleet) {
     if (!MACHINE_TYPE_RE.test(m.type ?? '')) throw new RulesError(`Invalid machine type "${m.type}"`);

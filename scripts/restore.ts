@@ -44,7 +44,9 @@ export const DROP_ORDER = [
 export type TargetClass = 'empty' | 'schema-only' | 'has-data';
 
 export async function classifyTarget(db: D1): Promise<{ cls: TargetClass; tables: string[]; counts: Record<string, number> }> {
-  const tables = (await db.query<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%'")).map((r) => r.name);
+  const tables = (
+    await db.query<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%'")
+  ).map((r) => r.name);
   if (tables.length === 0) return { cls: 'empty', tables, counts: {} };
   const counts = await rowCounts(db);
   const hasData = (counts.players ?? 0) + (counts.games ?? 0) + (counts.qsos ?? 0) > 0;
@@ -93,7 +95,8 @@ export async function main(argv: string[]): Promise<number> {
     const manifest = existsSync(manifestPath) ? (JSON.parse(readFileSync(manifestPath, 'utf8')) as BackupManifest) : null;
     if (!manifest) log(`WARNING: no manifest found (${manifestPath}); checksum and row counts cannot be verified.`);
     const raw = readFileSync(file);
-    if (manifest && manifest.fileSha256 && sha256(raw) !== manifest.fileSha256) refuse('BACKUP_CHECKSUM_MISMATCH', 'The backup file does not match its manifest (corrupted or replaced).');
+    if (manifest && manifest.fileSha256 && sha256(raw) !== manifest.fileSha256)
+      refuse('BACKUP_CHECKSUM_MISMATCH', 'The backup file does not match its manifest (corrupted or replaced).');
     const encrypted = raw.subarray(0, MAGIC.length).equals(MAGIC);
     let passphrase: string | undefined;
     let plain: Buffer = raw;
@@ -107,20 +110,35 @@ export async function main(argv: string[]): Promise<number> {
       }
     }
     if (manifest && sha256(plain) !== manifest.sqlSha256) refuse('BACKUP_CHECKSUM_MISMATCH', 'The SQL content does not match the manifest sha256.');
-    if (!/CREATE TABLE/i.test(plain.subarray(0, 1_000_000).toString('utf8'))) refuse('BACKUP_INVALID', 'The backup does not look like a War Machines D1 export (no CREATE TABLE).');
-    log(`✔ Backup ${manifest ? 'checksum verified' : 'readable'}${manifest ? ` (created ${manifest.createdAt} from ${manifest.env} ${manifest.databaseName})` : ''}.`);
+    if (!/CREATE TABLE/i.test(plain.subarray(0, 1_000_000).toString('utf8')))
+      refuse('BACKUP_INVALID', 'The backup does not look like a War Machines D1 export (no CREATE TABLE).');
+    log(
+      `✔ Backup ${manifest ? 'checksum verified' : 'readable'}${manifest ? ` (created ${manifest.createdAt} from ${manifest.env} ${manifest.databaseName})` : ''}.`,
+    );
 
     // 2. Target classification and confirmations.
     const { db, target } = resolveTarget(args);
     log(targetLine(target));
     const { cls, tables, counts } = await classifyTarget(db);
-    log(`Target database "${target.databaseName}" classified as ${cls}${cls === 'empty' ? '' : ` (${Object.entries(counts).map(([k, v]) => `${k}=${v}`).join(' ')})`}.`);
+    log(
+      `Target database "${target.databaseName}" classified as ${cls}${
+        cls === 'empty'
+          ? ''
+          : ` (${Object.entries(counts)
+              .map(([k, v]) => `${k}=${v}`)
+              .join(' ')})`
+      }.`,
+    );
     if (args.flags['dry-run'] === true) {
       log('Dry run: nothing changed.');
       return EXIT.OK;
     }
     if (cls === 'has-data') {
-      if (args.flags['force-overwrite'] !== true) refuse('TARGET_NOT_EMPTY', `"${target.databaseName}" already contains players, games or QSOs. Re-run with --force-overwrite to replace ALL of its data (a pre-restore backup is taken first).`);
+      if (args.flags['force-overwrite'] !== true)
+        refuse(
+          'TARGET_NOT_EMPTY',
+          `"${target.databaseName}" already contains players, games or QSOs. Re-run with --force-overwrite to replace ALL of its data (a pre-restore backup is taken first).`,
+        );
       await confirmTyped(args, target.databaseName, `ALL data in "${target.databaseName}" (${target.env}) will be replaced by the backup.`);
     } else if (target.env === 'remote') {
       await confirmTyped(args, target.databaseName, `Restore into remote database "${target.databaseName}".`);
@@ -129,7 +147,11 @@ export async function main(argv: string[]): Promise<number> {
     // 3. Safety nets: Time Travel bookmark (remote) and pre-restore backup (non-empty targets).
     if (target.env === 'remote') {
       const tt = await wrangler(['d1', 'time-travel', 'info', 'DB', '-c', target.config, '--json'], { allowFailure: true });
-      log(tt.code === 0 ? `Time Travel bookmark before restore (undo handle): ${tt.stdout.trim().slice(0, 300)}` : 'Could not read the Time Travel bookmark; continuing with the pre-restore backup only.');
+      log(
+        tt.code === 0
+          ? `Time Travel bookmark before restore (undo handle): ${tt.stdout.trim().slice(0, 300)}`
+          : 'Could not read the Time Travel bookmark; continuing with the pre-restore backup only.',
+      );
     }
     let preRestore: string | null = null;
     if (cls === 'has-data') {

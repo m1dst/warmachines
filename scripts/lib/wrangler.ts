@@ -45,7 +45,9 @@ export function run(cmd: string, args: string[], opts: RunOptions = {}): Promise
     child.on('close', (code) => {
       const result = { code: code ?? 1, stdout, stderr };
       if (result.code !== 0 && !opts.allowFailure) {
-        const err = new Error(`${cmd === process.execPath ? 'wrangler' : cmd} ${args.filter((a) => !a.includes('wrangler.js')).join(' ')} failed (exit ${result.code}):\n${(stderr || stdout).trim().slice(-2000)}`);
+        const err = new Error(
+          `${cmd === process.execPath ? 'wrangler' : cmd} ${args.filter((a) => !a.includes('wrangler.js')).join(' ')} failed (exit ${result.code}):\n${(stderr || stdout).trim().slice(-2000)}`,
+        );
         (err as Error & { result?: RunResult }).result = result;
         reject(err);
       } else resolve(result);

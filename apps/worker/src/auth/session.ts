@@ -37,7 +37,11 @@ export function clearSessionCookie(): string {
 }
 
 /** Prepared statement creating a session for a player identified by callsign (usable in batches). */
-export async function newSessionStatement(db: D1Database, callsign: string, now: number): Promise<{ token: string; stmt: D1PreparedStatement; expiresAt: number }> {
+export async function newSessionStatement(
+  db: D1Database,
+  callsign: string,
+  now: number,
+): Promise<{ token: string; stmt: D1PreparedStatement; expiresAt: number }> {
   const token = generateSessionToken();
   const hash = await sessionTokenHash(token);
   const expiresAt = now + SESSION_TTL_SECONDS;
@@ -70,7 +74,12 @@ export async function getPrincipal(c: RequestContext): Promise<SessionPrincipal 
     .first<SessionRow>();
   if (!row || row.revoked_at !== null || row.expires_at <= c.now || row.status === 'deleted') return null;
   if (c.now - row.last_seen_at > TOUCH_INTERVAL) {
-    c.ctx.waitUntil(c.env.DB.prepare('UPDATE sessions SET last_seen_at = ?2 WHERE id = ?1').bind(row.session_id, c.now).run().then(() => undefined));
+    c.ctx.waitUntil(
+      c.env.DB.prepare('UPDATE sessions SET last_seen_at = ?2 WHERE id = ?1')
+        .bind(row.session_id, c.now)
+        .run()
+        .then(() => undefined),
+    );
   }
   const aliases = await c.env.DB.prepare("SELECT callsign FROM player_aliases WHERE player_id = ?1 AND status = 'approved' ORDER BY callsign")
     .bind(row.player_id)
@@ -91,8 +100,12 @@ export async function requirePrincipal(c: RequestContext, opts: { allowSuspended
   if (!p) {
     const hadCookie = readCookie(c.request, SESSION_COOKIE) !== null;
     if (hadCookie) c.responseHeaders.append('Set-Cookie', clearSessionCookie());
-    throw new ApiError(hadCookie ? 'SESSION_EXPIRED' : 'UNAUTHENTICATED', hadCookie ? 'Your session has expired or was revoked. Please sign in again.' : 'Please sign in.');
+    throw new ApiError(
+      hadCookie ? 'SESSION_EXPIRED' : 'UNAUTHENTICATED',
+      hadCookie ? 'Your session has expired or was revoked. Please sign in again.' : 'Please sign in.',
+    );
   }
-  if (p.status === 'suspended' && !opts.allowSuspended) throw new ApiError('ACCOUNT_SUSPENDED', 'This account is suspended. Please contact your club organiser.');
+  if (p.status === 'suspended' && !opts.allowSuspended)
+    throw new ApiError('ACCOUNT_SUSPENDED', 'This account is suspended. Please contact your club organiser.');
   return p;
 }

@@ -4,7 +4,16 @@ import { errorText, get } from '../../lib/api.js';
 import { useApp } from '../../lib/app-state.js';
 import { REJECTION_LABELS, pct, plural } from '../../lib/format.js';
 import { Link } from '../../lib/router.js';
-import { buildPreview, newImportToken, parseFile, sendImport, type ImportOutcome, type ImportPreview, type ImportProgress, type ParsedFile } from './importer.js';
+import {
+  buildPreview,
+  newImportToken,
+  parseFile,
+  sendImport,
+  type ImportOutcome,
+  type ImportPreview,
+  type ImportProgress,
+  type ParsedFile,
+} from './importer.js';
 
 type Phase = 'idle' | 'parsing' | 'preview' | 'sending' | 'done' | 'failed';
 
@@ -37,7 +46,10 @@ export function UploadFlow({ identity, submitLabel, beforeSend, onComplete, disa
   useEffect(() => {
     if (!config) return;
     let alive = true;
-    void Promise.all(config.openGames.map((g) => get<GameDetail>(`/games/${g.id}`))).then((gs) => alive && setGames(gs), (e) => alive && setError(errorText(e)));
+    void Promise.all(config.openGames.map((g) => get<GameDetail>(`/games/${g.id}`))).then(
+      (gs) => alive && setGames(gs),
+      (e) => alive && setError(errorText(e)),
+    );
     return () => {
       alive = false;
     };
@@ -70,7 +82,8 @@ export function UploadFlow({ identity, submitLabel, beforeSend, onComplete, disa
     setPhase('sending');
     try {
       const replaceGames = mode === 'replace' ? [replaceGame || games[games.length - 1]!.id] : undefined;
-      const records = mode === 'replace' ? preview.records.filter((r) => replaceGames!.some((g) => `${r.date.slice(0, 4)}-${r.date.slice(4, 6)}` === g)) : preview.records;
+      const records =
+        mode === 'replace' ? preview.records.filter((r) => replaceGames!.some((g) => `${r.date.slice(0, 4)}-${r.date.slice(4, 6)}` === g)) : preview.records;
       const o = await sendImport({
         records,
         importToken: token.current,
@@ -116,7 +129,15 @@ export function UploadFlow({ identity, submitLabel, beforeSend, onComplete, disa
         <button type="button" className="btn" onClick={() => inputRef.current?.click()} disabled={phase === 'parsing' || phase === 'sending'}>
           Choose file…
         </button>
-        <input ref={inputRef} type="file" accept=".adi,.adif" className="visually-hidden" aria-label="ADIF log file" data-testid="adif-input" onChange={(e) => void choose(e.target.files?.[0] ?? undefined)} />
+        <input
+          ref={inputRef}
+          type="file"
+          accept=".adi,.adif"
+          className="visually-hidden"
+          aria-label="ADIF log file"
+          data-testid="adif-input"
+          onChange={(e) => void choose(e.target.files?.[0] ?? undefined)}
+        />
         <p className="small muted">Your log is read in this browser. Only FT8 contacts for the open competition month are sent — never the whole file.</p>
       </div>
 
@@ -160,8 +181,9 @@ export function UploadFlow({ identity, submitLabel, beforeSend, onComplete, disa
                 <div key={g.gameId} className="preview__game">
                   <h4 className="h5">{g.name}</h4>
                   <p>
-                    {plural(g.eligible, 'eligible FT8 QSO')}; the earliest {Math.min(g.eligible, g.allowance)} count (allowance {g.allowance}). Locators present on {pct(g.withLocator, g.eligible)}. In
-                    this file: <strong>{plural(g.shots, 'distinct square')}</strong> on the board from {plural(g.onBoard, 'on-board contact')}. {plural(g.toSend, 'record')} will be uploaded.
+                    {plural(g.eligible, 'eligible FT8 QSO')}; the earliest {Math.min(g.eligible, g.allowance)} count (allowance {g.allowance}). Locators present
+                    on {pct(g.withLocator, g.eligible)}. In this file: <strong>{plural(g.shots, 'distinct square')}</strong> on the board from{' '}
+                    {plural(g.onBoard, 'on-board contact')}. {plural(g.toSend, 'record')} will be uploaded.
                   </p>
                 </div>
               ))}
@@ -181,10 +203,12 @@ export function UploadFlow({ identity, submitLabel, beforeSend, onComplete, disa
               <fieldset className="mode">
                 <legend>Upload mode</legend>
                 <label>
-                  <input type="radio" name="mode" value="merge" checked={mode === 'merge'} onChange={() => setMode('merge')} /> <strong>Add</strong> — merge with what you uploaded before (duplicates are ignored)
+                  <input type="radio" name="mode" value="merge" checked={mode === 'merge'} onChange={() => setMode('merge')} /> <strong>Add</strong> — merge
+                  with what you uploaded before (duplicates are ignored)
                 </label>
                 <label>
-                  <input type="radio" name="mode" value="replace" checked={mode === 'replace'} onChange={() => setMode('replace')} /> <strong>Correct</strong> — replace all my contacts for a month with this file
+                  <input type="radio" name="mode" value="replace" checked={mode === 'replace'} onChange={() => setMode('replace')} /> <strong>Correct</strong> —
+                  replace all my contacts for a month with this file
                 </label>
                 {mode === 'replace' ? (
                   <label className="mode__month">
@@ -200,7 +224,12 @@ export function UploadFlow({ identity, submitLabel, beforeSend, onComplete, disa
                 ) : null}
               </fieldset>
               {disabledReason ? <p className="notice notice--warn">{disabledReason}</p> : null}
-              <button type="button" className="btn btn--primary" onClick={() => void submit()} disabled={phase === 'sending' || preview.records.length === 0 || !!disabledReason}>
+              <button
+                type="button"
+                className="btn btn--primary"
+                onClick={() => void submit()}
+                disabled={phase === 'sending' || preview.records.length === 0 || !!disabledReason}
+              >
                 {phase === 'failed' && importId.current ? 'Retry upload' : submitLabel}
               </button>
             </>
@@ -226,7 +255,8 @@ export function UploadFlow({ identity, submitLabel, beforeSend, onComplete, disa
         <div className="notice notice--ok" role="status">
           <h3 className="h4">Upload complete</h3>
           <p>
-            {plural(outcome.status.recordsAccepted, 'new contact')}, {plural(outcome.status.recordsDuplicate, 'duplicate')} ignored, {plural(outcome.status.recordsRejected, 'record')} rejected
+            {plural(outcome.status.recordsAccepted, 'new contact')}, {plural(outcome.status.recordsDuplicate, 'duplicate')} ignored,{' '}
+            {plural(outcome.status.recordsRejected, 'record')} rejected
             {outcome.status.recordsRemoved ? `, ${plural(outcome.status.recordsRemoved, 'old contact')} removed by correction` : ''}.
           </p>
           {Object.keys(outcome.rejections).length ? (
@@ -241,7 +271,8 @@ export function UploadFlow({ identity, submitLabel, beforeSend, onComplete, disa
           <ul>
             {outcome.results.map((r) => (
               <li key={r.gameId}>
-                {r.gameId}: <strong>{r.score} points</strong> · {r.hits} hits · {r.machinesDestroyed} destroyed · {r.uniqueShots} squares · {r.consumedQsos} QSOs used
+                {r.gameId}: <strong>{r.score} points</strong> · {r.hits} hits · {r.machinesDestroyed} destroyed · {r.uniqueShots} squares · {r.consumedQsos}{' '}
+                QSOs used
               </li>
             ))}
           </ul>

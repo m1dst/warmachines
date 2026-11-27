@@ -8,7 +8,17 @@
  */
 import { readFileSync } from 'node:fs';
 import type { GameRules } from '@war-machines/shared';
-import { SECONDS_PER_DAY, addMonths, formatAccessKey, isMonthId, monthIdOf, monthWindow, normalizeCallsign, isValidBaseCallsign, randomHex } from '@war-machines/shared';
+import {
+  SECONDS_PER_DAY,
+  addMonths,
+  formatAccessKey,
+  isMonthId,
+  monthIdOf,
+  monthWindow,
+  normalizeCallsign,
+  isValidBaseCallsign,
+  randomHex,
+} from '@war-machines/shared';
 import {
   DEFAULT_RULES,
   ENGINE_VERSION,
@@ -27,7 +37,22 @@ import {
 } from '@war-machines/game-engine';
 import { generateSecretRaw, recoveryCodeVerifier } from '../apps/worker/src/auth/crypto.js';
 import { parseArgs, type ParsedArgs } from './lib/args.js';
-import { CliError, EXIT, confirmTyped, confirmYes, describeError, iso, isMain, nowSeconds, refuse, resolveTarget, table, targetLine, usage, type TargetInfo } from './lib/cli.js';
+import {
+  CliError,
+  EXIT,
+  confirmTyped,
+  confirmYes,
+  describeError,
+  iso,
+  isMain,
+  nowSeconds,
+  refuse,
+  resolveTarget,
+  table,
+  targetLine,
+  usage,
+  type TargetInfo,
+} from './lib/cli.js';
 import { sql, type D1 } from './lib/d1.js';
 
 export const ACTOR = 'organiser';
@@ -83,14 +108,16 @@ export function audit(now: number, action: string, subject: string | null, detai
 export function parseCallsignArg(input: string | undefined, label = 'callsign'): string {
   if (!input) usage(`Missing ${label}.`);
   const call = normalizeCallsign(input);
-  if (!isValidBaseCallsign(call)) throw new CliError('INVALID_CALLSIGN', `"${input}" is not a valid base callsign (no prefixes/suffixes such as /P).`, EXIT.USAGE);
+  if (!isValidBaseCallsign(call))
+    throw new CliError('INVALID_CALLSIGN', `"${input}" is not a valid base callsign (no prefixes/suffixes such as /P).`, EXIT.USAGE);
   return call;
 }
 
 /** Validates a YYYY-MM game id (exit 2 when invalid). */
 export function parseGameIdArg(input: string | undefined): string {
   if (!input) usage('Missing game id (YYYY-MM).');
-  if (!isMonthId(input) || !/^\d{4}-(0[1-9]|1[0-2])$/.test(input)) throw new CliError('INVALID_GAME_ID', `"${input}" is not a valid game id (YYYY-MM).`, EXIT.USAGE);
+  if (!isMonthId(input) || !/^\d{4}-(0[1-9]|1[0-2])$/.test(input))
+    throw new CliError('INVALID_GAME_ID', `"${input}" is not a valid game id (YYYY-MM).`, EXIT.USAGE);
   return input;
 }
 
@@ -135,7 +162,13 @@ export function gameState(g: Pick<GameRow, 'starts_at' | 'ends_at' | 'finalised_
 const fleetSql = (gameId: string) => sql`SELECT ordinal, type, name, length, cells_json FROM machines WHERE game_id = ${gameId} ORDER BY ordinal`;
 
 function fleetFromRows(rows: Record<string, unknown>[]): FleetMachine[] {
-  return rows.map((m) => ({ ordinal: m.ordinal as number, type: m.type as string, name: m.name as string, length: m.length as number, cells: JSON.parse(m.cells_json as string) as number[] }));
+  return rows.map((m) => ({
+    ordinal: m.ordinal as number,
+    type: m.type as string,
+    name: m.name as string,
+    length: m.length as number,
+    cells: JSON.parse(m.cells_json as string) as number[],
+  }));
 }
 
 async function loadFleet(ctx: Ctx, gameId: string): Promise<FleetMachine[]> {
@@ -153,7 +186,13 @@ function groupQsos(rows: Record<string, unknown>[]): Map<number, EngineQso[]> {
     const pid = r.player_id as number;
     let list = by.get(pid);
     if (!list) by.set(pid, (list = []));
-    list.push({ fingerprint: r.fingerprint as string, workedCallsign: r.worked_callsign as string, qsoAt: r.qso_at as number, band: r.band as string, locator: (r.locator as string | null) ?? null });
+    list.push({
+      fingerprint: r.fingerprint as string,
+      workedCallsign: r.worked_callsign as string,
+      qsoAt: r.qso_at as number,
+      band: r.band as string,
+      locator: (r.locator as string | null) ?? null,
+    });
   }
   return by;
 }
@@ -180,7 +219,14 @@ export function upsertResultSql(gameId: string, playerId: number, r: PlayerResul
 // ---------------------------------------------------------------------------------------------
 // Settings (mirrors apps/worker/src/services/settings.ts)
 
-export const SETTING_KEYS = ['club.name', 'registration.mode', 'leaderboard.visibility', 'turnstile.siteKey', 'retention.qsoMonths', 'game.defaultRules'] as const;
+export const SETTING_KEYS = [
+  'club.name',
+  'registration.mode',
+  'leaderboard.visibility',
+  'turnstile.siteKey',
+  'retention.qsoMonths',
+  'game.defaultRules',
+] as const;
 export type SettingKey = (typeof SETTING_KEYS)[number];
 
 /** Validates a setting value; throws CliError(INVALID_SETTING). Returns the value to store. */
@@ -277,7 +323,14 @@ function setSettingSql(key: string, value: unknown, now: number): string {
 async function setSetting(ctx: Ctx, key: string, value: unknown): Promise<unknown> {
   const stored = validateSetting(key, value);
   const previous = (await readSettings(ctx)).get(key);
-  await ctx.db.exec([setSettingSql(key, stored, ctx.now), audit(ctx.now, 'settings.changed', key, { previous: key === 'game.defaultRules' ? undefined : previous, value: key === 'game.defaultRules' ? undefined : stored, ...note(ctx) })]);
+  await ctx.db.exec([
+    setSettingSql(key, stored, ctx.now),
+    audit(ctx.now, 'settings.changed', key, {
+      previous: key === 'game.defaultRules' ? undefined : previous,
+      value: key === 'game.defaultRules' ? undefined : stored,
+      ...note(ctx),
+    }),
+  ]);
   if (key === 'game.defaultRules') ctx.warn('Rule changes affect only games created from now on; existing games keep their immutable rules snapshot.');
   ctx.print(`✔ ${key} = ${JSON.stringify(stored).slice(0, 200)}  (the Worker picks this up within ~30 s)`);
   return { key, value: stored, previous };
@@ -326,7 +379,9 @@ async function cmdStatus(ctx: Ctx): Promise<unknown> {
   ctx.print(`Players:   active ${byStatus.active}, suspended ${byStatus.suspended}, deleted ${byStatus.deleted}`);
   ctx.print(`Games:     scheduled ${byState.scheduled}, active ${byState.active}, closed ${byState.closed}, completed ${byState.completed}`);
   for (const g of data.games.list) ctx.print(`           ${g.id}  ${g.state}`);
-  ctx.print(`Current:   ${data.currentGame ? `${data.currentGame.id} (${data.currentGame.state}, submissions close ${data.currentGame.submissionClosesAt})` : `${monthIdOf(ctx.now)} not created yet (the Worker creates it on first use/cron)`}`);
+  ctx.print(
+    `Current:   ${data.currentGame ? `${data.currentGame.id} (${data.currentGame.state}, submissions close ${data.currentGame.submissionClosesAt})` : `${monthIdOf(ctx.now)} not created yet (the Worker creates it on first use/cron)`}`,
+  );
   ctx.print(`QSOs:      ${data.qsos}`);
   ctx.print(`Sessions:  ${data.activeSessions} active`);
   ctx.print(`Deletion requests pending: ${data.pendingDeletionRequests}`);
@@ -353,7 +408,12 @@ async function cmdPlayer(ctx: Ctx, sub: string | undefined, rest: string[]): Pro
       );
       ctx.print(
         table(
-          rows.map((r) => ({ ...r, created_at: iso(r.created_at as number), last_seen_at: iso(r.last_seen_at as number | null), deletion_requested_at: r.deletion_requested_at ? iso(r.deletion_requested_at as number) : '' })),
+          rows.map((r) => ({
+            ...r,
+            created_at: iso(r.created_at as number),
+            last_seen_at: iso(r.last_seen_at as number | null),
+            deletion_requested_at: r.deletion_requested_at ? iso(r.deletion_requested_at as number) : '',
+          })),
           ['id', 'callsign', 'status', 'qsos', 'aliases', 'created_at', 'last_seen_at', 'deletion_requested_at'],
         ),
       );
@@ -369,11 +429,33 @@ async function cmdPlayer(ctx: Ctx, sub: string | undefined, rest: string[]): Pro
         sql`SELECT game_id, eligible_qsos, consumed_qsos, score, hits, machines_destroyed, final_rank FROM game_results WHERE player_id = ${p.id} ORDER BY game_id DESC`,
       ]);
       ctx.print(`${p.callsign} (id ${p.id}) — ${p.status}${p.display_name ? `, display name "${p.display_name}"` : ''}`);
-      ctx.print(`Created ${iso(p.created_at)}, updated ${iso(p.updated_at)}${p.deletion_requested_at ? `, DELETION REQUESTED ${iso(p.deletion_requested_at)}` : ''}`);
+      ctx.print(
+        `Created ${iso(p.created_at)}, updated ${iso(p.updated_at)}${p.deletion_requested_at ? `, DELETION REQUESTED ${iso(p.deletion_requested_at)}` : ''}`,
+      );
       ctx.print('\nCredentials (verifiers are never shown):');
-      ctx.print(table(creds.map((c) => ({ ...c, created_at: iso(c.created_at as number), expires_at: iso(c.expires_at as number | null), used_at: iso(c.used_at as number | null), revoked_at: iso(c.revoked_at as number | null) }))));
+      ctx.print(
+        table(
+          creds.map((c) => ({
+            ...c,
+            created_at: iso(c.created_at as number),
+            expires_at: iso(c.expires_at as number | null),
+            used_at: iso(c.used_at as number | null),
+            revoked_at: iso(c.revoked_at as number | null),
+          })),
+        ),
+      );
       ctx.print('\nRecent sessions:');
-      ctx.print(table(sessions.map((s) => ({ ...s, created_at: iso(s.created_at as number), last_seen_at: iso(s.last_seen_at as number), expires_at: iso(s.expires_at as number), revoked_at: iso(s.revoked_at as number | null) }))));
+      ctx.print(
+        table(
+          sessions.map((s) => ({
+            ...s,
+            created_at: iso(s.created_at as number),
+            last_seen_at: iso(s.last_seen_at as number),
+            expires_at: iso(s.expires_at as number),
+            revoked_at: iso(s.revoked_at as number | null),
+          })),
+        ),
+      );
       ctx.print('\nAliases:');
       ctx.print(table(aliases.map((a) => ({ ...a, created_at: iso(a.created_at as number) }))));
       ctx.print('\nResults:');
@@ -402,7 +484,10 @@ async function cmdPlayer(ctx: Ctx, sub: string | undefined, rest: string[]): Pro
       const call = parseCallsignArg(rest[0]);
       const p = await findPlayer(ctx, call);
       if (p.status !== 'suspended') refuse('PLAYER_NOT_SUSPENDED', `${call} is ${p.status}, not suspended.`);
-      await ctx.db.exec([sql`UPDATE players SET status = 'active', updated_at = ${ctx.now} WHERE id = ${p.id} AND status = 'suspended'`, audit(ctx.now, 'player.reinstated', call, { playerId: p.id, ...note(ctx) })]);
+      await ctx.db.exec([
+        sql`UPDATE players SET status = 'active', updated_at = ${ctx.now} WHERE id = ${p.id} AND status = 'suspended'`,
+        audit(ctx.now, 'player.reinstated', call, { playerId: p.id, ...note(ctx) }),
+      ]);
       ctx.print(`✔ ${call} reinstated.`);
       return { changed: true };
     }
@@ -440,9 +525,15 @@ async function deletePlayer(ctx: Ctx, call: string): Promise<unknown> {
     sql`DELETE FROM game_results WHERE player_id = ${p.id} AND game_id IN (SELECT id FROM games WHERE finalised_at IS NULL)`,
     sql`UPDATE players SET status = 'deleted', callsign = ${anon}, display_name = NULL, updated_at = ${ctx.now} WHERE id = ${p.id}`,
     // Subject is the anonymous id only: the audit log must not retain the deleted callsign.
-    audit(ctx.now, 'player.deleted', `player:${p.id}`, { requestedAt: p.deletion_requested_at, qsosDeleted: counts?.qsos ?? 0, standingsKept: counts?.finalised ?? 0 }),
+    audit(ctx.now, 'player.deleted', `player:${p.id}`, {
+      requestedAt: p.deletion_requested_at,
+      qsosDeleted: counts?.qsos ?? 0,
+      standingsKept: counts?.finalised ?? 0,
+    }),
   ]);
-  ctx.print(`✔ Deleted. The player row is now ${anon}; completed standings show "Deleted player". Re-run "game rebuild" is not needed (provisional results were removed).`);
+  ctx.print(
+    `✔ Deleted. The player row is now ${anon}; completed standings show "Deleted player". Re-run "game rebuild" is not needed (provisional results were removed).`,
+  );
   return { playerId: p.id, anonymisedCallsign: anon, qsosDeleted: counts?.qsos ?? 0, standingsKept: counts?.finalised ?? 0 };
 }
 
@@ -456,7 +547,9 @@ async function cmdAlias(ctx: Ctx, sub: string | undefined, rest: string[]): Prom
       if (p.status === 'deleted') refuse('PLAYER_DELETED', `${call} has been deleted.`);
       const owner = await ctx.db.first<{ id: number }>(sql`SELECT id FROM players WHERE callsign = ${alias}`);
       if (owner) refuse('ALIAS_CONFLICT', `${alias} is already a registered player callsign.`);
-      const existing = await ctx.db.first<{ id: number; player_id: number; status: string }>(sql`SELECT id, player_id, status FROM player_aliases WHERE callsign = ${alias}`);
+      const existing = await ctx.db.first<{ id: number; player_id: number; status: string }>(
+        sql`SELECT id, player_id, status FROM player_aliases WHERE callsign = ${alias}`,
+      );
       if (existing && existing.player_id !== p.id) refuse('ALIAS_CONFLICT', `${alias} is already an alias (${existing.status}) of another player.`);
       if (existing && existing.status === 'approved') {
         ctx.print(`${alias} is already an approved alias of ${call}.`);
@@ -468,23 +561,32 @@ async function cmdAlias(ctx: Ctx, sub: string | undefined, rest: string[]): Prom
           : sql`INSERT INTO player_aliases (player_id, callsign, status, created_at) VALUES (${p.id}, ${alias}, 'approved', ${ctx.now})`,
         audit(ctx.now, 'alias.added', call, { alias, ...note(ctx) }),
       ]);
-      ctx.print(`✔ ${alias} is now an alias of ${call}. QSOs logged as ${alias} count for ${call} on their next import (run "game rebuild" to rescore already-imported data).`);
+      ctx.print(
+        `✔ ${alias} is now an alias of ${call}. QSOs logged as ${alias} count for ${call} on their next import (run "game rebuild" to rescore already-imported data).`,
+      );
       return { changed: true };
     }
     case 'revoke': {
       const alias = parseCallsignArg(rest[0], 'alias');
-      const row = await ctx.db.first<{ id: number; status: string; owner: string }>(sql`SELECT a.id, a.status, p.callsign AS owner FROM player_aliases a JOIN players p ON p.id = a.player_id WHERE a.callsign = ${alias}`);
+      const row = await ctx.db.first<{ id: number; status: string; owner: string }>(
+        sql`SELECT a.id, a.status, p.callsign AS owner FROM player_aliases a JOIN players p ON p.id = a.player_id WHERE a.callsign = ${alias}`,
+      );
       if (!row) refuse('ALIAS_NOT_FOUND', `${alias} is not an alias.`);
       if (row.status === 'revoked') {
         ctx.print(`${alias} is already revoked.`);
         return { changed: false };
       }
-      await ctx.db.exec([sql`UPDATE player_aliases SET status = 'revoked' WHERE id = ${row.id}`, audit(ctx.now, 'alias.revoked', row.owner, { alias, ...note(ctx) })]);
+      await ctx.db.exec([
+        sql`UPDATE player_aliases SET status = 'revoked' WHERE id = ${row.id}`,
+        audit(ctx.now, 'alias.revoked', row.owner, { alias, ...note(ctx) }),
+      ]);
       ctx.print(`✔ Alias ${alias} revoked (previously imported QSOs are untouched).`);
       return { changed: true };
     }
     case 'list': {
-      const rows = await ctx.db.query(sql`SELECT a.callsign AS alias, p.callsign AS player, a.status, a.created_at FROM player_aliases a JOIN players p ON p.id = a.player_id ORDER BY p.callsign, a.callsign`);
+      const rows = await ctx.db.query(
+        sql`SELECT a.callsign AS alias, p.callsign AS player, a.status, a.created_at FROM player_aliases a JOIN players p ON p.id = a.player_id ORDER BY p.callsign, a.callsign`,
+      );
       ctx.print(table(rows.map((r) => ({ ...r, created_at: iso(r.created_at as number) }))));
       return rows;
     }
@@ -500,7 +602,10 @@ async function cmdAllowlist(ctx: Ctx, sub: string | undefined, rest: string[]): 
       const calls = rest.map((c) => parseCallsignArg(c));
       const n = note(ctx);
       await ctx.db.exec([
-        ...calls.map((c) => sql`INSERT OR IGNORE INTO registration_allowlist (callsign, note, created_at) VALUES (${c}, ${(n.note as string | undefined) ?? null}, ${ctx.now})`),
+        ...calls.map(
+          (c) =>
+            sql`INSERT OR IGNORE INTO registration_allowlist (callsign, note, created_at) VALUES (${c}, ${(n.note as string | undefined) ?? null}, ${ctx.now})`,
+        ),
         audit(ctx.now, 'allowlist.added', null, { callsigns: calls, ...n }),
       ]);
       ctx.print(`✔ Added to allowlist: ${calls.join(', ')} (only enforced when registration mode is "allowlist").`);
@@ -509,7 +614,10 @@ async function cmdAllowlist(ctx: Ctx, sub: string | undefined, rest: string[]): 
     case 'remove': {
       if (rest.length === 0 || rest.length > 100) usage('allowlist remove <CALL>... (1–100 callsigns)');
       const calls = rest.map((c) => parseCallsignArg(c));
-      await ctx.db.exec([...calls.map((c) => sql`DELETE FROM registration_allowlist WHERE callsign = ${c}`), audit(ctx.now, 'allowlist.removed', null, { callsigns: calls, ...note(ctx) })]);
+      await ctx.db.exec([
+        ...calls.map((c) => sql`DELETE FROM registration_allowlist WHERE callsign = ${c}`),
+        audit(ctx.now, 'allowlist.removed', null, { callsigns: calls, ...note(ctx) }),
+      ]);
       ctx.print(`✔ Removed from allowlist: ${calls.join(', ')} (existing accounts are not affected; suspend them if needed).`);
       return { removed: calls };
     }
@@ -533,7 +641,8 @@ async function cmdSettings(ctx: Ctx, sub: string | undefined, rest: string[]): P
     }
     const out: Record<string, unknown> = {};
     for (const [k, v] of all) out[k] = v;
-    for (const [k, v] of Object.entries(out)) ctx.print(`${k} = ${k === 'game.defaultRules' ? '(rules object; use "settings get game.defaultRules")' : JSON.stringify(v)}`);
+    for (const [k, v] of Object.entries(out))
+      ctx.print(`${k} = ${k === 'game.defaultRules' ? '(rules object; use "settings get game.defaultRules")' : JSON.stringify(v)}`);
     if (all.size === 0) ctx.print('(no settings stored; defaults apply)');
     return out;
   }
@@ -575,7 +684,10 @@ async function cmdSessions(ctx: Ctx, sub: string | undefined, rest: string[]): P
   const call = parseCallsignArg(rest[0]);
   const p = await findPlayer(ctx, call);
   const live = (await ctx.db.first<{ n: number }>(sql`SELECT COUNT(*) AS n FROM sessions WHERE player_id = ${p.id} AND revoked_at IS NULL`))?.n ?? 0;
-  await ctx.db.exec([sql`UPDATE sessions SET revoked_at = ${ctx.now} WHERE player_id = ${p.id} AND revoked_at IS NULL`, audit(ctx.now, 'sessions.revoked', call, { count: live, ...note(ctx) })]);
+  await ctx.db.exec([
+    sql`UPDATE sessions SET revoked_at = ${ctx.now} WHERE player_id = ${p.id} AND revoked_at IS NULL`,
+    audit(ctx.now, 'sessions.revoked', call, { count: live, ...note(ctx) }),
+  ]);
   ctx.print(`✔ ${live} session(s) of ${call} revoked. Their access key still works; issue a recovery code if the key itself may be compromised.`);
   return { revoked: live };
 }
@@ -584,7 +696,11 @@ async function cmdSessions(ctx: Ctx, sub: string | undefined, rest: string[]): P
 // Games
 
 /** Mirrors Worker `buildGameCreation` (INSERT OR IGNORE + seed-guarded machine insert). */
-export async function buildGameCreationSql(monthId: string, rulesTemplate: GameRules, now: number): Promise<{ statements: string[]; seed: string; commitment: string; hash: string }> {
+export async function buildGameCreationSql(
+  monthId: string,
+  rulesTemplate: GameRules,
+  now: number,
+): Promise<{ statements: string[]; seed: string; commitment: string; hash: string }> {
   const window = monthWindow(monthId);
   if (!window) throw new Error(`Invalid month ${monthId}`);
   const rules: GameRules = { ...rulesTemplate, engineVersion: ENGINE_VERSION, rulesVersion: RULES_VERSION };
@@ -662,17 +778,25 @@ export async function verifyGame(ctx: Ctx, g: GameRow): Promise<VerifyReport> {
   ]);
   const fleet = fleetFromRows(fleetRows!);
   const qsos = groupQsos(qsoRows!);
-  const stored = storedRows as (Record<string, unknown> & { player_id: number; callsign: string; status: string; eligible_qsos: number; final_rank: number | null })[];
+  const stored = storedRows as (Record<string, unknown> & {
+    player_id: number;
+    callsign: string;
+    status: string;
+    eligible_qsos: number;
+    final_rank: number | null;
+  })[];
   const players = new Map<number, { callsign: string; status: string }>();
   for (const r of stored) players.set(r.player_id, { callsign: r.callsign, status: r.status });
   const missing = [...qsos.keys()].filter((id) => !players.has(id));
   if (missing.length > 0) {
-    const rows = await ctx.db.query<{ id: number; callsign: string; status: string }>(`SELECT id, callsign, status FROM players WHERE id IN (${missing.map(Number).join(',')})`);
+    const rows = await ctx.db.query<{ id: number; callsign: string; status: string }>(
+      `SELECT id, callsign, status FROM players WHERE id IN (${missing.map(Number).join(',')})`,
+    );
     for (const r of rows) players.set(r.id, { callsign: r.callsign, status: r.status });
   }
 
   // Fleet integrity: the stored layout must equal generateFleet(seed, rules) and match the commitment.
-  let layoutOk = false;
+  let layoutOk: boolean;
   try {
     layoutOk = JSON.stringify(generateFleet(g.fleet_seed, rules)) === JSON.stringify(fleet);
   } catch {
@@ -708,7 +832,8 @@ export async function verifyGame(ctx: Ctx, g: GameRow): Promise<VerifyReport> {
       if ((s[col] ?? null) !== (r[k] ?? null)) differences.push({ player: info.callsign, playerId: pid, field: col, stored: s[col], recomputed: r[k] });
     }
     const ach = JSON.stringify(r.achievements);
-    if (s.achievements_json !== ach) differences.push({ player: info.callsign, playerId: pid, field: 'achievements_json', stored: s.achievements_json, recomputed: ach });
+    if (s.achievements_json !== ach)
+      differences.push({ player: info.callsign, playerId: pid, field: 'achievements_json', stored: s.achievements_json, recomputed: ach });
   }
 
   // Completed games: stored final ranks must follow from the stored metrics of ranked rows.
@@ -726,16 +851,28 @@ export async function verifyGame(ctx: Ctx, g: GameRow): Promise<VerifyReport> {
       (a, b) => ((a.r.display_callsign as string) < (b.r.display_callsign as string) ? -1 : 1),
     );
     for (const e of expect) {
-      if (e.r.final_rank !== e.rank) differences.push({ player: e.r.callsign, playerId: e.r.player_id, field: 'final_rank', stored: e.r.final_rank, recomputed: e.rank });
+      if (e.r.final_rank !== e.rank)
+        differences.push({ player: e.r.callsign, playerId: e.r.player_id, field: 'final_rank', stored: e.r.final_rank, recomputed: e.rank });
     }
   }
   if (!layoutOk) differences.push({ player: '-', playerId: 0, field: 'fleet_layout', stored: 'machines', recomputed: 'generateFleet(seed, rules) differs' });
-  if (!commitmentOk) differences.push({ player: '-', playerId: 0, field: 'fleet_commitment', stored: g.fleet_commitment, recomputed: 'commitment of stored fleet differs' });
-  return { gameId: g.id, state: gameState(g, ctx.now), verified: differences.length === 0, playersChecked: checked, differences, notReplayable, fleet: { commitmentOk, layoutOk } };
+  if (!commitmentOk)
+    differences.push({ player: '-', playerId: 0, field: 'fleet_commitment', stored: g.fleet_commitment, recomputed: 'commitment of stored fleet differs' });
+  return {
+    gameId: g.id,
+    state: gameState(g, ctx.now),
+    verified: differences.length === 0,
+    playersChecked: checked,
+    differences,
+    notReplayable,
+    fleet: { commitmentOk, layoutOk },
+  };
 }
 
 function printVerify(ctx: Ctx, rep: VerifyReport): void {
-  ctx.print(`Game ${rep.gameId} (${rep.state}): ${rep.playersChecked} player(s) replayed; fleet commitment ${rep.fleet.commitmentOk ? 'OK' : 'MISMATCH'}, layout ${rep.fleet.layoutOk ? 'OK' : 'MISMATCH'}.`);
+  ctx.print(
+    `Game ${rep.gameId} (${rep.state}): ${rep.playersChecked} player(s) replayed; fleet commitment ${rep.fleet.commitmentOk ? 'OK' : 'MISMATCH'}, layout ${rep.fleet.layoutOk ? 'OK' : 'MISMATCH'}.`,
+  );
   for (const n of rep.notReplayable) ctx.print(`  not replayable (${n.reason}): ${n.player}`);
   if (rep.differences.length === 0) ctx.print('✔ Stored results match the replay exactly.');
   else {
@@ -786,7 +923,13 @@ async function cmdGame(ctx: Ctx, sub: string | undefined, rest: string[]): Promi
         rulesHash: g.rules_hash,
         fleetCommitment: g.fleet_commitment,
         fleetRevealed: g.fleet_revealed === 1,
-        rules: { qsoAllowance: rules.qsoAllowance, fleet: rules.fleet.map((m) => `${m.name} (${m.length})`), scoring: rules.scoring, submissionGraceDays: rules.submissionGraceDays, region: rules.region?.id },
+        rules: {
+          qsoAllowance: rules.qsoAllowance,
+          fleet: rules.fleet.map((m) => `${m.name} (${m.length})`),
+          scoring: rules.scoring,
+          submissionGraceDays: rules.submissionGraceDays,
+          region: rules.region?.id,
+        },
         qsos: c?.qsos ?? 0,
         playersWithQsos: c?.players ?? 0,
         resultRows: c?.results ?? 0,
@@ -795,7 +938,9 @@ async function cmdGame(ctx: Ctx, sub: string | undefined, rest: string[]): Promi
       if (ctx.args.flags['show-fleet'] === true) {
         const secret = g.fleet_revealed !== 1;
         if (secret) {
-          ctx.warn(`WARNING: the fleet of ${id} is SECRET until the game is completed. Do not share or screenshot this output; anyone who sees it can win unfairly.`);
+          ctx.warn(
+            `WARNING: the fleet of ${id} is SECRET until the game is completed. Do not share or screenshot this output; anyone who sees it can win unfairly.`,
+          );
           await ctx.db.exec([audit(ctx.now, 'game.fleet_inspected', id, note(ctx))]);
         }
         const fleet = await loadFleet(ctx, id);
@@ -825,7 +970,11 @@ async function cmdGame(ctx: Ctx, sub: string | undefined, rest: string[]): Promi
       await ctx.db.exec(built.statements);
       const after = await getGame(ctx, id);
       const created = after?.fleet_seed === built.seed;
-      ctx.print(created ? `✔ Game ${id} prepared. Rules hash ${built.hash}, fleet commitment ${built.commitment}.` : `Game ${id} was created concurrently by the Worker; nothing changed.`);
+      ctx.print(
+        created
+          ? `✔ Game ${id} prepared. Rules hash ${built.hash}, fleet commitment ${built.commitment}.`
+          : `Game ${id} was created concurrently by the Worker; nothing changed.`,
+      );
       return { created, id, rulesHash: built.hash, fleetCommitment: built.commitment };
     }
     case 'regenerate': {
@@ -871,7 +1020,8 @@ async function cmdGame(ctx: Ctx, sub: string | undefined, rest: string[]): Promi
     }
     case 'verify':
     case 'replay-verify': {
-      const ids = ctx.args.flags.all === true ? (await ctx.db.query<{ id: string }>('SELECT id FROM games ORDER BY id')).map((r) => r.id) : [parseGameIdArg(rest[0])];
+      const ids =
+        ctx.args.flags.all === true ? (await ctx.db.query<{ id: string }>('SELECT id FROM games ORDER BY id')).map((r) => r.id) : [parseGameIdArg(rest[0])];
       const reports: VerifyReport[] = [];
       for (const id of ids) {
         const rep = await verifyGame(ctx, await requireGame(ctx, id));
@@ -887,7 +1037,9 @@ async function cmdGame(ctx: Ctx, sub: string | undefined, rest: string[]): Promi
     case 'dispute':
       return dispute(ctx, parseGameIdArg(rest[0]), parseCallsignArg(rest[1]));
     default:
-      return usage('game list|inspect <ID> [--show-fleet]|prepare [ID]|regenerate <ID>|finalise <ID> [--allow-early]|rebuild <ID>|verify <ID>|dispute <ID> <CALL>');
+      return usage(
+        'game list|inspect <ID> [--show-fleet]|prepare [ID]|regenerate <ID>|finalise <ID> [--allow-early]|rebuild <ID>|verify <ID>|dispute <ID> <CALL>',
+      );
   }
 }
 
@@ -899,7 +1051,8 @@ async function finaliseGame(ctx: Ctx, id: string): Promise<unknown> {
     return { changed: false };
   }
   const early = ctx.now < g.submission_closes_at;
-  if (early && ctx.args.flags['allow-early'] !== true) refuse('SUBMISSION_WINDOW_OPEN', `Submissions for ${id} are open until ${iso(g.submission_closes_at)}. Use --allow-early to finalise anyway.`);
+  if (early && ctx.args.flags['allow-early'] !== true)
+    refuse('SUBMISSION_WINDOW_OPEN', `Submissions for ${id} are open until ${iso(g.submission_closes_at)}. Use --allow-early to finalise anyway.`);
   const rep = await verifyGame(ctx, g);
   if (!rep.verified) {
     printVerify(ctx, rep);
@@ -907,9 +1060,19 @@ async function finaliseGame(ctx: Ctx, id: string): Promise<unknown> {
     ctx.print('✖ Not finalised: stored results differ from the replay. Run "game rebuild" first, then retry.');
     return { changed: false, verify: rep };
   }
-  ctx.warn(`${targetLine(ctx.target)}\nFinalising ${id} freezes its standings permanently${early ? ' and STOPS ACCEPTING IMPORTS before the submission window closes' : ''}.`);
+  ctx.warn(
+    `${targetLine(ctx.target)}\nFinalising ${id} freezes its standings permanently${early ? ' and STOPS ACCEPTING IMPORTS before the submission window closes' : ''}.`,
+  );
   await confirmTyped(ctx.args, id, `Finalise ${id}?`);
-  const rows = await ctx.db.query<{ player_id: number; callsign: string; score: number; machines_destroyed: number; hits: number; qsos_to_final_score: number | null; last_scoring_at: number | null }>(
+  const rows = await ctx.db.query<{
+    player_id: number;
+    callsign: string;
+    score: number;
+    machines_destroyed: number;
+    hits: number;
+    qsos_to_final_score: number | null;
+    last_scoring_at: number | null;
+  }>(
     sql`SELECT r.player_id, p.callsign, r.score, r.machines_destroyed, r.hits, r.qsos_to_final_score, r.last_scoring_at
           FROM game_results r JOIN players p ON p.id = r.player_id
          WHERE r.game_id = ${id} AND r.eligible_qsos > 0 AND p.status = 'active'`,
@@ -921,7 +1084,8 @@ async function finaliseGame(ctx: Ctx, id: string): Promise<unknown> {
   const rules = JSON.parse(g.rules_json) as GameRules;
   const open = sql`(SELECT finalised_at FROM games WHERE id = ${id}) IS NULL`;
   await ctx.db.exec([
-    sql`UPDATE game_results SET final_rank = NULL, display_callsign = (SELECT callsign FROM players WHERE players.id = game_results.player_id) WHERE game_id = ${id} AND ` + open,
+    sql`UPDATE game_results SET final_rank = NULL, display_callsign = (SELECT callsign FROM players WHERE players.id = game_results.player_id) WHERE game_id = ${id} AND ` +
+      open,
     ...ranked.map((r) => sql`UPDATE game_results SET final_rank = ${r.rank} WHERE game_id = ${id} AND player_id = ${r.player_id} AND ` + open),
     sql`UPDATE games SET finalised_at = ${ctx.now}, fleet_revealed = ${rules.revealFleetOnCompletion ? 1 : 0} WHERE id = ${id} AND finalised_at IS NULL`,
     audit(ctx.now, 'game.finalise', id, { players: ranked.length, early, ...note(ctx) }),
@@ -936,7 +1100,11 @@ async function dispute(ctx: Ctx, id: string, call: string): Promise<unknown> {
   const g = await requireGame(ctx, id);
   const p = await findPlayer(ctx, call);
   const rules = JSON.parse(g.rules_json) as GameRules;
-  const [fleetRows, qsoRows, storedRows] = await ctx.db.queryMany([fleetSql(id), qsosSql(id, p.id), sql`SELECT * FROM game_results WHERE game_id = ${id} AND player_id = ${p.id}`]);
+  const [fleetRows, qsoRows, storedRows] = await ctx.db.queryMany([
+    fleetSql(id),
+    qsosSql(id, p.id),
+    sql`SELECT * FROM game_results WHERE game_id = ${id} AND player_id = ${p.id}`,
+  ]);
   const fleet = fleetFromRows(fleetRows!);
   const qsos = groupQsos(qsoRows!).get(p.id) ?? [];
   const r = compute(g, rules, fleet, qsos);
@@ -953,12 +1121,20 @@ async function dispute(ctx: Ctx, id: string, call: string): Promise<unknown> {
     points: o.points,
     destroyed: o.destroyedOrdinal !== undefined ? (fleet.find((m) => m.ordinal === o.destroyedOrdinal)?.name ?? o.destroyedOrdinal) : '',
   }));
-  ctx.print(`Dispute record for ${call} in ${id} (${gameState(g, ctx.now)}). Allowance ${rules.qsoAllowance}; ${qsos.length} stored QSO(s), ${r.eligibleQsos} eligible, ${r.consumedQsos} consumed.`);
+  ctx.print(
+    `Dispute record for ${call} in ${id} (${gameState(g, ctx.now)}). Allowance ${rules.qsoAllowance}; ${qsos.length} stored QSO(s), ${r.eligibleQsos} eligible, ${r.consumedQsos} consumed.`,
+  );
   ctx.print('This is a replay of the logged data the player submitted. War Machines does not and cannot verify that any contact took place on the air.');
-  if (qsos.length === 0 && stored && g.finalised_at !== null) ctx.print('No raw QSOs are retained for this player/game (retention or deletion); only the final standing below remains.');
+  if (qsos.length === 0 && stored && g.finalised_at !== null)
+    ctx.print('No raw QSOs are retained for this player/game (retention or deletion); only the final standing below remains.');
   ctx.print(table(rows));
-  ctx.print(`Recomputed: score ${r.score}, hits ${r.hits}, destroyed ${r.machinesDestroyed}, unique shots ${r.uniqueShots}, duplicates ${r.duplicateSquareContacts}, missing locator ${r.missingLocator}, off board ${r.outOfBoard}.`);
-  if (stored) ctx.print(`Stored:     score ${stored.score}, hits ${stored.hits}, destroyed ${stored.machines_destroyed}${stored.final_rank !== null ? `, final rank ${stored.final_rank}` : ''}.`);
+  ctx.print(
+    `Recomputed: score ${r.score}, hits ${r.hits}, destroyed ${r.machinesDestroyed}, unique shots ${r.uniqueShots}, duplicates ${r.duplicateSquareContacts}, missing locator ${r.missingLocator}, off board ${r.outOfBoard}.`,
+  );
+  if (stored)
+    ctx.print(
+      `Stored:     score ${stored.score}, hits ${stored.hits}, destroyed ${stored.machines_destroyed}${stored.final_rank !== null ? `, final rank ${stored.final_rank}` : ''}.`,
+    );
   if (stored && qsos.length > 0 && (stored.score !== r.score || stored.hits !== r.hits)) {
     ctx.print('✖ Stored result differs from the replay; investigate with "game verify".');
     ctx.exitCode = EXIT.DIFFERENCES;
@@ -981,7 +1157,9 @@ async function cmdRetention(ctx: Ctx, sub: string | undefined): Promise<unknown>
                (SELECT COUNT(*) FROM credentials WHERE kind = 'recovery_code' AND revoked_at IS NULL AND used_at IS NULL AND expires_at < ${ctx.now}) AS codes`,
   );
   ctx.print(`Retention: raw QSOs of completed games that ended before ${iso(cutoff)} (${months} months) are deleted; final standings are kept.`);
-  ctx.print(`Would remove: ${counts?.qsos ?? 0} QSO(s), ${counts?.sessions ?? 0} old session(s), ${counts?.rate ?? 0} rate-limit bucket(s); expire ${counts?.codes ?? 0} recovery code(s).`);
+  ctx.print(
+    `Would remove: ${counts?.qsos ?? 0} QSO(s), ${counts?.sessions ?? 0} old session(s), ${counts?.rate ?? 0} rate-limit bucket(s); expire ${counts?.codes ?? 0} recovery code(s).`,
+  );
   if ((counts?.qsos ?? 0) > 0) {
     ctx.warn(`${targetLine(ctx.target)}\nAffected completed games become "not replayable" for disputes (ADR-0013).`);
     await confirmYes(ctx.args, 'Apply retention now?');
@@ -999,7 +1177,14 @@ async function cmdRetention(ctx: Ctx, sub: string | undefined): Promise<unknown>
     qsosDeleted += changes;
     if (changes === 0) break;
   }
-  const summary = { cutoff: iso(cutoff), months, qsosDeleted, sessionsDeleted: counts?.sessions ?? 0, rateLimitsDeleted: counts?.rate ?? 0, recoveryCodesExpired: counts?.codes ?? 0 };
+  const summary = {
+    cutoff: iso(cutoff),
+    months,
+    qsosDeleted,
+    sessionsDeleted: counts?.sessions ?? 0,
+    rateLimitsDeleted: counts?.rate ?? 0,
+    recoveryCodesExpired: counts?.codes ?? 0,
+  };
   await ctx.db.exec([audit(ctx.now, 'retention.applied', null, summary)]);
   ctx.print(`✔ Retention applied: ${qsosDeleted} QSO(s) deleted.`);
   return summary;
@@ -1013,7 +1198,9 @@ async function cmdAudit(ctx: Ctx, sub: string | undefined): Promise<unknown> {
   const rows = await ctx.db.query<{ id: number; at: number; actor: string; action: string; subject: string | null; details_json: string }>(
     sql`SELECT id, at, actor, action, subject, details_json FROM audit_log WHERE action LIKE ${action} AND (${actor} IS NULL OR actor = ${actor}) ORDER BY at DESC, id DESC LIMIT ${limit}`,
   );
-  ctx.print(table(rows.map((r) => ({ id: r.id, at: iso(r.at), actor: r.actor, action: r.action, subject: r.subject ?? '', details: r.details_json.slice(0, 120) }))));
+  ctx.print(
+    table(rows.map((r) => ({ id: r.id, at: iso(r.at), actor: r.actor, action: r.action, subject: r.subject ?? '', details: r.details_json.slice(0, 120) }))),
+  );
   return rows.map((r) => ({ ...r, details: JSON.parse(r.details_json) as unknown }));
 }
 

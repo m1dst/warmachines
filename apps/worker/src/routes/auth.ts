@@ -18,10 +18,22 @@ function parseCallsign(o: Record<string, unknown>): string {
 }
 
 async function principalFor(db: D1Database, callsign: string, expiresAt: number): Promise<Principal> {
-  const p = await db.prepare('SELECT id, callsign, status FROM players WHERE callsign = ?1').bind(callsign).first<{ id: number; callsign: string; status: string }>();
+  const p = await db
+    .prepare('SELECT id, callsign, status FROM players WHERE callsign = ?1')
+    .bind(callsign)
+    .first<{ id: number; callsign: string; status: string }>();
   if (!p) throw new ApiError('INTERNAL_ERROR', 'Player not found after write');
-  const aliases = await db.prepare("SELECT callsign FROM player_aliases WHERE player_id = ?1 AND status = 'approved' ORDER BY callsign").bind(p.id).all<{ callsign: string }>();
-  return { playerId: p.id, callsign: p.callsign, aliases: aliases.results.map((a) => a.callsign), status: p.status === 'suspended' ? 'suspended' : 'active', sessionExpiresAt: isoUtc(expiresAt) };
+  const aliases = await db
+    .prepare("SELECT callsign FROM player_aliases WHERE player_id = ?1 AND status = 'approved' ORDER BY callsign")
+    .bind(p.id)
+    .all<{ callsign: string }>();
+  return {
+    playerId: p.id,
+    callsign: p.callsign,
+    aliases: aliases.results.map((a) => a.callsign),
+    status: p.status === 'suspended' ? 'suspended' : 'active',
+    sessionExpiresAt: isoUtc(expiresAt),
+  };
 }
 
 async function register(c: RequestContext): Promise<Response> {
@@ -42,7 +54,8 @@ async function register(c: RequestContext): Promise<Response> {
   )
     .bind(callsign)
     .first();
-  if (clash) throw new ApiError('CALLSIGN_TAKEN', 'This callsign is already registered. Sign in with your access key, or ask your organiser for a recovery code.');
+  if (clash)
+    throw new ApiError('CALLSIGN_TAKEN', 'This callsign is already registered. Sign in with your access key, or ask your organiser for a recovery code.');
 
   const key = generateAccessKey();
   const verifier = (await accessKeyVerifier(key.raw))!;
@@ -51,7 +64,11 @@ async function register(c: RequestContext): Promise<Response> {
     // One transaction: the UNIQUE(callsign) constraint makes concurrent claims atomic.
     await c.env.DB.batch([
       c.env.DB.prepare('INSERT INTO players (callsign, status, created_at, updated_at) VALUES (?1, ?2, ?3, ?3)').bind(callsign, 'active', c.now),
-      c.env.DB.prepare("INSERT INTO credentials (player_id, kind, verifier, created_at) SELECT id, 'access_key', ?2, ?3 FROM players WHERE callsign = ?1").bind(callsign, verifier, c.now),
+      c.env.DB.prepare("INSERT INTO credentials (player_id, kind, verifier, created_at) SELECT id, 'access_key', ?2, ?3 FROM players WHERE callsign = ?1").bind(
+        callsign,
+        verifier,
+        c.now,
+      ),
       session.stmt,
       auditStatement(c.env.DB, c.now, 'system', 'player.register', callsign),
     ]);
@@ -123,7 +140,9 @@ async function recover(c: RequestContext): Promise<Response> {
     db.prepare('UPDATE credentials SET used_at = ?2 WHERE id = ?1 AND used_at IS NULL').bind(row.credential_id, c.now),
     db.prepare("UPDATE credentials SET revoked_at = ?2 WHERE player_id = ?1 AND kind = 'access_key' AND revoked_at IS NULL").bind(row.player_id, c.now),
     db.prepare('UPDATE sessions SET revoked_at = ?2 WHERE player_id = ?1 AND revoked_at IS NULL').bind(row.player_id, c.now),
-    db.prepare("INSERT INTO credentials (player_id, kind, verifier, created_at, created_by) VALUES (?1, 'access_key', ?2, ?3, 'recovery')").bind(row.player_id, newVerifier, c.now),
+    db
+      .prepare("INSERT INTO credentials (player_id, kind, verifier, created_at, created_by) VALUES (?1, 'access_key', ?2, ?3, 'recovery')")
+      .bind(row.player_id, newVerifier, c.now),
     session.stmt,
     auditStatement(db, c.now, `player:${row.player_id}`, 'credential.recovered', callsign),
   ]);

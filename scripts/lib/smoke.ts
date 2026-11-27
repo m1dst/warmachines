@@ -86,7 +86,11 @@ export async function runSmoke(base: string, expect: { clubName?: string; versio
     return 'anonymous session reported';
   });
   await check('CSRF protection', async () => {
-    const r = await fetchRetry(`${base}/api/v1/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example' }, body: '{}' });
+    const r = await fetchRetry(`${base}/api/v1/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example' },
+      body: '{}',
+    });
     if (r.status !== 403) throw new Error(`cross-origin POST returned ${r.status}`);
     return 'cross-origin POST rejected';
   });

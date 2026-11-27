@@ -1,7 +1,17 @@
 /** One-time access key reveal. The key is never stored by the app; the member must save it. */
 import { useEffect, useRef, useState } from 'react';
 
-export function KeyDialog({ callsign, accessKey, onConfirm, title = 'Your access key' }: { callsign: string; accessKey: string; onConfirm: () => void; title?: string }) {
+export function KeyDialog({
+  callsign,
+  accessKey,
+  onConfirm,
+  title = 'Your access key',
+}: {
+  callsign: string;
+  accessKey: string;
+  onConfirm: () => void;
+  title?: string;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   const [saved, setSaved] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -31,8 +41,8 @@ export function KeyDialog({ callsign, accessKey, onConfirm, title = 'Your access
         {title}
       </h2>
       <p id="key-desc">
-        This is shown <strong>only once</strong>. Save it now — you need it with your callsign <strong>{callsign}</strong> to sign in on another device. The club cannot read it back; a lost key
-        needs organiser recovery.
+        This is shown <strong>only once</strong>. Save it now — you need it with your callsign <strong>{callsign}</strong> to sign in on another device. The
+        club cannot read it back; a lost key needs organiser recovery.
       </p>
       <p className="key" data-testid="access-key">
         {accessKey}

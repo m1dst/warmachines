@@ -84,7 +84,7 @@ export function Board({ rules, cells, caption, initialGeo = true, compact = fals
   const move = (e: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const r = Math.floor(index / cols);
     const c = index % cols;
-    let next = index;
+    let next: number;
     if (e.key === 'ArrowRight') next = r * cols + Math.min(cols - 1, c + 1);
     else if (e.key === 'ArrowLeft') next = r * cols + Math.max(0, c - 1);
     else if (e.key === 'ArrowDown') next = Math.min(rows - 1, r + 1) * cols + c;
@@ -151,7 +151,11 @@ export function Board({ rules, cells, caption, initialGeo = true, compact = fals
               </>
             ) : null}
           </svg>
-          <div className="board__grid" role="grid" aria-label={`${caption}. ${cols} columns A to ${columnLabel(cols - 1)}, ${rows} rows. Use arrow keys to move and Enter for details.`}>
+          <div
+            className="board__grid"
+            role="grid"
+            aria-label={`${caption}. ${cols} columns A to ${columnLabel(cols - 1)}, ${rows} rows. Use arrow keys to move and Enter for details.`}
+          >
             {Array.from({ length: rows }, (_, r) => (
               <div className="board__row" role="row" key={r}>
                 {Array.from({ length: cols }, (_, c) => {

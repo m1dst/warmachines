@@ -54,7 +54,12 @@ export async function checkLimit(c: RequestContext, spec: LimitSpec, key: string
     .first<{ count: number }>();
   if (row && row.count >= spec.limit) {
     const retryAfter = ws + spec.windowSeconds - c.now;
-    throw new ApiError('RATE_LIMITED', 'Too many attempts. Please wait and try again.', { retryAfterSeconds: retryAfter }, { 'Retry-After': String(retryAfter) });
+    throw new ApiError(
+      'RATE_LIMITED',
+      'Too many attempts. Please wait and try again.',
+      { retryAfterSeconds: retryAfter },
+      { 'Retry-After': String(retryAfter) },
+    );
   }
 }
 
@@ -80,7 +85,7 @@ export async function verifyTurnstile(c: RequestContext, token: string | undefin
   form.append('secret', secret);
   form.append('response', token);
   form.append('remoteip', clientIp(c));
-  let ok = false;
+  let ok: boolean;
   try {
     const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body: form });
     ok = res.ok && ((await res.json()) as { success?: boolean }).success === true;
@@ -90,7 +95,14 @@ export async function verifyTurnstile(c: RequestContext, token: string | undefin
   if (!ok) throw new ApiError('TURNSTILE_FAILED', 'Human verification failed. Please try again.');
 }
 
-export function auditStatement(db: D1Database, now: number, actor: string, action: string, subject: string | null, details: Record<string, unknown> = {}): D1PreparedStatement {
+export function auditStatement(
+  db: D1Database,
+  now: number,
+  actor: string,
+  action: string,
+  subject: string | null,
+  details: Record<string, unknown> = {},
+): D1PreparedStatement {
   return db
     .prepare('INSERT INTO audit_log (at, actor, action, subject, details_json) VALUES (?1, ?2, ?3, ?4, ?5)')
     .bind(now, actor, action, subject, JSON.stringify(details));

@@ -1,15 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { monthWindow } from '@war-machines/shared';
 import type { GameRules } from '@war-machines/shared';
-import {
-  DEFAULT_RULES,
-  type EngineQso,
-  type FleetMachine,
-  computePlayerResult,
-  playerBoard,
-  rankResults,
-  sortEligibleQsos,
-} from '../src/index.js';
+import { DEFAULT_RULES, type EngineQso, type FleetMachine, computePlayerResult, playerBoard, rankResults, sortEligibleQsos } from '../src/index.js';
 
 const WINDOW = monthWindow('2026-11')!;
 const T0 = WINDOW.start;
@@ -30,12 +22,7 @@ function loc(idx: number): string {
   const row = Math.floor(idx / 10);
   const lon = 2 + col * 2 + 180;
   const lat = 53 - row - 1 + 90;
-  return (
-    String.fromCharCode(65 + Math.floor(lon / 20)) +
-    String.fromCharCode(65 + Math.floor(lat / 10)) +
-    Math.floor((lon % 20) / 2) +
-    (lat % 10)
-  );
+  return String.fromCharCode(65 + Math.floor(lon / 20)) + String.fromCharCode(65 + Math.floor(lat / 10)) + Math.floor((lon % 20) / 2) + (lat % 10);
 }
 
 let seq = 0;
@@ -67,9 +54,7 @@ describe('chronological allowance', () => {
     // every permutation gives byte-identical results
     const perms = [qsos.slice().reverse(), [qsos[2]!, qsos[0]!, qsos[4]!, qsos[1]!, qsos[3]!]];
     for (const p of perms) {
-      expect(JSON.stringify(computePlayerResult({ qsos: p, rules: r, fleet: FLEET, window: WINDOW }))).toBe(
-        JSON.stringify(base),
-      );
+      expect(JSON.stringify(computePlayerResult({ qsos: p, rules: r, fleet: FLEET, window: WINDOW }))).toBe(JSON.stringify(base));
     }
   });
 
@@ -215,7 +200,13 @@ describe('ranking', () => {
     ]);
   });
   it('shares ranks for exact ties (competition ranking 1,1,3)', () => {
-    const ranked = rankResults([e('x', 5, 1, 2, 10, 100), e('y', 5, 1, 2, 10, 100), e('z', 1, 0, 1, 3, 50), e('w', 0, 0, 0, null, null), e('v', 0, 0, 0, null, null)]);
+    const ranked = rankResults([
+      e('x', 5, 1, 2, 10, 100),
+      e('y', 5, 1, 2, 10, 100),
+      e('z', 1, 0, 1, 3, 50),
+      e('w', 0, 0, 0, null, null),
+      e('v', 0, 0, 0, null, null),
+    ]);
     expect(ranked.map((r) => r.rank)).toEqual([1, 1, 3, 4, 4]);
   });
 });

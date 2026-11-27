@@ -14,7 +14,8 @@ export function Welcome() {
           <p className="eyebrow">{config?.clubName ?? 'War Machines'} · monthly FT8 competition</p>
           <h1 tabIndex={-1}>Hunt the hidden fleet with your FT8 contacts</h1>
           <p className="lead">
-            Every contacted station's Maidenhead square is a shot on a shared 10×10 battlefield over Europe. Find and destroy the enemy war machines before the month runs out.
+            Every contacted station's Maidenhead square is a shot on a shared 10×10 battlefield over Europe. Find and destroy the enemy war machines before the
+            month runs out.
           </p>
           <div className="row">
             {principal ? (
@@ -39,7 +40,8 @@ export function Welcome() {
           </div>
           {currentGame ? (
             <p className="small muted">
-              Current battle: <strong>{currentGame.name}</strong> · ends {utc(currentGame.endsAt)} · uploads accepted until {utc(currentGame.submissionClosesAt)} · {currentGame.playerCount} operators in action
+              Current battle: <strong>{currentGame.name}</strong> · ends {utc(currentGame.endsAt)} · uploads accepted until{' '}
+              {utc(currentGame.submissionClosesAt)} · {currentGame.playerCount} operators in action
             </p>
           ) : null}
         </div>
@@ -55,15 +57,23 @@ export function Welcome() {
         <ol className="cards">
           <li className="card">
             <h3>1 · Operate FT8</h3>
-            <p>Make FT8 contacts as usual during the calendar month (UTC). The earliest {rules?.qsoAllowance ?? 250} FT8 QSOs of the month are your ammunition.</p>
+            <p>
+              Make FT8 contacts as usual during the calendar month (UTC). The earliest {rules?.qsoAllowance ?? 250} FT8 QSOs of the month are your ammunition.
+            </p>
           </li>
           <li className="card">
             <h3>2 · Upload your ADIF</h3>
-            <p>Drop your log in the browser. It's parsed locally; only this month's FT8 contacts are sent. Upload again whenever you like — duplicates never count twice.</p>
+            <p>
+              Drop your log in the browser. It's parsed locally; only this month's FT8 contacts are sent. Upload again whenever you like — duplicates never
+              count twice.
+            </p>
           </li>
           <li className="card">
             <h3>3 · Reveal the board</h3>
-            <p>Each new on-board locator square fires one shot. Hits score {rules?.scoring.hitPoints ?? 1} point; destroying a whole machine adds {rules?.scoring.destroyBonus ?? 5}.</p>
+            <p>
+              Each new on-board locator square fires one shot. Hits score {rules?.scoring.hitPoints ?? 1} point; destroying a whole machine adds{' '}
+              {rules?.scoring.destroyBonus ?? 5}.
+            </p>
           </li>
         </ol>
       </section>

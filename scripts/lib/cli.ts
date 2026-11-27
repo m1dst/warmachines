@@ -80,7 +80,8 @@ export function targetLine(t: TargetInfo): string {
 
 /** Reads one line from the terminal. Refuses when stdin is not interactive. */
 export async function ask(question: string): Promise<string> {
-  if (!process.stdin.isTTY) throw new CliError('CONFIRMATION_REQUIRED', `${question.trim()} — no interactive terminal; pass the value with a flag instead.`, EXIT.REFUSED);
+  if (!process.stdin.isTTY)
+    throw new CliError('CONFIRMATION_REQUIRED', `${question.trim()} — no interactive terminal; pass the value with a flag instead.`, EXIT.REFUSED);
   const rl = createInterface({ input: process.stdin, output: process.stderr });
   try {
     return await new Promise<string>((res) => rl.question(question, res));
@@ -91,7 +92,8 @@ export async function ask(question: string): Promise<string> {
 
 /** Reads a line without echoing it (passphrases). */
 export async function askHidden(question: string): Promise<string> {
-  if (!process.stdin.isTTY) throw new CliError('PASSPHRASE_REQUIRED', 'No interactive terminal for the passphrase prompt; set WM_BACKUP_PASSPHRASE.', EXIT.USAGE);
+  if (!process.stdin.isTTY)
+    throw new CliError('PASSPHRASE_REQUIRED', 'No interactive terminal for the passphrase prompt; set WM_BACKUP_PASSPHRASE.', EXIT.USAGE);
   process.stderr.write(question);
   const muted = new Writable({ write: (_c, _e, cb) => cb() });
   const rl = createInterface({ input: process.stdin, output: muted, terminal: true });
@@ -146,6 +148,10 @@ export function table(rows: Record<string, unknown>[], columns?: string[]): stri
   const cols = columns ?? Object.keys(rows[0]!);
   const cell = (v: unknown) => (v === null || v === undefined ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v));
   const widths = cols.map((c) => Math.max(c.length, ...rows.map((r) => cell(r[c]).length)));
-  const line = (vals: string[]) => vals.map((v, i) => v.padEnd(widths[i]!)).join('  ').trimEnd();
+  const line = (vals: string[]) =>
+    vals
+      .map((v, i) => v.padEnd(widths[i]!))
+      .join('  ')
+      .trimEnd();
   return [line(cols), line(widths.map((w) => '-'.repeat(w))), ...rows.map((r) => line(cols.map((c) => cell(r[c]))))].join('\n');
 }

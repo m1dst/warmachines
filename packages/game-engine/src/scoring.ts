@@ -71,25 +71,14 @@ export interface PlayerResult {
 
 /** Stable total order: (qsoAt, workedCallsign, band, fingerprint). Returns a new array. */
 export function sortEligibleQsos<T extends EngineQso>(qsos: readonly T[]): T[] {
-  return [...qsos].sort(
-    (a, b) =>
-      a.qsoAt - b.qsoAt ||
-      cmp(a.workedCallsign, b.workedCallsign) ||
-      cmp(a.band, b.band) ||
-      cmp(a.fingerprint, b.fingerprint),
-  );
+  return [...qsos].sort((a, b) => a.qsoAt - b.qsoAt || cmp(a.workedCallsign, b.workedCallsign) || cmp(a.band, b.band) || cmp(a.fingerprint, b.fingerprint));
 }
 
 function cmp(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-export function computePlayerResult(input: {
-  qsos: readonly EngineQso[];
-  rules: GameRules;
-  fleet: readonly FleetMachine[];
-  window: GameWindow;
-}): PlayerResult {
+export function computePlayerResult(input: { qsos: readonly EngineQso[]; rules: GameRules; fleet: readonly FleetMachine[]; window: GameWindow }): PlayerResult {
   const { rules, fleet, window } = input;
   const seen = new Set<string>();
   const inWindow: EngineQso[] = [];

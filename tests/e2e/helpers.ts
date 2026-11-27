@@ -6,7 +6,10 @@ export function adifForCurrentMonth(station: string, contacts: { call: string; g
   const field = (n: string, v: string) => `<${n}:${Buffer.byteLength(v)}>${v} `;
   const lines = contacts.map((c, i) => {
     // Spread contacts over the elapsed part of the month, never in the future.
-    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 0, 0, 0) + Math.min(i * 60_000 + (c.dayOffset ?? 0) * 86_400_000, Math.max(0, now.getTime() - Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1) - 120_000)));
+    const d = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 0, 0, 0) +
+        Math.min(i * 60_000 + (c.dayOffset ?? 0) * 86_400_000, Math.max(0, now.getTime() - Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1) - 120_000)),
+    );
     const date = d.toISOString().slice(0, 10).replace(/-/g, '');
     const time = d.toISOString().slice(11, 19).replace(/:/g, '');
     return (

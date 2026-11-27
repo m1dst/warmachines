@@ -53,7 +53,13 @@ export function toSummary(g: GameRow, now: number): GameSummary {
 }
 
 export function toDetail(g: GameRow, now: number): GameDetail {
-  return { ...toSummary(g, now), rules: JSON.parse(g.rules_json) as GameRules, rulesHash: g.rules_hash, engineVersion: g.engine_version, fleetCommitment: g.fleet_commitment };
+  return {
+    ...toSummary(g, now),
+    rules: JSON.parse(g.rules_json) as GameRules,
+    rulesHash: g.rules_hash,
+    engineVersion: g.engine_version,
+    fleetCommitment: g.fleet_commitment,
+  };
 }
 
 const GAME_COLUMNS = `g.id, g.starts_at, g.ends_at, g.submission_closes_at, g.rules_json, g.rules_hash, g.engine_version, g.fleet_seed,
@@ -78,7 +84,13 @@ export async function loadFleet(db: D1Database, gameId: string): Promise<FleetMa
 }
 
 /** Builds the insert batch for a new game. Used by the Worker and mirrored by the admin CLI. */
-export async function buildGameCreation(db: D1Database, monthId: string, rulesTemplate: GameRules, now: number, actor: string): Promise<{ statements: D1PreparedStatement[]; seed: string }> {
+export async function buildGameCreation(
+  db: D1Database,
+  monthId: string,
+  rulesTemplate: GameRules,
+  now: number,
+  actor: string,
+): Promise<{ statements: D1PreparedStatement[]; seed: string }> {
   const window = monthWindow(monthId);
   if (!window) throw new Error(`Invalid month ${monthId}`);
   const rules: GameRules = { ...rulesTemplate, engineVersion: ENGINE_VERSION, rulesVersion: RULES_VERSION };
@@ -137,7 +149,15 @@ export async function maybeFinalise(db: D1Database, g: GameRow, now: number): Pr
         WHERE r.game_id = ?1 AND r.eligible_qsos > 0 AND p.status = 'active'`,
     )
     .bind(g.id)
-    .all<{ player_id: number; callsign: string; score: number; machines_destroyed: number; hits: number; qsos_to_final_score: number | null; last_scoring_at: number | null }>();
+    .all<{
+      player_id: number;
+      callsign: string;
+      score: number;
+      machines_destroyed: number;
+      hits: number;
+      qsos_to_final_score: number | null;
+      last_scoring_at: number | null;
+    }>();
   const ranked = rankResults(
     results.map((r) => ({ ...r, machinesDestroyed: r.machines_destroyed, qsosToFinalScore: r.qsos_to_final_score, lastScoringAt: r.last_scoring_at })),
     (a, b) => (a.callsign < b.callsign ? -1 : 1),
@@ -153,7 +173,9 @@ export async function maybeFinalise(db: D1Database, g: GameRow, now: number): Pr
          WHERE game_id = ?1`,
       )
       .bind(g.id, payload),
-    db.prepare('UPDATE games SET finalised_at = ?2, fleet_revealed = ?3 WHERE id = ?1 AND finalised_at IS NULL').bind(g.id, now, rules.revealFleetOnCompletion ? 1 : 0),
+    db
+      .prepare('UPDATE games SET finalised_at = ?2, fleet_revealed = ?3 WHERE id = ?1 AND finalised_at IS NULL')
+      .bind(g.id, now, rules.revealFleetOnCompletion ? 1 : 0),
     auditStatement(db, now, 'system', 'game.finalise', g.id, { players: ranked.length }),
   ]);
   return (await getGame(db, g.id)) ?? g;

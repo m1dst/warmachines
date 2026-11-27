@@ -38,11 +38,17 @@ interface ImportRow {
 }
 
 async function loadImport(db: D1Database, where: string, ...binds: unknown[]): Promise<ImportRow | null> {
-  return db.prepare(`SELECT * FROM imports WHERE ${where}`).bind(...binds).first<ImportRow>();
+  return db
+    .prepare(`SELECT * FROM imports WHERE ${where}`)
+    .bind(...binds)
+    .first<ImportRow>();
 }
 
 async function toStatus(db: D1Database, row: ImportRow): Promise<ImportStatus> {
-  const { results } = await db.prepare('SELECT batch_index FROM import_batches WHERE import_id = ?1 ORDER BY batch_index').bind(row.id).all<{ batch_index: number }>();
+  const { results } = await db
+    .prepare('SELECT batch_index FROM import_batches WHERE import_id = ?1 ORDER BY batch_index')
+    .bind(row.id)
+    .all<{ batch_index: number }>();
   return {
     id: row.id,
     importToken: row.client_token,
@@ -75,22 +81,27 @@ interface ParsedBatch {
 function parseBatch(body: Record<string, unknown>): ParsedBatch {
   const fail = (msg: string, field: string) => new ApiError('VALIDATION_FAILED', msg, { field });
   const importToken = body.importToken;
-  if (typeof importToken !== 'string' || !/^[A-Za-z0-9-]{8,64}$/.test(importToken)) throw fail('importToken must be 8–64 letters, digits or dashes', 'importToken');
+  if (typeof importToken !== 'string' || !/^[A-Za-z0-9-]{8,64}$/.test(importToken))
+    throw fail('importToken must be 8–64 letters, digits or dashes', 'importToken');
   const batchCount = body.batchCount;
-  if (!Number.isInteger(batchCount) || (batchCount as number) < 1 || (batchCount as number) > MAX_IMPORT_BATCHES) throw fail(`batchCount must be 1–${MAX_IMPORT_BATCHES}`, 'batchCount');
+  if (!Number.isInteger(batchCount) || (batchCount as number) < 1 || (batchCount as number) > MAX_IMPORT_BATCHES)
+    throw fail(`batchCount must be 1–${MAX_IMPORT_BATCHES}`, 'batchCount');
   const batchIndex = body.batchIndex;
-  if (!Number.isInteger(batchIndex) || (batchIndex as number) < 0 || (batchIndex as number) >= (batchCount as number)) throw fail('batchIndex out of range', 'batchIndex');
+  if (!Number.isInteger(batchIndex) || (batchIndex as number) < 0 || (batchIndex as number) >= (batchCount as number))
+    throw fail('batchIndex out of range', 'batchIndex');
   const mode = body.mode ?? 'merge';
   if (mode !== 'merge' && mode !== 'replace') throw fail('mode must be merge or replace', 'mode');
   let replaceGames: string[] = [];
   if (mode === 'replace') {
     const rg = body.replaceGames;
-    if (!Array.isArray(rg) || rg.length < 1 || rg.length > 3 || !rg.every((g) => typeof g === 'string' && isMonthId(g))) throw fail('replace mode requires replaceGames: 1–3 month ids', 'replaceGames');
+    if (!Array.isArray(rg) || rg.length < 1 || rg.length > 3 || !rg.every((g) => typeof g === 'string' && isMonthId(g)))
+      throw fail('replace mode requires replaceGames: 1–3 month ids', 'replaceGames');
     replaceGames = [...new Set(rg as string[])].sort();
   }
   const source = typeof body.source === 'string' ? body.source.replace(/[^\w .()+-]/g, '').slice(0, 120) || null : null;
   const records = body.records;
-  if (!Array.isArray(records) || records.length > MAX_IMPORT_RECORDS_PER_BATCH) throw fail(`records must be an array of at most ${MAX_IMPORT_RECORDS_PER_BATCH} items`, 'records');
+  if (!Array.isArray(records) || records.length > MAX_IMPORT_RECORDS_PER_BATCH)
+    throw fail(`records must be an array of at most ${MAX_IMPORT_RECORDS_PER_BATCH} items`, 'records');
   return { importToken, batchIndex: batchIndex as number, batchCount: batchCount as number, mode, replaceGames, source, records };
 }
 
@@ -112,7 +123,10 @@ async function postBatch(c: RequestContext): Promise<Response> {
   const db = c.env.DB;
 
   let existing = await loadImport(db, 'player_id = ?1 AND client_token = ?2', principal.playerId, batch.importToken);
-  if (existing && (existing.batch_count !== batch.batchCount || existing.mode !== batch.mode || existing.replace_games_json !== JSON.stringify(batch.replaceGames))) {
+  if (
+    existing &&
+    (existing.batch_count !== batch.batchCount || existing.mode !== batch.mode || existing.replace_games_json !== JSON.stringify(batch.replaceGames))
+  ) {
     throw new ApiError('IMPORT_CONFLICT', 'This import token was already used with different parameters. Start a new upload.');
   }
   if (existing) {
@@ -162,13 +176,27 @@ async function postBatch(c: RequestContext): Promise<Response> {
   const importId = existing?.id ?? randomId();
   const fingerprints = accepted.map((q) => q.fingerprint);
   const dupRows = fingerprints.length
-    ? await db.prepare('SELECT fingerprint FROM qsos WHERE player_id = ?1 AND fingerprint IN (SELECT value FROM json_each(?2))').bind(principal.playerId, JSON.stringify(fingerprints)).all<{ fingerprint: string }>()
+    ? await db
+        .prepare('SELECT fingerprint FROM qsos WHERE player_id = ?1 AND fingerprint IN (SELECT value FROM json_each(?2))')
+        .bind(principal.playerId, JSON.stringify(fingerprints))
+        .all<{ fingerprint: string }>()
     : { results: [] };
   const duplicateCount = dupRows.results.length;
   const acceptedCount = accepted.length - duplicateCount;
   const rejectedCount = rejections.length;
   const affected = [...new Set([...accepted.map((q) => q.monthId), ...batch.replaceGames])].sort();
-  const payload = JSON.stringify(accepted.map((q) => ({ g: q.monthId, f: q.fingerprint, s: q.stationCallsign, ss: q.stationSource, w: q.workedCallsign, t: q.qsoAt, b: q.band, l: q.locator })));
+  const payload = JSON.stringify(
+    accepted.map((q) => ({
+      g: q.monthId,
+      f: q.fingerprint,
+      s: q.stationCallsign,
+      ss: q.stationSource,
+      w: q.workedCallsign,
+      t: q.qsoAt,
+      b: q.band,
+      l: q.locator,
+    })),
+  );
 
   await db.batch([
     db
@@ -195,7 +223,9 @@ async function postBatch(c: RequestContext): Promise<Response> {
       )
       .bind(principal.playerId, importId, c.now, payload),
     db
-      .prepare('INSERT OR IGNORE INTO import_batches (import_id, batch_index, record_count, accepted, duplicate, rejected, received_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)')
+      .prepare(
+        'INSERT OR IGNORE INTO import_batches (import_id, batch_index, record_count, accepted, duplicate, rejected, received_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)',
+      )
       .bind(importId, batch.batchIndex, batch.records.length, acceptedCount, duplicateCount, rejectedCount, c.now),
     db
       .prepare(
@@ -242,7 +272,14 @@ async function postBatch(c: RequestContext): Promise<Response> {
   }
 
   existing = await loadImport(db, 'id = ?1', importId);
-  c.log('info', 'import_batch', { batch: batch.batchIndex, of: batch.batchCount, accepted: acceptedCount, duplicate: duplicateCount, rejected: rejectedCount, removed });
+  c.log('info', 'import_batch', {
+    batch: batch.batchIndex,
+    of: batch.batchCount,
+    accepted: acceptedCount,
+    duplicate: duplicateCount,
+    rejected: rejectedCount,
+    removed,
+  });
   const res: ImportBatchResponse = {
     import: await toStatus(db, existing!),
     batch: { index: batch.batchIndex, accepted: acceptedCount, duplicate: duplicateCount, rejected: rejectedCount, alreadyReceived: false },
@@ -265,7 +302,9 @@ export function registerImportRoutes(router: Router): void {
   router.get('/imports/:id', async (c) => getImport(c, await requirePrincipal(c, { allowSuspended: true })));
   router.get('/me/imports', async (c) => {
     const p = await requirePrincipal(c, { allowSuspended: true });
-    const { results } = await c.env.DB.prepare('SELECT * FROM imports WHERE player_id = ?1 ORDER BY created_at DESC LIMIT 25').bind(p.playerId).all<ImportRow>();
+    const { results } = await c.env.DB.prepare('SELECT * FROM imports WHERE player_id = ?1 ORDER BY created_at DESC LIMIT 25')
+      .bind(p.playerId)
+      .all<ImportRow>();
     const imports: ImportStatus[] = [];
     for (const r of results) imports.push(await toStatus(c.env.DB, r));
     return json({ imports });

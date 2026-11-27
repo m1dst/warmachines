@@ -127,7 +127,12 @@ async function main(): Promise<void> {
     const first = report.configs.find((c) => c.regionId === regionId && c.allowance === Math.max(...allowances));
     if (!first) continue;
     md.push(`### ${regionId} (allowance ${first.allowance})`, '', '```text', ...coverageGrid(first, loadRegion(regionId).region), '```', '');
-    md.push(`Legal placements by machine length: ${Object.entries(first.legalPlacementsByLength).map(([k, v]) => `${k}→${v}`).join(', ')}; eligible cells ${first.eligibleCells}.`, '');
+    md.push(
+      `Legal placements by machine length: ${Object.entries(first.legalPlacementsByLength)
+        .map(([k, v]) => `${k}→${v}`)
+        .join(', ')}; eligible cells ${first.eligibleCells}.`,
+      '',
+    );
   }
   writeFileSync(join(outDir, 'SUMMARY.md'), md.join('\n'));
   console.log(md.slice(0, 9 + report.configs.length).join('\n'));

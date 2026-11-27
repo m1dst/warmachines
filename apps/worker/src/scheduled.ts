@@ -39,7 +39,9 @@ export async function runScheduled(env: Env, now: number): Promise<Record<string
            SELECT q.id FROM qsos q JOIN games g ON g.id = q.game_id
             WHERE g.finalised_at IS NOT NULL AND g.ends_at <= ?1 LIMIT 2000)`,
       ).bind(cutoff),
-      env.DB.prepare("UPDATE credentials SET revoked_at = ?1 WHERE kind = 'recovery_code' AND revoked_at IS NULL AND used_at IS NULL AND expires_at < ?1").bind(now),
+      env.DB.prepare("UPDATE credentials SET revoked_at = ?1 WHERE kind = 'recovery_code' AND revoked_at IS NULL AND used_at IS NULL AND expires_at < ?1").bind(
+        now,
+      ),
     ]);
     summary.sessionsDeleted = housekeeping[0]?.meta.changes ?? 0;
     summary.qsosExpired = housekeeping[2]?.meta.changes ?? 0;

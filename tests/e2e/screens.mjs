@@ -10,14 +10,43 @@ const out = process.argv[3] ?? 'screens';
 mkdirSync(out, { recursive: true });
 
 const now = new Date();
-const grids = ['JO31', 'JO40', 'JN18', 'JO70', 'JN45', 'JN97', 'JN88', 'JO22', 'JO30', 'JN58', 'JN69', 'JO50', 'JO60', 'JN47', 'JN55', 'JO41', 'JO51', 'JN79', 'JN86', 'JO32'];
+const grids = [
+  'JO31',
+  'JO40',
+  'JN18',
+  'JO70',
+  'JN45',
+  'JN97',
+  'JN88',
+  'JO22',
+  'JO30',
+  'JN58',
+  'JN69',
+  'JO50',
+  'JO60',
+  'JN47',
+  'JN55',
+  'JO41',
+  'JO51',
+  'JN79',
+  'JN86',
+  'JO32',
+];
 const field = (n, v) => `<${n}:${Buffer.byteLength(v)}>${v} `;
 const adif =
   '<EOH>\n' +
   grids
     .map((g, i) => {
       const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 6, i));
-      return field('CALL', `DL${i % 9}X${String.fromCharCode(65 + i)}`) + field('GRIDSQUARE', g) + field('MODE', 'FT8') + field('QSO_DATE', d.toISOString().slice(0, 10).replace(/-/g, '')) + field('TIME_ON', d.toISOString().slice(11, 19).replace(/:/g, '')) + field('BAND', '20m') + '<EOR>';
+      return (
+        field('CALL', `DL${i % 9}X${String.fromCharCode(65 + i)}`) +
+        field('GRIDSQUARE', g) +
+        field('MODE', 'FT8') +
+        field('QSO_DATE', d.toISOString().slice(0, 10).replace(/-/g, '')) +
+        field('TIME_ON', d.toISOString().slice(11, 19).replace(/:/g, '')) +
+        field('BAND', '20m') +
+        '<EOR>'
+      );
     })
     .join('\n');
 

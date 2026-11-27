@@ -66,7 +66,12 @@ export function parseWorkersDevUrl(output: string): string | null {
  * Deploys the Worker + assets. Secrets (e.g. a newly generated IP_HASH_SALT) are uploaded with
  * the version through a temporary 0600 file that is deleted immediately; values are never logged.
  */
-export async function deployWorker(opts: { config: string; secrets?: Record<string, string>; message?: string; env?: Record<string, string | undefined> }): Promise<{ url: string | null; output: string }> {
+export async function deployWorker(opts: {
+  config: string;
+  secrets?: Record<string, string>;
+  message?: string;
+  env?: Record<string, string | undefined>;
+}): Promise<{ url: string | null; output: string }> {
   const args = ['deploy', '-c', opts.config];
   if (opts.message) args.push('--message', opts.message.slice(0, 100));
   let dir: string | null = null;
@@ -85,6 +90,7 @@ export async function deployWorker(opts: { config: string; secrets?: Record<stri
     if (/workers\.dev subdomain|register a workers\.dev/i.test(msg)) {
       throw new Error(
         'Your Cloudflare account has no workers.dev subdomain yet. Open https://dash.cloudflare.com → Workers & Pages once to choose one (free), then re-run this command.',
+        { cause: e },
       );
     }
     throw e;

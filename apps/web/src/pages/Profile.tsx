@@ -16,7 +16,10 @@ export function Profile() {
 
   useEffect(() => {
     if (!principal) return;
-    void get<{ imports: ImportStatus[] }>('/me/imports').then((r) => setImports(r.imports), (e) => setError(errorText(e)));
+    void get<{ imports: ImportStatus[] }>('/me/imports').then(
+      (r) => setImports(r.imports),
+      (e) => setError(errorText(e)),
+    );
   }, [principal]);
 
   if (!principal)
@@ -140,7 +143,12 @@ export function Profile() {
           className="btn btn--danger"
           onClick={() =>
             void act(async () => {
-              if (!window.confirm('Request deletion of your account data? The organiser will remove your QSOs and credentials. Completed results remain as "Deleted player".')) return;
+              if (
+                !window.confirm(
+                  'Request deletion of your account data? The organiser will remove your QSOs and credentials. Completed results remain as "Deleted player".',
+                )
+              )
+                return;
               const r = await post<{ message: string }>('/me/deletion-request', {});
               setMessage(r.message);
             })
@@ -149,7 +157,9 @@ export function Profile() {
           Request deletion
         </button>
       </div>
-      {rotated ? <KeyDialog title="Your new access key" callsign={rotated.principal.callsign} accessKey={rotated.accessKey} onConfirm={() => setRotated(null)} /> : null}
+      {rotated ? (
+        <KeyDialog title="Your new access key" callsign={rotated.principal.callsign} accessKey={rotated.accessKey} onConfirm={() => setRotated(null)} />
+      ) : null}
     </section>
   );
 }

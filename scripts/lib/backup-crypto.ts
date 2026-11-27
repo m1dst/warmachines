@@ -68,7 +68,8 @@ export function readHeader(data: Buffer): { header: WmbakHeader; headerBuf: Buff
   }
   if (header.format !== 'wmbak/1' || header.cipher !== 'aes-256-gcm' || header.kdf?.name !== 'scrypt') throw new DecryptError('Unsupported .wmbak format.');
   const { N, r, p } = header.kdf;
-  if (![N, r, p].every(Number.isInteger) || N < 2 ** 14 || N > 2 ** 20 || r < 1 || r > 32 || p < 1 || p > 16) throw new DecryptError('Unsupported .wmbak KDF parameters.');
+  if (![N, r, p].every(Number.isInteger) || N < 2 ** 14 || N > 2 ** 20 || r < 1 || r > 32 || p < 1 || p > 16)
+    throw new DecryptError('Unsupported .wmbak KDF parameters.');
   return { header, headerBuf, offset: start + hlen };
 }
 

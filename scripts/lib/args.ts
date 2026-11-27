@@ -53,5 +53,10 @@ export function bool(args: ParsedArgs, key: string): boolean {
 
 export function list(args: ParsedArgs, key: string, fallback: string[]): string[] {
   const v = str(args, key);
-  return v ? v.split(',').map((s) => s.trim()).filter(Boolean) : fallback;
+  return v
+    ? v
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : fallback;
 }

@@ -500,7 +500,9 @@ input[aria-invalid='true'] {
   border-radius: 4px;
   overflow: hidden;
   background: var(--c-sea);
-  box-shadow: 0 0 0 4px rgba(159, 211, 86, 0.08), inset 0 0 40px rgba(0, 0, 0, 0.6);
+  box-shadow:
+    0 0 0 4px rgba(159, 211, 86, 0.08),
+    inset 0 0 40px rgba(0, 0, 0, 0.6);
 }
 .board__map {
   position: absolute;

@@ -150,7 +150,11 @@ export function parseAdif(input: Uint8Array | string, options: AdifParseOptions 
     }
     // Non-ASCII data: prefer the byte reading unless only the character reading aligns with a tag.
     let hasMultiByte = false;
-    for (let i = dataStart; i < dataEnd; i++) if (bytes[i]! >= 0x80) { hasMultiByte = true; break; }
+    for (let i = dataStart; i < dataEnd; i++)
+      if (bytes[i]! >= 0x80) {
+        hasMultiByte = true;
+        break;
+      }
     if (!hasMultiByte) {
       // A character-length writer may still have produced multi-byte data longer than `len` bytes.
       const alt = advanceChars(bytes, dataStart, len);

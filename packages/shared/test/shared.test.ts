@@ -18,13 +18,10 @@ import {
 } from '../src/index.js';
 
 describe('callsigns', () => {
-  it.each(['M0IEP', '2E0LMI', 'G4ZAM', 'DL1ABC', 'K1A', 'GB13COL', '4X4AA', 'OH2XO', 'VK2ABC'])(
-    'accepts base callsign %s',
-    (c) => {
-      expect(isValidBaseCallsign(c)).toBe(true);
-      expect(isValidCallsign(c)).toBe(true);
-    },
-  );
+  it.each(['M0IEP', '2E0LMI', 'G4ZAM', 'DL1ABC', 'K1A', 'GB13COL', '4X4AA', 'OH2XO', 'VK2ABC'])('accepts base callsign %s', (c) => {
+    expect(isValidBaseCallsign(c)).toBe(true);
+    expect(isValidCallsign(c)).toBe(true);
+  });
   it.each(['', 'ABC', '1234', 'M0', 'DL1ABC!', 'TOOLONGCALLSIGN123', 'G4ZAM/P/X/Y'])('rejects %s', (c) => {
     expect(isValidCallsign(c)).toBe(false);
   });
@@ -169,7 +166,12 @@ describe('station identity and fingerprints', () => {
     return r.qso;
   };
   it('uses STATION_CALLSIGN, then OPERATOR, then assumed', () => {
-    expect(resolveStation(mk({ station: 'G4ZAM/P', operator: 'M0XXX' }), player)).toEqual({ ok: true, source: 'station_callsign', stationBase: 'G4ZAM', stationCallsign: 'G4ZAM/P' });
+    expect(resolveStation(mk({ station: 'G4ZAM/P', operator: 'M0XXX' }), player)).toEqual({
+      ok: true,
+      source: 'station_callsign',
+      stationBase: 'G4ZAM',
+      stationCallsign: 'G4ZAM/P',
+    });
     expect(resolveStation(mk({ operator: 'G4ZAM' }), player)).toEqual({ ok: true, source: 'operator', stationBase: 'G4ZAM', stationCallsign: 'G4ZAM' });
     expect(resolveStation(mk({}), player)).toEqual({ ok: true, source: 'assumed', stationBase: 'G4ZAM', stationCallsign: 'G4ZAM' });
   });

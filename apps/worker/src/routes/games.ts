@@ -1,4 +1,13 @@
-import type { Achievement, FleetRevealResponse, GameRules, HealthResponse, LeaderboardEntry, LeaderboardResponse, PublicConfig, VersionResponse } from '@war-machines/shared';
+import type {
+  Achievement,
+  FleetRevealResponse,
+  GameRules,
+  HealthResponse,
+  LeaderboardEntry,
+  LeaderboardResponse,
+  PublicConfig,
+  VersionResponse,
+} from '@war-machines/shared';
 import { MAX_IMPORT_BATCHES, MAX_IMPORT_RECORDS_PER_BATCH, MAX_REQUEST_BYTES, addMonths, isMonthId, isoUtc, monthIdOf } from '@war-machines/shared';
 import { ENGINE_VERSION, rankResults } from '@war-machines/game-engine';
 import { getPrincipal } from '../auth/session.js';
@@ -72,7 +81,14 @@ export async function leaderboardEntries(db: D1Database, g: GameRow): Promise<(L
   }
   const live = results.filter((r) => r.status === 'active');
   return rankResults(
-    live.map((r) => ({ r, score: r.score, machinesDestroyed: r.machines_destroyed, hits: r.hits, qsosToFinalScore: r.qsos_to_final_score, lastScoringAt: r.last_scoring_at })),
+    live.map((r) => ({
+      r,
+      score: r.score,
+      machinesDestroyed: r.machines_destroyed,
+      hits: r.hits,
+      qsosToFinalScore: r.qsos_to_final_score,
+      lastScoringAt: r.last_scoring_at,
+    })),
     (a, b) => (a.r.callsign < b.r.callsign ? -1 : 1),
   ).map((x) => toEntry(x.r, x.rank, x.r.callsign));
 }
@@ -90,7 +106,12 @@ export function registerGameRoutes(router: Router): void {
   });
 
   router.get('/version', (c) => {
-    const body: VersionResponse = { version: c.env.APP_VERSION ?? '0.0.0-dev', build: c.env.BUILD_ID ?? 'local', engineVersion: ENGINE_VERSION, apiVersion: 'v1' };
+    const body: VersionResponse = {
+      version: c.env.APP_VERSION ?? '0.0.0-dev',
+      build: c.env.BUILD_ID ?? 'local',
+      engineVersion: ENGINE_VERSION,
+      apiVersion: 'v1',
+    };
     return json(body, { cache: PUBLIC_CACHE });
   });
 
@@ -101,7 +122,13 @@ export function registerGameRoutes(router: Router): void {
       const g = (await getGame(c.env.DB, id)) ?? (await ensureGame(c, id));
       if (g && isOpenForImports(g, c.now)) {
         const rules = JSON.parse(g.rules_json) as GameRules;
-        openGames.push({ id: g.id, startsAt: isoUtc(g.starts_at), endsAt: isoUtc(g.ends_at), submissionClosesAt: isoUtc(g.submission_closes_at), qsoAllowance: rules.qsoAllowance });
+        openGames.push({
+          id: g.id,
+          startsAt: isoUtc(g.starts_at),
+          endsAt: isoUtc(g.ends_at),
+          submissionClosesAt: isoUtc(g.submission_closes_at),
+          qsoAllowance: rules.qsoAllowance,
+        });
       }
     }
     const body: PublicConfig = {
@@ -135,7 +162,10 @@ export function registerGameRoutes(router: Router): void {
   router.get('/games/:id/rules', async (c) => {
     const g = await resolveGame(c, c.params.id!);
     const d = toDetail(g, c.now);
-    return json({ gameId: g.id, rules: d.rules, rulesHash: d.rulesHash, engineVersion: d.engineVersion, fleetCommitment: d.fleetCommitment }, { cache: 'public, max-age=300' });
+    return json(
+      { gameId: g.id, rules: d.rules, rulesHash: d.rulesHash, engineVersion: d.engineVersion, fleetCommitment: d.fleetCommitment },
+      { cache: 'public, max-age=300' },
+    );
   });
 
   router.get('/games/:id/leaderboard', async (c) => {
@@ -148,7 +178,12 @@ export function registerGameRoutes(router: Router): void {
     }
     const g = await resolveGame(c, c.params.id!);
     const entries = (await leaderboardEntries(c.env.DB, g)).map(({ playerId: _p, ...e }) => e);
-    const body: LeaderboardResponse = { game: { ...toSummary(g, c.now), playerCount: entries.length }, provisional: g.finalised_at === null, entries, generatedAt: isoUtc(c.now) };
+    const body: LeaderboardResponse = {
+      game: { ...toSummary(g, c.now), playerCount: entries.length },
+      provisional: g.finalised_at === null,
+      entries,
+      generatedAt: isoUtc(c.now),
+    };
     return json(body, { cache });
   });
 

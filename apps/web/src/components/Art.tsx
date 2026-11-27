@@ -25,7 +25,8 @@ const SILHOUETTES: Record<string, string> = {
   // Missile launcher: truck with an angled rocket.
   missile: 'M6 40h40v6H6zM46 34h10l4 6v6H46zM14 26l34-12 2 4-34 12zM46 14l8-3-4 7zM14 50a4 4 0 1 0 0.01 0M28 50a4 4 0 1 0 0.01 0M52 50a4 4 0 1 0 0.01 0',
   // Command vehicle: armoured truck with radio mast and antenna dish.
-  command: 'M6 34h36v12H6zM42 38h12l4 4v4H42zM12 26h20v8H12zM20 10v16h2V10zM16 12q5-6 10 0zM12 50a4 4 0 1 0 0.01 0M26 50a4 4 0 1 0 0.01 0M50 50a4 4 0 1 0 0.01 0',
+  command:
+    'M6 34h36v12H6zM42 38h12l4 4v4H42zM12 26h20v8H12zM20 10v16h2V10zM16 12q5-6 10 0zM12 50a4 4 0 1 0 0.01 0M26 50a4 4 0 1 0 0.01 0M50 50a4 4 0 1 0 0.01 0',
 };
 
 export function MachineIcon({ type, size = 28, title }: { type: string; size?: number; title?: string }) {

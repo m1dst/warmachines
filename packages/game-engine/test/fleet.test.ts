@@ -1,13 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { EligibilityMask, GameRules } from '@war-machines/shared';
-import {
-  DEFAULT_RULES,
-  FleetPlacementError,
-  Prng,
-  computeFleetCommitment,
-  generateFleet,
-  validateFleetLayout,
-} from '../src/index.js';
+import { DEFAULT_RULES, FleetPlacementError, Prng, computeFleetCommitment, generateFleet, validateFleetLayout } from '../src/index.js';
 
 function withMask(cells: string, extra: Partial<GameRules> = {}): GameRules {
   const mask: EligibilityMask = { ...DEFAULT_RULES.mask, id: 'test-mask', cells };
@@ -76,9 +69,7 @@ describe('fleet generation', () => {
 
   it('keeps machine order and specs from the rules', () => {
     const fleet = generateFleet('x', DEFAULT_RULES);
-    expect(fleet.map((m) => [m.ordinal, m.type, m.length])).toEqual(
-      DEFAULT_RULES.fleet.map((s, i) => [i, s.type, s.length]),
-    );
+    expect(fleet.map((m) => [m.ordinal, m.type, m.length])).toEqual(DEFAULT_RULES.fleet.map((s, i) => [i, s.type, s.length]));
   });
 
   it('respects the optional no-touch rule', () => {

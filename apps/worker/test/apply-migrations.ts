@@ -13,7 +13,22 @@ declare global {
 
 await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
 
-const TABLES = ['audit_log', 'rate_limits', 'settings', 'game_results', 'import_batches', 'qsos', 'imports', 'machines', 'games', 'registration_allowlist', 'sessions', 'credentials', 'player_aliases', 'players'];
+const TABLES = [
+  'audit_log',
+  'rate_limits',
+  'settings',
+  'game_results',
+  'import_batches',
+  'qsos',
+  'imports',
+  'machines',
+  'games',
+  'registration_allowlist',
+  'sessions',
+  'credentials',
+  'player_aliases',
+  'players',
+];
 
 // Every test starts from an empty, fully migrated database.
 beforeEach(async () => {

@@ -45,7 +45,11 @@ export interface D1Options {
 }
 
 /** Minimal JSONC reader for the generated Wrangler configs (full-line comments only). */
-export function readWranglerConfig(path: string): { name?: string; vars?: Record<string, string>; d1_databases?: { binding: string; database_name: string; database_id: string; migrations_dir?: string }[] } {
+export function readWranglerConfig(path: string): {
+  name?: string;
+  vars?: Record<string, string>;
+  d1_databases?: { binding: string; database_name: string; database_id: string; migrations_dir?: string }[];
+} {
   const text = readFileSync(path, 'utf8').replace(/^\s*\/\/.*$/gm, '');
   return JSON.parse(text) as ReturnType<typeof readWranglerConfig>;
 }
@@ -120,7 +124,11 @@ export class D1 {
       if (!db) throw new Error(`No D1 database configured in ${this.config}`);
       writeFileSync(
         join(dir, 'wrangler.jsonc'),
-        JSON.stringify({ name: cfg.name ?? 'war-machines-export', compatibility_date: '2026-11-20', d1_databases: [{ binding: 'DB', database_name: db.database_name, database_id: db.database_id }] }),
+        JSON.stringify({
+          name: cfg.name ?? 'war-machines-export',
+          compatibility_date: '2026-11-20',
+          d1_databases: [{ binding: 'DB', database_name: db.database_name, database_id: db.database_id }],
+        }),
       );
       mkdirSync(join(dir, '.wrangler'), { recursive: true });
       symlinkSync(this.persistTo, link, 'junction');

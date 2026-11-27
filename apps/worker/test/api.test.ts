@@ -36,7 +36,14 @@ describe('public API', () => {
     const res = await c.get('/games/current');
     expect(res.status).toBe(200);
     const g = await c.json(res);
-    expect(g).toMatchObject({ id: '2026-11', state: 'active', name: 'November 2026', startsAt: '2026-11-01T00:00:00Z', endsAt: '2026-12-01T00:00:00Z', submissionClosesAt: '2026-12-04T00:00:00Z' });
+    expect(g).toMatchObject({
+      id: '2026-11',
+      state: 'active',
+      name: 'November 2026',
+      startsAt: '2026-11-01T00:00:00Z',
+      endsAt: '2026-12-01T00:00:00Z',
+      submissionClosesAt: '2026-12-04T00:00:00Z',
+    });
     expect(g.rules.qsoAllowance).toBe(250);
     expect(g.rules.fleet.map((m: { length: number }) => m.length)).toEqual([2, 2, 3, 3, 4]);
     expect(g.fleetCommitment).toMatch(/^[0-9a-f]{64}$/);
@@ -66,7 +73,16 @@ describe('public API', () => {
     const big = machines.find((m) => m.cells.length === 4)!;
     await client.post('/imports', importBody([qso({ grid: squareOf(big.cells[0]!, rules) })]));
     const bodies = await Promise.all(
-      ['/config', '/games/current', '/games/2026-11', '/games/2026-11/rules', '/games/2026-11/leaderboard', '/games/history', '/me/games/2026-11', '/me/qsos'].map(async (p) => [p, await (await client.get(p)).text()] as const),
+      [
+        '/config',
+        '/games/current',
+        '/games/2026-11',
+        '/games/2026-11/rules',
+        '/games/2026-11/leaderboard',
+        '/games/history',
+        '/me/games/2026-11',
+        '/me/qsos',
+      ].map(async (p) => [p, await (await client.get(p)).text()] as const),
     );
     for (const [path, text] of bodies) {
       expect(text, path).not.toContain(seed);

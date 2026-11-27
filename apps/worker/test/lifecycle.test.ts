@@ -17,7 +17,10 @@ describe('game lifecycle', () => {
     const tank = machines.find((m) => m.type === 'tank')!;
     const miss = emptyCells(rules, machines)[0]!;
     // A: destroys the tank (7). B: one hit (1). C: one hit but later than B (1). S: suspended.
-    await a.client.post('/imports', importBody([qso({ day: 2, grid: squareOf(tank.cells[0]!, rules) }), qso({ day: 3, grid: squareOf(tank.cells[1]!, rules) })]));
+    await a.client.post(
+      '/imports',
+      importBody([qso({ day: 2, grid: squareOf(tank.cells[0]!, rules) }), qso({ day: 3, grid: squareOf(tank.cells[1]!, rules) })]),
+    );
     await b.client.post('/imports', importBody([qso({ day: 2, grid: squareOf(tank.cells[0]!, rules) })]));
     await c.client.post('/imports', importBody([qso({ day: 9, grid: squareOf(tank.cells[0]!, rules) })]));
     await s.client.post('/imports', importBody([qso({ day: 2, grid: squareOf(miss, rules) })]));
@@ -63,7 +66,9 @@ describe('game lifecycle', () => {
     const rebuild = await p.client.json(await p.client.post('/me/games/2026-11/rebuild', {}));
     expect(rebuild).toMatchObject({ rebuilt: false, verified: true });
     // Settings changes never alter the finalised game.
-    await env.DB.prepare("INSERT INTO settings (key, value_json, updated_at) VALUES ('game.defaultRules', ?1, 0)").bind(JSON.stringify({ ...game.rules, qsoAllowance: 10 })).run();
+    await env.DB.prepare("INSERT INTO settings (key, value_json, updated_at) VALUES ('game.defaultRules', ?1, 0)")
+      .bind(JSON.stringify({ ...game.rules, qsoAllowance: 10 }))
+      .run();
     const after = await later.json(await later.get('/games/2026-11/rules'));
     expect(after.rulesHash).toBe(game.rulesHash);
   });

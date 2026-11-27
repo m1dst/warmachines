@@ -23,7 +23,8 @@ export interface ParsedFile {
 
 /** Parses in a Web Worker when available, falling back to the main thread. */
 export function parseFile(file: File, onProgress?: (records: number, fraction: number) => void): Promise<ParsedFile> {
-  if (file.size > MAX_FILE_BYTES) return Promise.reject(new Error(`This file is ${(file.size / 1048576).toFixed(1)} MB; the limit is 50 MB. Export only recent QSOs from your logger.`));
+  if (file.size > MAX_FILE_BYTES)
+    return Promise.reject(new Error(`This file is ${(file.size / 1048576).toFixed(1)} MB; the limit is 50 MB. Export only recent QSOs from your logger.`));
   if (!/\.(adi|adif)$/i.test(file.name)) return Promise.reject(new Error('Please choose an ADIF file (.adi or .adif). ADX/XML files are not supported.'));
   return file.arrayBuffer().then(
     (buffer) =>
@@ -187,7 +188,13 @@ export async function sendImport(opts: {
       } catch (e) {
         if (!isTransient(e) || attempt >= 3) throw e;
         const wait = e instanceof ApiClientError && e.retryAfter ? Math.min(e.retryAfter, 60) * 1000 : 1000 * 2 ** attempt;
-        opts.onProgress?.({ sent, total: opts.records.length, batch: i + 1, batches: batches.length, status: `Connection problem — retrying in ${Math.round(wait / 1000)} s…` });
+        opts.onProgress?.({
+          sent,
+          total: opts.records.length,
+          batch: i + 1,
+          batches: batches.length,
+          status: `Connection problem — retrying in ${Math.round(wait / 1000)} s…`,
+        });
         await sleep(wait);
       }
     }

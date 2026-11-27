@@ -22,7 +22,13 @@ describe('import batches', () => {
     const { client, rules, machines } = await setup();
     const tank = machines.find((m) => m.type === 'tank')!;
     const miss = emptyCells(rules, machines)[0]!;
-    const records = [qso({ day: 2, grid: squareOf(tank.cells[0]!, rules) }), qso({ day: 3, grid: squareOf(tank.cells[1]!, rules) + 'aa' }), qso({ day: 4, grid: squareOf(miss, rules) }), qso({ day: 5 }), qso({ day: 6, grid: 'FN31' })];
+    const records = [
+      qso({ day: 2, grid: squareOf(tank.cells[0]!, rules) }),
+      qso({ day: 3, grid: squareOf(tank.cells[1]!, rules) + 'aa' }),
+      qso({ day: 4, grid: squareOf(miss, rules) }),
+      qso({ day: 5 }),
+      qso({ day: 6, grid: 'FN31' }),
+    ];
     const res = await client.post('/imports', importBody(records));
     expect(res.status).toBe(200);
     const body = await client.json(res);
@@ -30,7 +36,15 @@ describe('import batches', () => {
     expect(body.import.status).toBe('completed');
     expect(body.results).toEqual([{ gameId: '2026-11', score: 7, consumedQsos: 5, uniqueShots: 3, hits: 2, machinesDestroyed: 1 }]);
     const state = await client.json(await client.get('/me/games/2026-11'));
-    expect(state.counters).toMatchObject({ consumedQsos: 5, remainingAllowance: 245, missingLocator: 1, outOfBoard: 1, uniqueShots: 3, onBoardContacts: 3, score: 7 });
+    expect(state.counters).toMatchObject({
+      consumedQsos: 5,
+      remainingAllowance: 245,
+      missingLocator: 1,
+      outOfBoard: 1,
+      uniqueShots: 3,
+      onBoardContacts: 3,
+      score: 7,
+    });
     expect(state.cells[tank.cells[0]!]).toMatchObject({ state: 'destroyed', machineType: 'tank' });
     expect(state.cells[miss]).toMatchObject({ state: 'miss' });
     expect(state.destroyed).toEqual([expect.objectContaining({ type: 'tank', cells: tank.cells })]);
@@ -51,7 +65,10 @@ describe('import batches', () => {
   it('never duplicates contacts or awards on repeat uploads', async () => {
     const { client, rules, machines } = await setup();
     const tank = machines.find((m) => m.type === 'tank')!;
-    const records = [qso({ day: 2, time: '100000', call: 'DL1AA', grid: squareOf(tank.cells[0]!, rules) }), qso({ day: 2, time: '110000', call: 'DL2BB', grid: squareOf(tank.cells[1]!, rules) })];
+    const records = [
+      qso({ day: 2, time: '100000', call: 'DL1AA', grid: squareOf(tank.cells[0]!, rules) }),
+      qso({ day: 2, time: '110000', call: 'DL2BB', grid: squareOf(tank.cells[1]!, rules) }),
+    ];
     const first = await client.json(await client.post('/imports', importBody(records)));
     const second = await client.json(await client.post('/imports', importBody(records)));
     expect(second.batch).toMatchObject({ accepted: 0, duplicate: 2 });
@@ -83,7 +100,10 @@ describe('import batches', () => {
     await env.DB.prepare("UPDATE games SET rules_json = json_set(rules_json, '$.qsoAllowance', 2) WHERE id = '2026-11'").run();
     const tank = machines.find((m) => m.type === 'tank')!;
     const miss = emptyCells(rules, machines)[0]!;
-    await client.post('/imports', importBody([qso({ day: 10, grid: squareOf(tank.cells[0]!, rules) }), qso({ day: 11, grid: squareOf(tank.cells[1]!, rules) })]));
+    await client.post(
+      '/imports',
+      importBody([qso({ day: 10, grid: squareOf(tank.cells[0]!, rules) }), qso({ day: 11, grid: squareOf(tank.cells[1]!, rules) })]),
+    );
     let state = await client.json(await client.get('/me/games/2026-11'));
     expect(state.counters.score).toBe(7);
     // An earlier miss arrives later: it now consumes allowance first.
@@ -125,7 +145,13 @@ describe('import batches', () => {
     const { client } = await setup('M0STA');
     const me = await client.json(await client.get('/auth/me'));
     await env.DB.prepare("INSERT INTO player_aliases (player_id, callsign, created_at) VALUES (?1, 'GB2STA', 0)").bind(me.principal.playerId).run();
-    const records = [{ ...qso(), mode: 'FT4' }, { ...qso(), mode: 'MFSK', submode: 'FT8' }, qso({ station: 'G4OTHER' }), qso({ station: 'M0STA/P' }), qso({ station: 'GB2STA' })];
+    const records = [
+      { ...qso(), mode: 'FT4' },
+      { ...qso(), mode: 'MFSK', submode: 'FT8' },
+      qso({ station: 'G4OTHER' }),
+      qso({ station: 'M0STA/P' }),
+      qso({ station: 'GB2STA' }),
+    ];
     const res = await client.json(await client.post('/imports', importBody(records)));
     expect(res.batch).toMatchObject({ accepted: 3, rejected: 2 });
     expect(res.rejections).toEqual([

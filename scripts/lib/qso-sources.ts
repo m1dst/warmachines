@@ -55,7 +55,10 @@ function splitLine(line: string, delim: string): string[] {
 }
 
 export function loadClubCsv(text: string): HistoricalQso[] {
-  const lines = text.replace(/^﻿/, '').split(/\r?\n/).filter((l) => l.trim().length);
+  const lines = text
+    .replace(/^\uFEFF/, '')
+    .split(/\r?\n/)
+    .filter((l) => l.trim().length);
   if (lines.length === 0) return [];
   const delim = lines[0]!.includes('|') ? '|' : ',';
   const header = splitLine(lines[0]!, delim).map((h) => h.trim().toLowerCase());
@@ -96,7 +99,9 @@ export function loadClubCsv(text: string): HistoricalQso[] {
 
 function loadAdifFile(path: string): HistoricalQso[] {
   const parsed = parseAdif(new Uint8Array(readFileSync(path)));
-  const fallback = basename(path).replace(/\.(adi|adif)$/i, '').toUpperCase();
+  const fallback = basename(path)
+    .replace(/\.(adi|adif)$/i, '')
+    .toUpperCase();
   return parsed.records.map((r) => {
     const input = recordToQsoInput(r);
     const who = baseCallsign(input.station ?? input.operator ?? '') ?? fallback;

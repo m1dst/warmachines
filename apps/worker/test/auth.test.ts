@@ -24,7 +24,9 @@ describe('registration', () => {
     const rows = await env.DB.prepare('SELECT verifier FROM credentials').all<{ verifier: string }>();
     expect(rows.results).toHaveLength(1);
     expect(rows.results[0]!.verifier).toMatch(/^sha256:[0-9a-f]{64}$/);
-    const dump = JSON.stringify((await env.DB.prepare('SELECT * FROM credentials UNION ALL SELECT id, player_id, token_hash, 0, 0, 0, 0, 0, 0 FROM sessions').all()).results);
+    const dump = JSON.stringify(
+      (await env.DB.prepare('SELECT * FROM credentials UNION ALL SELECT id, player_id, token_hash, 0, 0, 0, 0, 0, 0 FROM sessions').all()).results,
+    );
     expect(dump).not.toContain(body.accessKey.replace(/-/g, '').slice(2));
     expect(dump).not.toContain(cookie.slice(18, 82));
     const me = await c.json(await c.get('/auth/me'));
@@ -53,7 +55,9 @@ describe('registration', () => {
     const results = await Promise.all(clients.map((c) => c.post('/auth/register', { callsign: 'M0RACE' })));
     expect(results.filter((r) => r.status === 201)).toHaveLength(1);
     expect(results.filter((r) => r.status === 409)).toHaveLength(4);
-    const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM credentials k JOIN players p ON p.id = k.player_id WHERE p.callsign = 'M0RACE'").first<{ n: number }>();
+    const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM credentials k JOIN players p ON p.id = k.player_id WHERE p.callsign = 'M0RACE'").first<{
+      n: number;
+    }>();
     expect(n!.n).toBe(1);
   });
 
@@ -169,7 +173,9 @@ describe('organiser-approved recovery', () => {
     // Mirrors `npm run admin -- recovery issue`: hashed one-time code + all sessions revoked.
     const verifier = await recoveryCodeVerifier(code);
     await env.DB.batch([
-      env.DB.prepare("INSERT INTO credentials (player_id, kind, verifier, created_at, created_by, expires_at) SELECT id, 'recovery_code', ?2, 0, 'organiser', ?3 FROM players WHERE callsign = ?1").bind(callsign, verifier, expiresAt),
+      env.DB.prepare(
+        "INSERT INTO credentials (player_id, kind, verifier, created_at, created_by, expires_at) SELECT id, 'recovery_code', ?2, 0, 'organiser', ?3 FROM players WHERE callsign = ?1",
+      ).bind(callsign, verifier, expiresAt),
       env.DB.prepare('UPDATE sessions SET revoked_at = 1 WHERE player_id = (SELECT id FROM players WHERE callsign = ?1)').bind(callsign),
     ]);
   }

@@ -1,15 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  CENTRAL_EUROPE_REGION,
-  cellBounds,
-  cellIndex,
-  cellLabel,
-  cellSquare,
-  locatorToCell,
-  validateMask,
-  validateRegion,
-  RegionError,
-} from '../src/index.js';
+import { CENTRAL_EUROPE_REGION, cellBounds, cellIndex, cellLabel, cellSquare, locatorToCell, validateMask, validateRegion, RegionError } from '../src/index.js';
 import type { EligibilityMask, RegionDefinition } from '@war-machines/shared';
 
 /** Independent reference implementation used to cross-check the engine (lon/lat → locator). */
@@ -17,10 +7,7 @@ function squareFor(lon: number, lat: number): string {
   const x = lon + 180;
   const y = lat + 90;
   return (
-    String.fromCharCode(65 + Math.floor(x / 20)) +
-    String.fromCharCode(65 + Math.floor(y / 10)) +
-    String(Math.floor((x % 20) / 2)) +
-    String(Math.floor(y % 10))
+    String.fromCharCode(65 + Math.floor(x / 20)) + String.fromCharCode(65 + Math.floor(y / 10)) + String(Math.floor((x % 20) / 2)) + String(Math.floor(y % 10))
   );
 }
 

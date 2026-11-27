@@ -15,21 +15,24 @@ export function Help() {
     <section className="prose">
       <h1 tabIndex={-1}>Rules &amp; help</h1>
       <p className="muted">
-        Rules for <strong>{g.name}</strong> (rules v{r.rulesVersion}, engine v{g.engineVersion}). Each month's rules are frozen when the month starts; later changes only affect future months.
+        Rules for <strong>{g.name}</strong> (rules v{r.rulesVersion}, engine v{g.engineVersion}). Each month's rules are frozen when the month starts; later
+        changes only affect future months.
       </p>
 
       <h2>The battlefield</h2>
       <p>
-        The board covers {r.region.west}°E–{east}°E and {south}°N–{r.region.north}°N as a {r.region.cols}×{r.region.rows} grid. Each square is one four-character Maidenhead locator (2° of longitude ×
-        1° of latitude). Columns A–{String.fromCharCode(64 + r.region.cols)} run west to east, rows 1–{r.region.rows} north to south — for example <span className="mono">JO20</span> is B3 and{' '}
-        <span className="mono">JN58</span> is E5 on the default board. Six- and eight-character locators use their first four characters.
+        The board covers {r.region.west}°E–{east}°E and {south}°N–{r.region.north}°N as a {r.region.cols}×{r.region.rows} grid. Each square is one
+        four-character Maidenhead locator (2° of longitude × 1° of latitude). Columns A–{String.fromCharCode(64 + r.region.cols)} run west to east, rows 1–
+        {r.region.rows} north to south — for example <span className="mono">JO20</span> is B3 and <span className="mono">JN58</span> is E5 on the default board.
+        Six- and eight-character locators use their first four characters.
       </p>
       <p>Squares that are mostly sea are marked as blocked: machines are never deployed there, but a contact there still counts as a (missed) shot.</p>
 
       <h2>Your ammunition</h2>
       <ul>
         <li>
-          Your <strong>earliest {r.qsoAllowance} FT8 QSOs</strong> of the calendar month (UTC) count — in time order, not upload order. Uploading an earlier QSO later re-orders your allowance.
+          Your <strong>earliest {r.qsoAllowance} FT8 QSOs</strong> of the calendar month (UTC) count — in time order, not upload order. Uploading an earlier QSO
+          later re-orders your allowance.
         </li>
         <li>Every eligible FT8 QSO uses allowance, even without a locator or outside the board.</li>
         <li>Only the contacted station's locator (GRIDSQUARE) is used — never your own (MY_GRIDSQUARE).</li>
@@ -50,20 +53,25 @@ export function Help() {
       </ul>
       <p>
         All players hunt the same secret fleet. Machines never overlap{r.placement.noTouch ? ' or touch' : ''}. A fingerprint of the fleet (
-        <span className="mono small">{g.fleetCommitment.slice(0, 16)}…</span>) is published when the month starts, so after the reveal anyone can check it was never changed.
+        <span className="mono small">{g.fleetCommitment.slice(0, 16)}…</span>) is published when the month starts, so after the reveal anyone can check it was
+        never changed.
       </p>
 
       <h2>Scoring</h2>
       <ul>
         <li>Hit on a machine square: {r.scoring.hitPoints} point.</li>
         <li>Completely destroying a machine: +{r.scoring.destroyBonus} points.</li>
-        <li>Ranking: points, then machines destroyed, then hits, then fewer QSOs needed to reach your final score, then the earlier last scoring contact. Exact ties share a rank.</li>
+        <li>
+          Ranking: points, then machines destroyed, then hits, then fewer QSOs needed to reach your final score, then the earlier last scoring contact. Exact
+          ties share a rank.
+        </li>
         <li>Achievements: first machine destroyed, three machines destroyed, entire fleet destroyed.</li>
       </ul>
 
       <h2>Deadlines</h2>
       <p>
-        The month ends {utc(g.endsAt)}. Uploads for it are accepted until {utc(g.submissionClosesAt)} ({r.submissionGraceDays} days' grace); then results are final
+        The month ends {utc(g.endsAt)}. Uploads for it are accepted until {utc(g.submissionClosesAt)} ({r.submissionGraceDays} days' grace); then results are
+        final
         {r.revealFleetOnCompletion ? ' and the fleet is revealed' : ''}.
       </p>
 
@@ -75,8 +83,8 @@ export function Help() {
       <details>
         <summary>My log has no STATION_CALLSIGN.</summary>
         <p>
-          Then OPERATOR is used, and if that is also missing the contacts are attributed to you (trust-based). Logs from other callsigns are ignored unless your organiser links them to your account as
-          aliases.
+          Then OPERATOR is used, and if that is also missing the contacts are attributed to you (trust-based). Logs from other callsigns are ignored unless your
+          organiser links them to your account as aliases.
         </p>
       </details>
       <details>
@@ -91,13 +99,17 @@ export function Help() {
       </details>
       <details>
         <summary>Are contacts verified?</summary>
-        <p>No — this is a friendly club competition run on the honour system. The server checks formats, dates and duplicates, and calculates every score itself.</p>
+        <p>
+          No — this is a friendly club competition run on the honour system. The server checks formats, dates and duplicates, and calculates every score itself.
+        </p>
       </details>
 
       <h2>Privacy</h2>
       <p>
-        {config?.clubName ?? 'The club'} stores your callsign, the minimum details of your eligible FT8 contacts (time, band, worked callsign and locator) and hashed credentials. Your ADIF file is never
-        stored. The leaderboard is {config?.leaderboardVisibility === 'members' ? 'visible to signed-in members only' : 'public'}. You can download your data or request deletion on your profile page.
+        {config?.clubName ?? 'The club'} stores your callsign, the minimum details of your eligible FT8 contacts (time, band, worked callsign and locator) and
+        hashed credentials. Your ADIF file is never stored. The leaderboard is{' '}
+        {config?.leaderboardVisibility === 'members' ? 'visible to signed-in members only' : 'public'}. You can download your data or request deletion on your
+        profile page.
       </p>
     </section>
   );

@@ -18,13 +18,15 @@ export interface ClubChoices {
 }
 
 export function buildId(): string {
-  const sha = process.env.GITHUB_SHA?.slice(0, 7) ?? (() => {
-    try {
-      return execFileSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim();
-    } catch {
-      return 'nogit';
-    }
-  })();
+  const sha =
+    process.env.GITHUB_SHA?.slice(0, 7) ??
+    (() => {
+      try {
+        return execFileSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim();
+      } catch {
+        return 'nogit';
+      }
+    })();
   return `${sha}-${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')}`;
 }
 

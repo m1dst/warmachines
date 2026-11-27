@@ -41,13 +41,15 @@ export function requireObject(v: unknown): Record<string, unknown> {
 
 export function requireString(o: Record<string, unknown>, key: string, max: number): string {
   const v = o[key];
-  if (typeof v !== 'string' || v.length === 0 || v.length > max) throw new ApiError('VALIDATION_FAILED', `Field "${key}" must be a string of 1–${max} characters`, { field: key });
+  if (typeof v !== 'string' || v.length === 0 || v.length > max)
+    throw new ApiError('VALIDATION_FAILED', `Field "${key}" must be a string of 1–${max} characters`, { field: key });
   return v;
 }
 
 export function optionalString(o: Record<string, unknown>, key: string, max: number): string | undefined {
   const v = o[key];
   if (v === undefined || v === null || v === '') return undefined;
-  if (typeof v !== 'string' || v.length > max) throw new ApiError('VALIDATION_FAILED', `Field "${key}" must be a string of at most ${max} characters`, { field: key });
+  if (typeof v !== 'string' || v.length > max)
+    throw new ApiError('VALIDATION_FAILED', `Field "${key}" must be a string of at most ${max} characters`, { field: key });
   return v;
 }

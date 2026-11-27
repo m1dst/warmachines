@@ -15,7 +15,10 @@ async function main(): Promise<void> {
   const port = num(args, 'port', 8788);
   const state = resolve('.wrangler', `e2e-state-${port}`);
   const config = resolve('wrangler.e2e.generated.jsonc');
-  if (!bool(args, 'no-build')) await run(process.execPath, [join('node_modules', 'vite', 'bin', 'vite.js'), 'build', '--config', join('apps', 'web', 'vite.config.ts')], { inherit: true });
+  if (!bool(args, 'no-build'))
+    await run(process.execPath, [join('node_modules', 'vite', 'bin', 'vite.js'), 'build', '--config', join('apps', 'web', 'vite.config.ts')], {
+      inherit: true,
+    });
   writeFileSync(
     config,
     renderWranglerConfig({
@@ -30,10 +33,14 @@ async function main(): Promise<void> {
   );
   rmSync(state, { recursive: true, force: true });
   await wrangler(['d1', 'migrations', 'apply', 'DB', '-c', config, '--local', '--persist-to', state], { env: { CI: 'true' } });
-  const child = spawn(process.execPath, [wranglerBin(), 'dev', '-c', config, '--port', String(port), '--local', '--persist-to', state, '--show-interactive-dev-session=false'], {
-    stdio: 'inherit',
-    env: { ...process.env, WRANGLER_SEND_METRICS: 'false' },
-  });
+  const child = spawn(
+    process.execPath,
+    [wranglerBin(), 'dev', '-c', config, '--port', String(port), '--local', '--persist-to', state, '--show-interactive-dev-session=false'],
+    {
+      stdio: 'inherit',
+      env: { ...process.env, WRANGLER_SEND_METRICS: 'false' },
+    },
+  );
   const stop = () => child.kill();
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);

@@ -55,7 +55,9 @@ export async function register(callsign: string, now = NOV_15): Promise<{ client
 
 let seq = 0;
 /** A valid FT8 record on 2026-11-<day> at the given UTC time. */
-export function qso(opts: { day?: number; time?: string; grid?: string | undefined; call?: string; band?: string; station?: string; month?: string } = {}): QsoInput {
+export function qso(
+  opts: { day?: number; time?: string; grid?: string | undefined; call?: string; band?: string; station?: string; month?: string } = {},
+): QsoInput {
   seq++;
   const month = opts.month ?? '202611';
   return {
@@ -69,16 +71,32 @@ export function qso(opts: { day?: number; time?: string; grid?: string | undefin
   };
 }
 
-export function importBody(records: QsoInput[], extra: Partial<{ importToken: string; batchIndex: number; batchCount: number; mode: 'merge' | 'replace'; replaceGames: string[] }> = {}) {
-  return { importToken: extra.importToken ?? crypto.randomUUID(), batchIndex: extra.batchIndex ?? 0, batchCount: extra.batchCount ?? 1, mode: extra.mode ?? 'merge', records, ...(extra.replaceGames ? { replaceGames: extra.replaceGames } : {}) };
+export function importBody(
+  records: QsoInput[],
+  extra: Partial<{ importToken: string; batchIndex: number; batchCount: number; mode: 'merge' | 'replace'; replaceGames: string[] }> = {},
+) {
+  return {
+    importToken: extra.importToken ?? crypto.randomUUID(),
+    batchIndex: extra.batchIndex ?? 0,
+    batchCount: extra.batchCount ?? 1,
+    mode: extra.mode ?? 'merge',
+    records,
+    ...(extra.replaceGames ? { replaceGames: extra.replaceGames } : {}),
+  };
 }
 
 /** Reads the secret fleet straight from D1 (test-only) so tests can aim real shots. */
 export async function secretFleet(gameId: string): Promise<{ rules: GameRules; machines: { ordinal: number; cells: number[]; type: string }[]; seed: string }> {
   const g = await env.DB.prepare('SELECT rules_json, fleet_seed FROM games WHERE id = ?1').bind(gameId).first<{ rules_json: string; fleet_seed: string }>();
   if (!g) throw new Error('game missing');
-  const { results } = await env.DB.prepare('SELECT ordinal, type, cells_json FROM machines WHERE game_id = ?1 ORDER BY ordinal').bind(gameId).all<{ ordinal: number; type: string; cells_json: string }>();
-  return { rules: JSON.parse(g.rules_json), seed: g.fleet_seed, machines: results.map((m) => ({ ordinal: m.ordinal, type: m.type, cells: JSON.parse(m.cells_json) })) };
+  const { results } = await env.DB.prepare('SELECT ordinal, type, cells_json FROM machines WHERE game_id = ?1 ORDER BY ordinal')
+    .bind(gameId)
+    .all<{ ordinal: number; type: string; cells_json: string }>();
+  return {
+    rules: JSON.parse(g.rules_json),
+    seed: g.fleet_seed,
+    machines: results.map((m) => ({ ordinal: m.ordinal, type: m.type, cells: JSON.parse(m.cells_json) })),
+  };
 }
 
 export function squareOf(cell: number, rules: GameRules): string {

@@ -21,20 +21,29 @@ async function main(): Promise<void> {
   const db = new D1({ target: 'local' });
   console.log('• Applying migrations to local D1…');
   await db.applyMigrations();
-  await db.exec([sql`INSERT OR IGNORE INTO settings (key, value_json, updated_at) VALUES ('club.name', ${JSON.stringify('War Machines (local development)')}, ${Math.floor(Date.now() / 1000)})`]);
+  await db.exec([
+    sql`INSERT OR IGNORE INTO settings (key, value_json, updated_at) VALUES ('club.name', ${JSON.stringify('War Machines (local development)')}, ${Math.floor(Date.now() / 1000)})`,
+  ]);
   console.log('• Local database ready.');
   const dist = join('apps', 'web', 'dist');
   if (!existsSync(join(dist, 'index.html'))) {
     mkdirSync(dist, { recursive: true });
-    writeFileSync(join(dist, 'index.html'), '<!doctype html><title>War Machines</title><p>Run <code>npm run build</code> or use the Vite dev server on :5173.</p>');
+    writeFileSync(
+      join(dist, 'index.html'),
+      '<!doctype html><title>War Machines</title><p>Run <code>npm run build</code> or use the Vite dev server on :5173.</p>',
+    );
   }
   if (bool(args, 'setup-only')) return;
 
   const children = [
-    spawn(process.execPath, [wranglerBin(), 'dev', '-c', DEV_CONFIG, '--port', '8787', '--local', '--show-interactive-dev-session=false'], { stdio: 'inherit' }),
+    spawn(process.execPath, [wranglerBin(), 'dev', '-c', DEV_CONFIG, '--port', '8787', '--local', '--show-interactive-dev-session=false'], {
+      stdio: 'inherit',
+    }),
   ];
   if (!bool(args, 'no-vite')) {
-    children.push(spawn(process.execPath, [join('node_modules', 'vite', 'bin', 'vite.js'), '--config', join('apps', 'web', 'vite.config.ts')], { stdio: 'inherit' }));
+    children.push(
+      spawn(process.execPath, [join('node_modules', 'vite', 'bin', 'vite.js'), '--config', join('apps', 'web', 'vite.config.ts')], { stdio: 'inherit' }),
+    );
     console.log('\n  War Machines UI:  http://localhost:5173   (API proxied to http://localhost:8787)\n');
   }
   const stop = () => children.forEach((c) => c.kill());

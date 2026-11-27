@@ -52,7 +52,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   }, [config]);
 
   return (
-    <Ctx.Provider value={{ config, currentGame, principal, loading, error, sessionLost, setPrincipal, refresh, dismissSessionLost: () => setSessionLost(false) }}>
+    <Ctx.Provider
+      value={{ config, currentGame, principal, loading, error, sessionLost, setPrincipal, refresh, dismissSessionLost: () => setSessionLost(false) }}
+    >
       {children}
     </Ctx.Provider>
   );

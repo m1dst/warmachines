@@ -10,7 +10,9 @@ test.describe('member journey', () => {
     await expect(page).toHaveURL(/\/join$/);
 
     await page.getByLabel('Your callsign').fill(callsign.toLowerCase());
-    await page.getByTestId('adif-input').setInputFiles({ name: 'wsjtx_log.adi', mimeType: 'text/plain', buffer: adifForCurrentMonth(callsign, STANDARD_CONTACTS) });
+    await page
+      .getByTestId('adif-input')
+      .setInputFiles({ name: 'wsjtx_log.adi', mimeType: 'text/plain', buffer: adifForCurrentMonth(callsign, STANDARD_CONTACTS) });
     const preview = page.getByRole('region', { name: 'Import preview' });
     await expect(preview).toContainText('Records in file');
     await expect(preview.locator('dd').nth(0)).toHaveText('10');

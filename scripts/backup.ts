@@ -19,7 +19,21 @@ import { packageVersion } from './lib/manifest.js';
 import { wrangler } from './lib/wrangler.js';
 
 /** Tables whose row counts are recorded in the manifest and verified after restore. */
-export const COUNTED_TABLES = ['players', 'player_aliases', 'credentials', 'sessions', 'registration_allowlist', 'games', 'machines', 'imports', 'import_batches', 'qsos', 'game_results', 'settings', 'audit_log'] as const;
+export const COUNTED_TABLES = [
+  'players',
+  'player_aliases',
+  'credentials',
+  'sessions',
+  'registration_allowlist',
+  'games',
+  'machines',
+  'imports',
+  'import_batches',
+  'qsos',
+  'game_results',
+  'settings',
+  'audit_log',
+] as const;
 
 export interface BackupManifest {
   format: 'war-machines-backup/1';
@@ -71,7 +85,12 @@ export function assertSafeOutDir(dir: string): void {
   const probe = join(rel || '.', 'probe.sql');
   const r = spawnSync('git', ['check-ignore', '-q', probe], { cwd: process.cwd() });
   if (r.error) return; // git unavailable: cannot check
-  if (r.status !== 0) throw new CliError('UNSAFE_OUTPUT_DIR', `${dir} is inside the repository but not gitignored; backups contain personal data. Use backups/ or a directory outside the repository.`, EXIT.USAGE);
+  if (r.status !== 0)
+    throw new CliError(
+      'UNSAFE_OUTPUT_DIR',
+      `${dir} is inside the repository but not gitignored; backups contain personal data. Use backups/ or a directory outside the repository.`,
+      EXIT.USAGE,
+    );
 }
 
 /** Passphrase from WM_BACKUP_PASSPHRASE or an interactive hidden prompt (entered twice). */
@@ -88,7 +107,10 @@ export async function obtainPassphrase(confirm: boolean): Promise<string> {
 }
 
 function stamp(d = new Date()): string {
-  return d.toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
+  return d
+    .toISOString()
+    .replace(/[-:]/g, '')
+    .replace(/\.\d+Z$/, 'Z');
 }
 
 export interface BackupOptions {
@@ -114,7 +136,11 @@ export async function createBackup(o: BackupOptions): Promise<{ file: string; ma
     log(`• Exporting ${o.target.databaseName} (${o.target.env})…`);
     await o.db.exportTo(sqlFile);
     const plain = readFileSync(sqlFile);
-    const [counts, migrations, version] = await Promise.all([rowCounts(o.db), migrationsList(o.db), wrangler(['--version']).then((r) => r.stdout.trim().split(/\s+/).pop() ?? 'unknown')]);
+    const [counts, migrations, version] = await Promise.all([
+      rowCounts(o.db),
+      migrationsList(o.db),
+      wrangler(['--version']).then((r) => r.stdout.trim().split(/\s+/).pop() ?? 'unknown'),
+    ]);
     let file = sqlFile;
     if (o.encrypt) {
       if (!o.passphrase) throw new CliError('PASSPHRASE_REQUIRED', 'A passphrase is required for --encrypt.', EXIT.USAGE);
@@ -166,13 +192,24 @@ export async function main(argv: string[]): Promise<number> {
     const encrypt = args.flags.encrypt === true;
     const passphrase = encrypt ? await obtainPassphrase(true) : undefined;
     const suffix = typeof args.flags.suffix === 'string' ? args.flags.suffix : undefined;
-    const { file, manifestPath, manifest } = await createBackup({ db, target, outDir: outFlag ?? 'backups', encrypt, ...(passphrase ? { passphrase } : {}), ...(suffix ? { suffix } : {}) });
+    const { file, manifestPath, manifest } = await createBackup({
+      db,
+      target,
+      outDir: outFlag ?? 'backups',
+      encrypt,
+      ...(passphrase ? { passphrase } : {}),
+      ...(suffix ? { suffix } : {}),
+    });
     if (json) console.log(JSON.stringify({ ok: true, file, manifestPath, manifest }, null, 2));
     else {
       console.log(`✔ Backup written: ${file} (${statSync(file).size} bytes)`);
       console.log(`  Manifest:  ${manifestPath}`);
       console.log(`  SQL sha256 ${manifest.sqlSha256}`);
-      console.log(`  Rows:      ${Object.entries(manifest.rowCounts).map(([k, v]) => `${k}=${v}`).join(' ')}`);
+      console.log(
+        `  Rows:      ${Object.entries(manifest.rowCounts)
+          .map(([k, v]) => `${k}=${v}`)
+          .join(' ')}`,
+      );
       console.log(`  Migrations ${manifest.migrations.join(', ') || '(none)'}`);
     }
     if (!encrypt) console.error(`\n${PLAINTEXT_WARNING}`);

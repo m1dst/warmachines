@@ -21,7 +21,11 @@ import { wrangler } from './lib/wrangler.js';
 const TOTAL = 12;
 
 function slug(s: string): string {
-  return s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30);
+  return s
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 30);
 }
 
 async function main(): Promise<void> {
@@ -53,7 +57,8 @@ async function main(): Promise<void> {
   log.step(2, TOTAL, 'Cloudflare authentication');
   let who = await whoami();
   if (!who.loggedIn) {
-    if (process.env.CLOUDFLARE_API_TOKEN) throw new Error('CLOUDFLARE_API_TOKEN is set but not valid. Check the token and its permissions (see docs/CI_SETUP.md).');
+    if (process.env.CLOUDFLARE_API_TOKEN)
+      throw new Error('CLOUDFLARE_API_TOKEN is set but not valid. Check the token and its permissions (see docs/CI_SETUP.md).');
     if (!interactive()) throw new Error('Not logged in to Cloudflare. Run interactively (browser login) or set CLOUDFLARE_API_TOKEN.');
     log.info('Opening the Cloudflare login page in your browser…');
     await wrangler(['login'], { inherit: true });
@@ -81,14 +86,18 @@ async function main(): Promise<void> {
   let installationId = str(args, 'installation-id') ?? prior?.installationId ?? `${slug(clubName) || 'club'}-war-machines`;
   if (!str(args, 'installation-id') && !prior) installationId = await ask('  Installation id (Worker name, lowercase)', installationId);
   if (!isValidInstallationId(installationId)) throw new Error(`Invalid installation id "${installationId}" — use 3–42 lowercase letters, digits and dashes.`);
-  const registrationMode = (str(args, 'registration') as ClubChoices['registrationMode']) ?? (await choose('  Registration policy', ['open', 'allowlist', 'closed'] as const, 'open'));
-  const leaderboardVisibility = (str(args, 'leaderboard') as ClubChoices['leaderboardVisibility']) ?? (await choose('  Leaderboard visibility', ['public', 'members'] as const, 'public'));
+  const registrationMode =
+    (str(args, 'registration') as ClubChoices['registrationMode']) ?? (await choose('  Registration policy', ['open', 'allowlist', 'closed'] as const, 'open'));
+  const leaderboardVisibility =
+    (str(args, 'leaderboard') as ClubChoices['leaderboardVisibility']) ?? (await choose('  Leaderboard visibility', ['public', 'members'] as const, 'public'));
   const qsoAllowance = args.flags.allowance ? num(args, 'allowance', 250) : Number(await ask('  Monthly FT8 QSO allowance', '250'));
   const fleetPreset = str(args, 'fleet') ?? (await choose('  Fleet preset', Object.keys(FLEET_PRESETS), 'standard-14'));
   const choices: ClubChoices = { clubName, registrationMode, leaderboardVisibility, qsoAllowance, fleetPreset };
   rulesFromChoices(choices); // validates and checks fleet feasibility early
   const databaseName = `${installationId}-db`;
-  console.log(`\n  This will create or reuse, in Cloudflare account "${accountName}":\n    • Worker "${installationId}" (Free plan) on workers.dev\n    • D1 database "${databaseName}" (Free plan)\n  Existing data is never deleted.`);
+  console.log(
+    `\n  This will create or reuse, in Cloudflare account "${accountName}":\n    • Worker "${installationId}" (Free plan) on workers.dev\n    • D1 database "${databaseName}" (Free plan)\n  Existing data is never deleted.`,
+  );
   if (!bool(args, 'yes') && !(await confirm('  Proceed?', true))) {
     console.log('Aborted. Nothing was changed.');
     return;
@@ -122,7 +131,9 @@ async function main(): Promise<void> {
   // 6. Secrets
   log.step(6, TOTAL, 'Secrets');
   log.info('IP_HASH_SALT is generated randomly and uploaded with the deployment if missing (never printed).');
-  log.info('Optional Turnstile: `npx wrangler secret put TURNSTILE_SECRET_KEY` then `npm run admin -- settings set turnstile.siteKey \'"<site key>"\' --env remote`.');
+  log.info(
+    'Optional Turnstile: `npx wrangler secret put TURNSTILE_SECRET_KEY` then `npm run admin -- settings set turnstile.siteKey \'"<site key>"\' --env remote`.',
+  );
 
   // 7. Migrations
   log.step(7, TOTAL, 'Applying database migrations');
@@ -131,7 +142,9 @@ async function main(): Promise<void> {
 
   // 8. Settings seed
   log.step(8, TOTAL, 'Seeding club settings and game rules');
-  const update = bool(args, 'update-settings') || (prior !== null && interactive() && (await confirm('  Update existing club settings with the answers above? (affects future months only)', false)));
+  const update =
+    bool(args, 'update-settings') ||
+    (prior !== null && interactive() && (await confirm('  Update existing club settings with the answers above? (affects future months only)', false)));
   const remote = new D1({ target: 'remote', config });
   await remote.exec(settingsSeedSql(choices, Math.floor(Date.now() / 1000), update));
   log.ok(update ? 'Settings updated' : 'Settings seeded (existing values kept)');
@@ -139,7 +152,9 @@ async function main(): Promise<void> {
   // 9. Organiser capability
   log.step(9, TOTAL, 'Organiser access');
   const players = await remote.first<{ n: number }>('SELECT COUNT(*) AS n FROM players');
-  log.ok(`Organiser tools work through your Cloudflare login (npm run admin -- … --env remote). ${players?.n ?? 0} players registered. No admin web endpoint exists.`);
+  log.ok(
+    `Organiser tools work through your Cloudflare login (npm run admin -- … --env remote). ${players?.n ?? 0} players registered. No admin web endpoint exists.`,
+  );
 
   if (bool(args, 'skip-deploy')) {
     console.log('\n--skip-deploy given: stopping before build/deploy.');
@@ -159,7 +174,9 @@ async function main(): Promise<void> {
   log.step(11, TOTAL, 'Smoke checks');
   if (!(await waitForHealthy(workerUrl))) log.warn('The site did not respond within 2 minutes; new workers.dev routes can take a little longer.');
   const storedName = await remote.first<{ value_json: string }>("SELECT value_json FROM settings WHERE key = 'club.name'");
-  const ok = printSmoke(await runSmoke(workerUrl, { clubName: storedName ? (JSON.parse(storedName.value_json) as string) : undefined, version: packageVersion() }));
+  const ok = printSmoke(
+    await runSmoke(workerUrl, { clubName: storedName ? (JSON.parse(storedName.value_json) as string) : undefined, version: packageVersion() }),
+  );
   writeManifest({ ...manifest, workerUrl, lastDeploy: { at: new Date().toISOString(), version: packageVersion(), build: 'setup', url: workerUrl } });
 
   // 12. Handover
@@ -181,6 +198,8 @@ async function main(): Promise<void> {
 }
 
 main().catch((e: unknown) => {
-  console.error(`\nSetup stopped: ${e instanceof Error ? e.message : String(e)}\nNothing was deleted. Fix the problem and re-run \`npm run setup\` — completed steps are detected and skipped.`);
+  console.error(
+    `\nSetup stopped: ${e instanceof Error ? e.message : String(e)}\nNothing was deleted. Fix the problem and re-run \`npm run setup\` — completed steps are detected and skipped.`,
+  );
   process.exit(1);
 });

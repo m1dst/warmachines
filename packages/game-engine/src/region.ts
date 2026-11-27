@@ -44,8 +44,7 @@ export function validateRegion(region: RegionDefinition): void {
 
 export function validateMask(mask: EligibilityMask, region: RegionDefinition): void {
   if (mask.regionId !== region.id) throw new RegionError(`Mask ${mask.id} is for region ${mask.regionId}, not ${region.id}`);
-  if (mask.cells.length !== region.cols * region.rows)
-    throw new RegionError(`Mask ${mask.id} must have ${region.cols * region.rows} cells`);
+  if (mask.cells.length !== region.cols * region.rows) throw new RegionError(`Mask ${mask.id} must have ${region.cols * region.rows} cells`);
   if (!/^[01]+$/.test(mask.cells)) throw new RegionError(`Mask ${mask.id} may only contain '0' and '1'`);
 }
 
@@ -90,10 +89,7 @@ export function cellSquare(index: number, region: RegionDefinition): string {
   const x = west + 180;
   const y = south + 90;
   return (
-    String.fromCharCode(65 + Math.floor(x / 20)) +
-    String.fromCharCode(65 + Math.floor(y / 10)) +
-    String(Math.floor((x % 20) / 2)) +
-    String(Math.floor(y % 10))
+    String.fromCharCode(65 + Math.floor(x / 20)) + String.fromCharCode(65 + Math.floor(y / 10)) + String(Math.floor((x % 20) / 2)) + String(Math.floor(y % 10))
   );
 }
 

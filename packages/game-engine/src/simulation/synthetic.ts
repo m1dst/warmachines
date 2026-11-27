@@ -55,10 +55,7 @@ function locatorAt(lon: number, lat: number, p: Prng): string | null {
   const y = lat + 90;
   if (x < 0 || x >= 360 || y < 0 || y >= 180) return null;
   const sq =
-    String.fromCharCode(65 + Math.floor(x / 20)) +
-    String.fromCharCode(65 + Math.floor(y / 10)) +
-    String(Math.floor((x % 20) / 2)) +
-    String(Math.floor(y % 10));
+    String.fromCharCode(65 + Math.floor(x / 20)) + String.fromCharCode(65 + Math.floor(y / 10)) + String(Math.floor((x % 20) / 2)) + String(Math.floor(y % 10));
   // Half of loggers record 6-character locators.
   if (p.nextInt(2) === 0) return sq;
   const sub = String.fromCharCode(65 + Math.floor(((x % 2) / 2) * 24)) + String.fromCharCode(65 + Math.floor((y % 1) * 24));

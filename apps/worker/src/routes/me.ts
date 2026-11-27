@@ -29,7 +29,9 @@ async function myGame(c: RequestContext): Promise<Response> {
     .map((m) => ({ ordinal: m.ordinal, type: m.type, name: m.name, length: m.length, cells: m.cells, destroyedAt: isoUtc(destroyedSet.get(m.ordinal)!.at) }));
   const entries = await leaderboardEntries(c.env.DB, g);
   const mine = entries.find((e) => e.playerId === p.playerId);
-  const stored = await c.env.DB.prepare('SELECT recalculated_at FROM game_results WHERE game_id = ?1 AND player_id = ?2').bind(g.id, p.playerId).first<{ recalculated_at: number }>();
+  const stored = await c.env.DB.prepare('SELECT recalculated_at FROM game_results WHERE game_id = ?1 AND player_id = ?2')
+    .bind(g.id, p.playerId)
+    .first<{ recalculated_at: number }>();
   const body: PlayerGameState = {
     game: toDetail(g, c.now),
     counters: {
@@ -68,7 +70,12 @@ async function rebuild(c: RequestContext): Promise<Response> {
     const stored = await c.env.DB.prepare('SELECT score, hits, machines_destroyed, consumed_qsos FROM game_results WHERE game_id = ?1 AND player_id = ?2')
       .bind(g.id, p.playerId)
       .first<{ score: number; hits: number; machines_destroyed: number; consumed_qsos: number }>();
-    const matches = !!stored && stored.score === result.score && stored.hits === result.hits && stored.machines_destroyed === result.machinesDestroyed && stored.consumed_qsos === result.consumedQsos;
+    const matches =
+      !!stored &&
+      stored.score === result.score &&
+      stored.hits === result.hits &&
+      stored.machines_destroyed === result.machinesDestroyed &&
+      stored.consumed_qsos === result.consumedQsos;
     return json({ gameId: g.id, rebuilt: false, verified: matches, score: result.score });
   }
   await upsertResultStatement(c.env.DB, g.id, p.playerId, result, c.now).run();
@@ -87,11 +94,27 @@ async function myQsos(c: RequestContext): Promise<Response> {
       WHERE player_id = ?1 AND game_id = ?2 ORDER BY qso_at, worked_callsign, band, fingerprint LIMIT ?3 OFFSET ?4`,
   )
     .bind(p.playerId, gameId, limit, offset)
-    .all<{ game_id: string; worked_callsign: string; qso_at: number; band: string; locator: string | null; station_callsign: string; station_source: string }>();
+    .all<{
+      game_id: string;
+      worked_callsign: string;
+      qso_at: number;
+      band: string;
+      locator: string | null;
+      station_callsign: string;
+      station_source: string;
+    }>();
   const body: MyQsosResponse = {
     gameId,
     total: total?.n ?? 0,
-    qsos: results.map((r) => ({ gameId: r.game_id, workedCallsign: r.worked_callsign, qsoAt: isoUtc(r.qso_at), band: r.band, locator: r.locator, stationCallsign: r.station_callsign, stationSource: r.station_source })),
+    qsos: results.map((r) => ({
+      gameId: r.game_id,
+      workedCallsign: r.worked_callsign,
+      qsoAt: isoUtc(r.qso_at),
+      band: r.band,
+      locator: r.locator,
+      stationCallsign: r.station_callsign,
+      stationSource: r.station_source,
+    })),
   };
   return json(body);
 }
@@ -102,9 +125,21 @@ async function exportData(c: RequestContext): Promise<Response> {
   const [player, aliases, qsos, imports, results] = await db.batch([
     db.prepare('SELECT callsign, status, created_at, deletion_requested_at FROM players WHERE id = ?1').bind(p.playerId),
     db.prepare('SELECT callsign, status, created_at FROM player_aliases WHERE player_id = ?1').bind(p.playerId),
-    db.prepare('SELECT game_id, worked_callsign, qso_at, band, mode, locator, station_callsign, station_source, created_at FROM qsos WHERE player_id = ?1 ORDER BY qso_at').bind(p.playerId),
-    db.prepare('SELECT id, mode, source, status, records_received, records_accepted, records_duplicate, records_rejected, records_removed, created_at, completed_at FROM imports WHERE player_id = ?1 ORDER BY created_at').bind(p.playerId),
-    db.prepare('SELECT game_id, score, hits, machines_destroyed, unique_shots, consumed_qsos, final_rank FROM game_results WHERE player_id = ?1 ORDER BY game_id').bind(p.playerId),
+    db
+      .prepare(
+        'SELECT game_id, worked_callsign, qso_at, band, mode, locator, station_callsign, station_source, created_at FROM qsos WHERE player_id = ?1 ORDER BY qso_at',
+      )
+      .bind(p.playerId),
+    db
+      .prepare(
+        'SELECT id, mode, source, status, records_received, records_accepted, records_duplicate, records_rejected, records_removed, created_at, completed_at FROM imports WHERE player_id = ?1 ORDER BY created_at',
+      )
+      .bind(p.playerId),
+    db
+      .prepare(
+        'SELECT game_id, score, hits, machines_destroyed, unique_shots, consumed_qsos, final_rank FROM game_results WHERE player_id = ?1 ORDER BY game_id',
+      )
+      .bind(p.playerId),
   ]);
   const body = {
     exportedAt: isoUtc(c.now),

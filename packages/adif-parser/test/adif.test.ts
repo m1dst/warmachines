@@ -14,7 +14,16 @@ describe('parseAdif', () => {
     const r = parseAdif(enc(WSJTX));
     expect(r.errors).toEqual([]);
     expect(r.records).toHaveLength(2);
-    expect(r.records[0]).toMatchObject({ CALL: 'OH2XO', GRIDSQUARE: 'KP20', MODE: 'FT8', QSO_DATE: '20261102', TIME_ON: '123900', BAND: '20m', STATION_CALLSIGN: 'G4ZAM', MY_GRIDSQUARE: 'IO91WM' });
+    expect(r.records[0]).toMatchObject({
+      CALL: 'OH2XO',
+      GRIDSQUARE: 'KP20',
+      MODE: 'FT8',
+      QSO_DATE: '20261102',
+      TIME_ON: '123900',
+      BAND: '20m',
+      STATION_CALLSIGN: 'G4ZAM',
+      MY_GRIDSQUARE: 'IO91WM',
+    });
     expect(r.headerText).toContain('WSJT-X');
   });
 
@@ -101,7 +110,18 @@ describe('recordToQsoInput', () => {
   it('maps the contacted station locator, never MY_GRIDSQUARE', () => {
     const r = parseAdif(enc(WSJTX)).records[0]!;
     const q = recordToQsoInput(r);
-    expect(q).toEqual({ call: 'OH2XO', station: 'G4ZAM', operator: undefined, date: '20261102', time: '123900', mode: 'FT8', submode: undefined, band: '20m', freq: '14.075948', grid: 'KP20' });
+    expect(q).toEqual({
+      call: 'OH2XO',
+      station: 'G4ZAM',
+      operator: undefined,
+      date: '20261102',
+      time: '123900',
+      mode: 'FT8',
+      submode: undefined,
+      band: '20m',
+      freq: '14.075948',
+      grid: 'KP20',
+    });
     const noGrid = recordToQsoInput({ CALL: 'K1A', MY_GRIDSQUARE: 'IO91', MODE: 'FT8', QSO_DATE: '20261102', TIME_ON: '1200' });
     expect(noGrid.grid).toBeUndefined();
   });

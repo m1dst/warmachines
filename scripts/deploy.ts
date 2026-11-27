@@ -20,13 +20,25 @@ async function main(): Promise<void> {
   const args = parseArgs();
   const manifest = readManifest();
   const installationId = str(args, 'installation-id') ?? process.env.WM_INSTALLATION_ID ?? manifest?.installationId;
-  if (!installationId || !isValidInstallationId(installationId)) throw new Error('No installation id. Pass --installation-id, set WM_INSTALLATION_ID, or run `npm run setup` first.');
+  if (!installationId || !isValidInstallationId(installationId))
+    throw new Error('No installation id. Pass --installation-id, set WM_INSTALLATION_ID, or run `npm run setup` first.');
   const databaseName = `${installationId}-db`;
 
   if (bool(args, 'dry-run')) {
     // Validates the Worker bundle and assets without touching any Cloudflare account.
     const config = join(process.cwd(), 'wrangler.dryrun.generated.jsonc');
-    writeFileSync(config, renderWranglerConfig({ workerName: installationId, databaseName, databaseId: LOCAL_DB_ID, environment: 'production', installationId, appVersion: packageVersion(), buildId: buildId() }));
+    writeFileSync(
+      config,
+      renderWranglerConfig({
+        workerName: installationId,
+        databaseName,
+        databaseId: LOCAL_DB_ID,
+        environment: 'production',
+        installationId,
+        appVersion: packageVersion(),
+        buildId: buildId(),
+      }),
+    );
     if (!bool(args, 'skip-build')) await buildFrontend();
     await wrangler(['deploy', '-c', config, '--dry-run', '--outdir', join('.wrangler', 'dryrun')], { inherit: true });
     console.log('✓ Dry run succeeded: Worker bundles and assets validate.');
@@ -57,9 +69,17 @@ async function main(): Promise<void> {
     await waitForHealthy(workerUrl);
     ok = printSmoke(await runSmoke(workerUrl, { version: packageVersion() }));
   }
-  if (manifest) writeManifest({ ...manifest, workerUrl: workerUrl ?? manifest.workerUrl, lastDeploy: { at: new Date().toISOString(), version: packageVersion(), build: buildId(), url: workerUrl ?? undefined } });
+  if (manifest)
+    writeManifest({
+      ...manifest,
+      workerUrl: workerUrl ?? manifest.workerUrl,
+      lastDeploy: { at: new Date().toISOString(), version: packageVersion(), build: buildId(), url: workerUrl ?? undefined },
+    });
   if (process.env.GITHUB_STEP_SUMMARY) {
-    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### War Machines deployed\n\n- Version: ${packageVersion()} (${buildId()})\n- URL: ${workerUrl ?? 'unknown'}\n- Smoke checks: ${ok ? 'passed ✅' : 'FAILED ❌'}\n`);
+    appendFileSync(
+      process.env.GITHUB_STEP_SUMMARY,
+      `### War Machines deployed\n\n- Version: ${packageVersion()} (${buildId()})\n- URL: ${workerUrl ?? 'unknown'}\n- Smoke checks: ${ok ? 'passed ✅' : 'FAILED ❌'}\n`,
+    );
   }
   if (!ok) process.exitCode = 1;
 }

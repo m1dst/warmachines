@@ -104,9 +104,7 @@ export interface PlayerIdentity {
 
 export type StationSource = 'station_callsign' | 'operator' | 'assumed';
 
-export type StationResolution =
-  | { ok: true; source: StationSource; stationBase: string; stationCallsign: string }
-  | { ok: false; reason: 'STATION_MISMATCH' };
+export type StationResolution = { ok: true; source: StationSource; stationBase: string; stationCallsign: string } | { ok: false; reason: 'STATION_MISMATCH' };
 
 /**
  * Station identity (C-2): STATION_CALLSIGN, else OPERATOR, else trust-based fallback to the

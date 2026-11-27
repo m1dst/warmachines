@@ -121,7 +121,14 @@ export function replayGame(input: { rules: GameRules; fleet: readonly FleetMachi
     .map((p) => ({ key: p.key, result: computePlayerResult({ qsos: p.qsos, rules: input.rules, fleet: input.fleet, window: input.window }) }))
     .filter((e) => e.result.eligibleQsos > 0);
   const ranked = rankResults(
-    computed.map((e) => ({ ...e, score: e.result.score, machinesDestroyed: e.result.machinesDestroyed, hits: e.result.hits, qsosToFinalScore: e.result.qsosToFinalScore, lastScoringAt: e.result.lastScoringAt })),
+    computed.map((e) => ({
+      ...e,
+      score: e.result.score,
+      machinesDestroyed: e.result.machinesDestroyed,
+      hits: e.result.hits,
+      qsosToFinalScore: e.result.qsosToFinalScore,
+      lastScoringAt: e.result.lastScoringAt,
+    })),
     (a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0),
   );
   return ranked.map((r) => ({ key: r.key, rank: r.rank, result: r.result }));

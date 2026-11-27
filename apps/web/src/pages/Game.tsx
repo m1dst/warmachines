@@ -31,7 +31,6 @@ function useFetch<T>(path: string | null, deps: unknown[] = []): { data: T | nul
       },
     );
     return () => ac.abort();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path, tick, ...deps]);
   return { data, error, loading, reload: () => setTick((t) => t + 1) };
 }
@@ -70,8 +69,8 @@ export function UploadPage() {
     <section className="narrow">
       <h1 tabIndex={-1}>Upload a log</h1>
       <p>
-        Upload your whole log or just the latest part, as often as you like. Contacts already received are recognised and never counted twice; QSOs are always processed in UTC order. Current
-        battle: <strong>{currentGame?.name}</strong>.
+        Upload your whole log or just the latest part, as often as you like. Contacts already received are recognised and never counted twice; QSOs are always
+        processed in UTC order. Current battle: <strong>{currentGame?.name}</strong>.
       </p>
       <UploadFlow identity={{ callsign: principal.callsign, aliases: principal.aliases }} submitLabel="Upload contacts" />
     </section>
@@ -127,11 +126,16 @@ export function MyBoard() {
                 <span className="scorecard__value">{data.counters.score}</span> points
               </p>
               <p className="muted">
-                {data.rank ? `Rank ${data.rank}` : 'Not ranked yet'} · {data.game.state === 'completed' ? 'final' : data.game.state === 'closed' ? 'grace period' : 'in progress'}
+                {data.rank ? `Rank ${data.rank}` : 'Not ranked yet'} ·{' '}
+                {data.game.state === 'completed' ? 'final' : data.game.state === 'closed' ? 'grace period' : 'in progress'}
               </p>
             </div>
             <dl className="counters">
-              <Counter label="FT8 QSOs used" value={`${data.counters.consumedQsos} / ${data.game.rules.qsoAllowance}`} hint={`${data.counters.remainingAllowance} left`} />
+              <Counter
+                label="FT8 QSOs used"
+                value={`${data.counters.consumedQsos} / ${data.game.rules.qsoAllowance}`}
+                hint={`${data.counters.remainingAllowance} left`}
+              />
               <Counter label="Eligible FT8 uploaded" value={data.counters.eligibleQsos} />
               <Counter label="On-board contacts" value={data.counters.onBoardContacts} />
               <Counter label="Distinct shots" value={data.counters.uniqueShots} />
@@ -271,11 +275,16 @@ export function Leaderboard() {
         <>
           <p className="muted">
             {data.game.name} · {plural(data.entries.length, 'ranked operator')} ·{' '}
-            {data.provisional ? <span className="tag tag--amber">Provisional — results can change until uploads close {utc(data.game.submissionClosesAt)}</span> : <span className="tag">Final</span>}
+            {data.provisional ? (
+              <span className="tag tag--amber">Provisional — results can change until uploads close {utc(data.game.submissionClosesAt)}</span>
+            ) : (
+              <span className="tag">Final</span>
+            )}
           </p>
           <LeaderboardTable lb={data} />
           <p className="small muted">
-            Ranking: points, then machines destroyed, then hits, then fewer FT8 QSOs needed to reach the final score, then the earlier last scoring contact. Exact ties share a rank.
+            Ranking: points, then machines destroyed, then hits, then fewer FT8 QSOs needed to reach the final score, then the earlier last scoring contact.
+            Exact ties share a rank.
           </p>
         </>
       ) : null}
@@ -336,18 +345,24 @@ export function HistoryGame({ id }: { id: string }) {
     <section>
       <h1 tabIndex={-1}>{g.name}</h1>
       <p className="muted">
-        {utc(g.startsAt, false)} – {utc(g.endsAt, false)} · state <strong>{g.state}</strong> · rules v{g.rules.rulesVersion}, engine v{g.engineVersion} · allowance {g.rules.qsoAllowance} · fleet{' '}
-        {g.rules.fleet.map((m) => m.length).join('/')} · region {g.rules.region.id}
+        {utc(g.startsAt, false)} – {utc(g.endsAt, false)} · state <strong>{g.state}</strong> · rules v{g.rules.rulesVersion}, engine v{g.engineVersion} ·
+        allowance {g.rules.qsoAllowance} · fleet {g.rules.fleet.map((m) => m.length).join('/')} · region {g.rules.region.id}
       </p>
       {fleet ? (
         <>
           <Board rules={g.rules} cells={revealedBoard(fleet.machines, g.rules)} caption={`${g.name} — revealed fleet`} />
           <p className={`notice ${verified ? 'notice--ok' : verified === false ? 'notice--error' : ''}`}>
-            {verified === null ? 'Verifying fleet commitment…' : verified ? 'Fleet verified ✓ — recomputed from the revealed seed and matching the commitment published when the game started.' : 'Fleet verification failed.'}
+            {verified === null
+              ? 'Verifying fleet commitment…'
+              : verified
+                ? 'Fleet verified ✓ — recomputed from the revealed seed and matching the commitment published when the game started.'
+                : 'Fleet verification failed.'}
           </p>
         </>
       ) : (
-        <p className="notice">{g.state === 'completed' ? 'The organiser chose not to reveal this fleet.' : 'The fleet is revealed after the month is finalised.'}</p>
+        <p className="notice">
+          {g.state === 'completed' ? 'The organiser chose not to reveal this fleet.' : 'The fleet is revealed after the month is finalised.'}
+        </p>
       )}
       <h2>{lb.data?.provisional === false ? 'Final standings' : 'Standings'}</h2>
       {lb.data ? <LeaderboardTable lb={lb.data} /> : lb.error ? <ErrorNote error={lb.error} /> : <Loading what="standings" />}

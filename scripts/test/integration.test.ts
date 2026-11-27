@@ -110,7 +110,9 @@ describe('organiser workflow on isolated local D1', () => {
     expect(leaked?.n).toBe(0);
     // A second issue supersedes the first unused code.
     await run('recovery', 'issue', 'DL2XYZ');
-    const codes = await dbA.query<{ revoked_at: number | null }>(sql`SELECT revoked_at FROM credentials WHERE player_id = ${ids.keep} AND kind = 'recovery_code' ORDER BY id`);
+    const codes = await dbA.query<{ revoked_at: number | null }>(
+      sql`SELECT revoked_at FROM credentials WHERE player_id = ${ids.keep} AND kind = 'recovery_code' ORDER BY id`,
+    );
     expect(codes.map((c) => c.revoked_at === null)).toEqual([false, true]);
   }, 60_000);
 
@@ -134,7 +136,9 @@ describe('organiser workflow on isolated local D1', () => {
     expect((await run('player', 'delete', 'DL1ABC', '--yes')).exitCode).toBe(3); // no typed confirmation
     const del = await run('player', 'delete', 'DL1ABC', '--yes', '--confirm', 'DL1ABC');
     expect(del.exitCode).toBe(0);
-    const p = await dbA.first<{ callsign: string; status: string; display_name: string | null }>(sql`SELECT callsign, status, display_name FROM players WHERE id = ${ids.del}`);
+    const p = await dbA.first<{ callsign: string; status: string; display_name: string | null }>(
+      sql`SELECT callsign, status, display_name FROM players WHERE id = ${ids.del}`,
+    );
     expect(p).toEqual({ callsign: `DELETED-${ids.del}`, status: 'deleted', display_name: null });
     const left = await dbA.first<Record<string, number>>(
       sql`SELECT (SELECT COUNT(*) FROM qsos WHERE player_id = ${ids.del}) AS qsos, (SELECT COUNT(*) FROM credentials WHERE player_id = ${ids.del}) AS creds,

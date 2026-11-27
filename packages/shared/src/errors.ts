@@ -36,8 +36,7 @@ export const ERROR_HINTS: Partial<Record<ErrorCode, string>> = {
   SESSION_EXPIRED: 'Your session has expired. Please sign in again with your callsign and access key.',
   UNAUTHENTICATED: 'Please sign in with your callsign and access key.',
   RATE_LIMITED: 'Too many attempts. Please wait a few minutes and try again.',
-  QUOTA_EXCEEDED:
-    "The club's free Cloudflare allowance for today has been used up. Uploads will work again after 00:00 UTC.",
+  QUOTA_EXCEEDED: "The club's free Cloudflare allowance for today has been used up. Uploads will work again after 00:00 UTC.",
   PAYLOAD_TOO_LARGE: 'That upload batch was too large. Please retry; the app will send smaller batches.',
   REGISTRATION_CLOSED: 'Registration is closed. Please contact your club organiser.',
   NOT_ALLOWLISTED: 'This callsign is not on the club list. Please contact your club organiser.',
