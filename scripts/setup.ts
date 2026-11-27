@@ -16,7 +16,7 @@ import { ensureD1, whoami } from './lib/cloudflare.js';
 import { isValidCustomDomain, isValidInstallationId, packageVersion, readManifest, writeManifest, type InstallationManifest } from './lib/manifest.js';
 import { applyRemoteMigrations, buildFrontend, deploy, rulesFromChoices, settingsSeedSql, writeProductionConfig, type ClubChoices } from './lib/provision.js';
 import { ask, choose, confirm, interactive, log } from './lib/prompt.js';
-import { printSmoke, runSmoke, waitForHealthy } from './lib/smoke.js';
+import { printSmoke, runSmoke, waitForHealthy, waitForVersion } from './lib/smoke.js';
 import { wrangler } from './lib/wrangler.js';
 
 const TOTAL = 12;
@@ -183,6 +183,7 @@ async function main(): Promise<void> {
   // 11. Smoke checks
   log.step(11, TOTAL, 'Smoke checks');
   if (!(await waitForHealthy(workerUrl))) log.warn('The site did not respond within 2 minutes; new workers.dev routes can take a little longer.');
+  await waitForVersion(workerUrl, packageVersion());
   const storedName = await remote.first<{ value_json: string }>("SELECT value_json FROM settings WHERE key = 'club.name'");
   const ok = printSmoke(
     await runSmoke(workerUrl, { clubName: storedName ? (JSON.parse(storedName.value_json) as string) : undefined, version: packageVersion() }),

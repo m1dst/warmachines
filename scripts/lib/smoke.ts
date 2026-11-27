@@ -36,6 +36,28 @@ export async function waitForHealthy(base: string, timeoutMs = 120_000): Promise
   return false;
 }
 
+/**
+ * Waits until the site reports `version` (a new deployment takes a few seconds to replace the old
+ * one everywhere). Returns the last version seen, so a timeout can be reported precisely.
+ */
+export async function waitForVersion(base: string, version: string, timeoutMs = 90_000): Promise<string | null> {
+  const until = Date.now() + timeoutMs;
+  let seen: string | null = null;
+  while (Date.now() < until) {
+    try {
+      const r = await fetch(`${base}/api/v1/version`, { headers: { 'Cache-Control': 'no-cache' } });
+      if (r.ok) {
+        seen = ((await r.json()) as { version?: string }).version ?? null;
+        if (seen === version) return seen;
+      }
+    } catch {
+      /* not yet reachable */
+    }
+    await new Promise((r) => setTimeout(r, 3000));
+  }
+  return seen;
+}
+
 export async function runSmoke(base: string, expect: { clubName?: string; version?: string } = {}): Promise<SmokeResult[]> {
   const results: SmokeResult[] = [];
   const check = async (name: string, fn: () => Promise<string>) => {

@@ -19,7 +19,7 @@ import { isMain } from './lib/cli.js';
 import { findD1, whoami } from './lib/cloudflare.js';
 import { LOCAL_DB_ID, packageVersion, readManifest, renderWranglerConfig, writeManifest, isValidInstallationId, isValidCustomDomain } from './lib/manifest.js';
 import { applyRemoteMigrations, buildFrontend, buildId, deploy, writeProductionConfig } from './lib/provision.js';
-import { printSmoke, runSmoke, waitForHealthy } from './lib/smoke.js';
+import { printSmoke, runSmoke, waitForHealthy, waitForVersion } from './lib/smoke.js';
 import { parseJsonOutput, wrangler } from './lib/wrangler.js';
 
 export const CI_REQUIRED_ENV = ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID', 'WM_INSTALLATION_ID'] as const;
@@ -125,6 +125,9 @@ async function main(): Promise<void> {
   if (!bool(args, 'skip-smoke') && workerUrl) {
     console.log('• Smoke checks:');
     await waitForHealthy(workerUrl);
+    // The new version can take a few seconds to replace the old one; check the deployed version.
+    const live = await waitForVersion(workerUrl, packageVersion());
+    if (live !== packageVersion()) console.log(`! Still serving ${live ?? 'an unknown version'} after 90 s; the version check below will say so.`);
     ok = printSmoke(await runSmoke(workerUrl, { version: packageVersion() }));
   }
   // A new custom domain needs DNS and certificate provisioning, which can take a few minutes:
