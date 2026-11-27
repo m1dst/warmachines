@@ -15,6 +15,11 @@ import {
   parseLocator,
   qsoFingerprint,
   resolveStation,
+  CLUB_LOGO_MAX_BYTES,
+  checkLogoBytes,
+  logoDataUri,
+  parseLogoDataUri,
+  sniffImageType,
 } from '../src/index.js';
 
 describe('callsigns', () => {
@@ -186,5 +191,38 @@ describe('station identity and fingerprints', () => {
     expect(qsoFingerprint(b, 'G4ZAM')).toBe(qsoFingerprint(a, 'G4ZAM'));
     const c = mk({ band: '40m' });
     expect(qsoFingerprint(c, 'G4ZAM')).not.toBe(qsoFingerprint(a, 'G4ZAM'));
+  });
+});
+
+describe('club logo validation', () => {
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
+  const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16]);
+  const webp = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50]);
+
+  it('sniffs PNG, JPEG and WebP and rejects anything else (including SVG)', () => {
+    expect(sniffImageType(png)).toBe('image/png');
+    expect(sniffImageType(jpeg)).toBe('image/jpeg');
+    expect(sniffImageType(webp)).toBe('image/webp');
+    expect(sniffImageType(new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>'))).toBeNull();
+    expect(checkLogoBytes(new TextEncoder().encode('GIF89a')).ok).toBe(false);
+  });
+
+  it('enforces the size limit', () => {
+    const big = new Uint8Array(CLUB_LOGO_MAX_BYTES + 1);
+    big.set(png);
+    const r = checkLogoBytes(big);
+    expect(r.ok).toBe(false);
+    expect(!r.ok && r.reason).toMatch(/limit/);
+  });
+
+  it('round-trips through a data URI and rejects mismatched or malformed URIs', () => {
+    const uri = logoDataUri('image/png', png);
+    expect(uri.startsWith('data:image/png;base64,')).toBe(true);
+    const back = parseLogoDataUri(uri);
+    expect(back.ok && Array.from(back.bytes)).toEqual(Array.from(png));
+    expect(parseLogoDataUri(uri.replace('image/png', 'image/webp')).ok).toBe(false);
+    expect(parseLogoDataUri('data:image/svg+xml;base64,PHN2Zy8+').ok).toBe(false);
+    expect(parseLogoDataUri('https://example.com/logo.png').ok).toBe(false);
+    expect(parseLogoDataUri(42).ok).toBe(false);
   });
 });

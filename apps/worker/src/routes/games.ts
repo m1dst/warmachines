@@ -12,10 +12,10 @@ import { MAX_IMPORT_BATCHES, MAX_IMPORT_RECORDS_PER_BATCH, MAX_REQUEST_BYTES, ad
 import { ENGINE_VERSION, rankResults } from '@war-machines/game-engine';
 import { getPrincipal } from '../auth/session.js';
 import { ApiError } from '../http/errors.js';
-import { json } from '../http/response.js';
+import { API_SECURITY_HEADERS, json } from '../http/response.js';
 import type { RequestContext, Router } from '../http/router.js';
 import { ensureGame, getGame, isOpenForImports, listGames, loadFleet, maybeFinalise, toDetail, toSummary, type GameRow } from '../services/games.js';
-import { loadSettings } from '../services/settings.js';
+import { loadClubLogo, loadSettings } from '../services/settings.js';
 
 const PUBLIC_CACHE = 'public, max-age=30';
 
@@ -115,6 +115,23 @@ export function registerGameRoutes(router: Router): void {
     return json(body, { cache: PUBLIC_CACHE });
   });
 
+  // Club logo (setting `club.logo`). /config links it with ?v=<version>; that URL never changes
+  // content, so it is cached for a year. Raster images only, served with the API security headers.
+  router.get('/club/logo', async (c) => {
+    const logo = await loadClubLogo(c.env.DB, (msg) => c.log('warn', 'settings', { msg }));
+    if (!logo) throw new ApiError('NOT_FOUND', 'No club logo is configured.');
+    const s = await loadSettings(c.env.DB);
+    const versioned = s.clubLogoVersion !== null && c.url.searchParams.get('v') === String(s.clubLogoVersion);
+    return new Response(logo.bytes, {
+      headers: {
+        ...API_SECURITY_HEADERS,
+        'Content-Type': logo.type,
+        'Content-Length': String(logo.bytes.length),
+        'Cache-Control': versioned ? 'public, max-age=31536000, immutable' : 'public, max-age=300',
+      },
+    });
+  });
+
   router.get('/config', async (c) => {
     const s = await loadSettings(c.env.DB);
     const openGames: PublicConfig['openGames'] = [];
@@ -134,6 +151,7 @@ export function registerGameRoutes(router: Router): void {
     const body: PublicConfig = {
       openGames,
       clubName: s.clubName,
+      clubLogoUrl: s.clubLogoVersion === null ? null : `/api/v1/club/logo?v=${s.clubLogoVersion}`,
       installationId: c.env.INSTALLATION_ID ?? 'local',
       registrationMode: s.registrationMode,
       leaderboardVisibility: s.leaderboardVisibility,

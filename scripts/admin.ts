@@ -18,6 +18,9 @@ import {
   normalizeCallsign,
   isValidBaseCallsign,
   randomHex,
+  checkLogoBytes,
+  logoDataUri,
+  parseLogoDataUri,
 } from '@war-machines/shared';
 import {
   DEFAULT_RULES,
@@ -221,6 +224,7 @@ export function upsertResultSql(gameId: string, playerId: number, r: PlayerResul
 
 export const SETTING_KEYS = [
   'club.name',
+  'club.logo',
   'registration.mode',
   'leaderboard.visibility',
   'turnstile.siteKey',
@@ -238,6 +242,11 @@ export function validateSetting(key: string, value: unknown): unknown {
     case 'club.name':
       if (typeof value !== 'string' || !value.trim() || value.trim().length > 80) bad('must be a non-empty string of at most 80 characters');
       return (value as string).trim();
+    case 'club.logo': {
+      const check = parseLogoDataUri(value);
+      if (!check.ok) bad(`${check.reason}; use "settings set-logo <file>" to upload an image`);
+      return value;
+    }
     case 'registration.mode':
       if (value !== 'open' && value !== 'allowlist' && value !== 'closed') bad('must be "open", "allowlist" or "closed"');
       return value;
@@ -320,20 +329,60 @@ function setSettingSql(key: string, value: unknown, now: number): string {
              ON CONFLICT (key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`;
 }
 
+/** Large values are summarised (never copied in full) in audit entries and output. */
+function summariseSetting(key: string, value: unknown): unknown {
+  if (value === undefined) return undefined;
+  if (key === 'game.defaultRules') return '(rules object)';
+  if (key === 'club.logo') {
+    const c = parseLogoDataUri(value);
+    return c.ok ? `(${c.type}, ${c.bytes.length} bytes)` : '(invalid image)';
+  }
+  return value;
+}
+
 async function setSetting(ctx: Ctx, key: string, value: unknown): Promise<unknown> {
   const stored = validateSetting(key, value);
   const previous = (await readSettings(ctx)).get(key);
   await ctx.db.exec([
     setSettingSql(key, stored, ctx.now),
     audit(ctx.now, 'settings.changed', key, {
-      previous: key === 'game.defaultRules' ? undefined : previous,
-      value: key === 'game.defaultRules' ? undefined : stored,
+      previous: key === 'game.defaultRules' ? undefined : summariseSetting(key, previous),
+      value: key === 'game.defaultRules' ? undefined : summariseSetting(key, stored),
       ...note(ctx),
     }),
   ]);
   if (key === 'game.defaultRules') ctx.warn('Rule changes affect only games created from now on; existing games keep their immutable rules snapshot.');
-  ctx.print(`✔ ${key} = ${JSON.stringify(stored).slice(0, 200)}  (the Worker picks this up within ~30 s)`);
-  return { key, value: stored, previous };
+  ctx.print(`✔ ${key} = ${JSON.stringify(summariseSetting(key, stored)).slice(0, 200)}  (the Worker picks this up within ~30 s)`);
+  return { key, value: summariseSetting(key, stored), previous: summariseSetting(key, previous) };
+}
+
+/** `settings set-logo <file>`: validates a PNG/JPEG/WebP file and stores it as club.logo. */
+async function setLogo(ctx: Ctx, file: string | undefined): Promise<unknown> {
+  if (!file) return usage('settings set-logo <file.png|.jpg|.webp>');
+  let bytes: Uint8Array;
+  try {
+    bytes = new Uint8Array(readFileSync(file));
+  } catch {
+    throw new CliError('INVALID_SETTING', `club.logo: cannot read ${file}`, EXIT.USAGE);
+  }
+  const check = checkLogoBytes(bytes);
+  if (!check.ok) throw new CliError('INVALID_SETTING', `club.logo: ${file} ${check.reason}`, EXIT.USAGE);
+  return setSetting(ctx, 'club.logo', logoDataUri(check.type, check.bytes));
+}
+
+/** `settings clear-logo`: removes club.logo (the top bar shows the club name again). */
+async function clearLogo(ctx: Ctx): Promise<unknown> {
+  const previous = (await readSettings(ctx)).get('club.logo');
+  if (previous === undefined) {
+    ctx.print('club.logo is not set; nothing to clear.');
+    return { cleared: false };
+  }
+  await ctx.db.exec([
+    sql`DELETE FROM settings WHERE key = 'club.logo'`,
+    audit(ctx.now, 'settings.changed', 'club.logo', { previous: summariseSetting('club.logo', previous), value: null, ...note(ctx) }),
+  ]);
+  ctx.print('✔ club.logo cleared (the Worker picks this up within ~30 s)');
+  return { cleared: true };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -636,11 +685,12 @@ async function cmdSettings(ctx: Ctx, sub: string | undefined, rest: string[]): P
     const all = await readSettings(ctx);
     if (rest[0]) {
       const v = all.get(rest[0]);
-      ctx.print(v === undefined ? `${rest[0]} is not set (default applies).` : JSON.stringify(v, null, 2));
-      return { key: rest[0], value: v ?? null };
+      const shown = rest[0] === 'club.logo' ? summariseSetting('club.logo', v) : v;
+      ctx.print(v === undefined ? `${rest[0]} is not set (default applies).` : JSON.stringify(shown, null, 2));
+      return { key: rest[0], value: shown ?? null };
     }
     const out: Record<string, unknown> = {};
-    for (const [k, v] of all) out[k] = v;
+    for (const [k, v] of all) out[k] = k === 'club.logo' ? summariseSetting(k, v) : v;
     for (const [k, v] of Object.entries(out))
       ctx.print(`${k} = ${k === 'game.defaultRules' ? '(rules object; use "settings get game.defaultRules")' : JSON.stringify(v)}`);
     if (all.size === 0) ctx.print('(no settings stored; defaults apply)');
@@ -651,7 +701,9 @@ async function cmdSettings(ctx: Ctx, sub: string | undefined, rest: string[]): P
     if (!key || raw === undefined) usage('settings set <key> <json|@file.json>');
     return setSetting(ctx, key, parseSettingValue(raw));
   }
-  return usage('settings get [key]|set <key> <json>');
+  if (sub === 'set-logo') return setLogo(ctx, rest[0]);
+  if (sub === 'clear-logo') return clearLogo(ctx);
+  return usage('settings get [key]|set <key> <json>|set-logo <file>|clear-logo');
 }
 
 async function cmdRecovery(ctx: Ctx, sub: string | undefined, rest: string[]): Promise<unknown> {
@@ -1217,7 +1269,7 @@ Usage: npm run admin -- <group> <command> [args] [--env local|remote] [--json] [
   allowlist add <CALL>... [--note T] | remove <CALL>... | list
   registration mode <open|allowlist|closed>
   leaderboard visibility <public|members>
-  settings get [key] | set <key> <json|@file.json>
+  settings get [key] | set <key> <json|@file.json> | set-logo <file.png|.jpg|.webp> | clear-logo
   recovery issue <CALL>
   sessions revoke <CALL>
   game list | inspect <YYYY-MM> [--show-fleet] | prepare [YYYY-MM] | regenerate <YYYY-MM>

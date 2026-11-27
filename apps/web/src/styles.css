@@ -1,4 +1,4 @@
-/* War Machines — military / radio theme (spec 005 FR-530): gunmetal-grey surfaces, an original
+/* War Machines: military / radio theme (spec 005 FR-530): gunmetal-grey surfaces, an original
    woodland camouflage pattern on the top bar and (veiled) page background, olive-khaki accents,
    amber signal highlights. Panels, cards and the board stay solid so text never sits on raw camo.
    Every text/background pair, including the lightest camo patch under its veil, is checked for
@@ -197,6 +197,26 @@ h2 {
   font-family: var(--font-display);
   font-size: 1.3rem;
   letter-spacing: 0.06em;
+}
+/* Club logo (setting club.logo) on a light "insignia plate": club logos are usually drawn for
+   white backgrounds and would lose contrast directly on gunmetal. */
+.brand__plate {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 4px;
+  padding: 3px 6px;
+  background: #e6e8ea;
+  border-radius: 4px;
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.3),
+    0 1px 0 #0b0c0e;
+}
+.brand__plate img {
+  display: block;
+  height: 40px;
+  width: auto;
+  max-width: 200px;
+  object-fit: contain;
 }
 .brand__club {
   font-size: 0.75rem;
@@ -880,6 +900,14 @@ details summary {
   }
   .nav--open {
     display: block;
+  }
+  .brand__plate img {
+    height: 28px;
+    max-width: 110px;
+  }
+  .brand__name {
+    font-size: 1.05rem;
+    white-space: nowrap;
   }
   .nav ul {
     flex-direction: column;

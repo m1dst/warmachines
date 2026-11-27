@@ -35,6 +35,8 @@ function Routes() {
 function Shell() {
   const { config, principal, loading, error, sessionLost, dismissSessionLost } = useApp();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [logoFailed, setLogoFailed] = useState(false);
+  const showClubLogo = !!config?.clubLogoUrl && !logoFailed;
   const nav = [
     { to: '/board', label: 'My board', auth: true },
     { to: '/upload', label: 'Upload', auth: true },
@@ -52,8 +54,13 @@ function Shell() {
           <LogoMark size={36} />
           <span className="brand__text">
             <span className="brand__name">War Machines</span>
-            <span className="brand__club">{config?.clubName ?? ''}</span>
+            {!showClubLogo && <span className="brand__club">{config?.clubName ?? ''}</span>}
           </span>
+          {showClubLogo && (
+            <span className="brand__plate">
+              <img src={config!.clubLogoUrl!} alt={config!.clubName} onError={() => setLogoFailed(true)} />
+            </span>
+          )}
         </Link>
         <button type="button" className="menu-toggle" aria-expanded={menuOpen} aria-controls="nav" onClick={() => setMenuOpen(!menuOpen)}>
           Menu

@@ -72,6 +72,7 @@ session tokens or verifiers.
 | `registration mode <open\|allowlist\|closed>` | Who may claim a callsign |
 | `leaderboard visibility <public\|members>` | Who may see leaderboards |
 | `settings get [KEY]` / `settings set <KEY> <JSON\|@file.json>` | Read / change club settings (validated) |
+| `settings set-logo <file.png\|.jpg\|.webp>` / `settings clear-logo` | Show your club's logo in the top bar, or remove it (see §6.6) |
 | `recovery issue <CALL>` | One-time recovery code for a member who lost their key |
 | `sessions revoke <CALL>` | Signs a member out everywhere |
 | `game list [--limit N]` | Games with state, dates, participants, QSO counts |
@@ -424,3 +425,22 @@ deliberate, owner-confirmed manual procedure:
    Time Travel no longer helps after this).
 5. Remove `.wm/`, `wrangler.jsonc` and any GitHub `CLOUDFLARE_API_TOKEN` secret, and revoke that
    API token in the Cloudflare dashboard.
+
+### 6.6 Club logo
+
+Each installation can show its club's logo in the top bar, next to the War Machines name. The
+logo is stored in your installation's database (setting `club.logo`), not in the repository, so
+every club shows its own and the code stays club-neutral.
+
+```text
+npm run admin -- --env remote settings set-logo path/to/club-logo.png
+npm run admin -- --env remote settings get club.logo     # shows type and size
+npm run admin -- --env remote settings clear-logo         # back to the club name text
+```
+
+* PNG, JPEG or WebP, at most 60 KB. SVG is not accepted (it can carry script).
+* A wide logo works best; it is shown 40 px high (28 px on phones) on a light plate, so logos
+  drawn for white backgrounds stay legible on the dark theme.
+* The site picks up the change within about 30 seconds. The club name stays available to screen
+  readers as the image's alternative text.
+* Only use a logo your club has the right to display.

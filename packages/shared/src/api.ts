@@ -116,6 +116,8 @@ export interface LeaderboardResponse {
 
 export interface PublicConfig {
   clubName: string;
+  /** Same-origin URL of the club's logo (setting `club.logo`), or null when none is set. */
+  clubLogoUrl: string | null;
   installationId: string;
   registrationMode: 'open' | 'allowlist' | 'closed';
   leaderboardVisibility: 'public' | 'members';

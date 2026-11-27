@@ -90,6 +90,10 @@ describe('argument validation', () => {
   it('validates settings', () => {
     expect(validateSetting('club.name', '  SDARC  ')).toBe('SDARC');
     expect(() => validateSetting('club.name', 'x'.repeat(81))).toThrow(/80/);
+    const pngUri = `data:image/png;base64,${Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2]).toString('base64')}`;
+    expect(validateSetting('club.logo', pngUri)).toBe(pngUri);
+    expect(() => validateSetting('club.logo', 'https://example.com/logo.png')).toThrow(/set-logo/);
+    expect(() => validateSetting('club.logo', 'data:image/svg+xml;base64,PHN2Zy8+')).toThrow(CliError);
     expect(validateSetting('registration.mode', 'allowlist')).toBe('allowlist');
     expect(() => validateSetting('registration.mode', 'invite')).toThrow(CliError);
     expect(() => validateSetting('leaderboard.visibility', 'private')).toThrow(CliError);
