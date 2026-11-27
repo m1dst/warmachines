@@ -1,5 +1,10 @@
-/** One-time access key reveal. The key is never stored by the app; the member must save it. */
+/**
+ * One-time access key reveal. The server never shows the key again; the member must save it, and
+ * may also choose to remember it on this device (spec 004 FR-412a).
+ */
 import { useEffect, useRef, useState } from 'react';
+import { forgetKey, isRemembered, rememberKey } from '../lib/remembered-key.js';
+import { RememberKeyCheckbox } from './RememberKey.js';
 
 export function KeyDialog({
   callsign,
@@ -15,6 +20,8 @@ export function KeyDialog({
   const ref = useRef<HTMLDialogElement>(null);
   const [saved, setSaved] = useState(false);
   const [copied, setCopied] = useState(false);
+  // Pre-ticked when this device already remembers this member's key, so a new key replaces it.
+  const [remember, setRemember] = useState(() => isRemembered(callsign));
 
   useEffect(() => {
     const d = ref.current;
@@ -67,11 +74,14 @@ export function KeyDialog({
       <label className="check">
         <input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} /> I have saved my access key somewhere safe
       </label>
+      <RememberKeyCheckbox id="kd-remember" checked={remember} onChange={setRemember} />
       <button
         type="button"
         className="btn btn--primary"
         disabled={!saved}
         onClick={() => {
+          if (remember) rememberKey(callsign, accessKey);
+          else if (isRemembered(callsign)) forgetKey();
           ref.current?.close();
           onConfirm();
         }}

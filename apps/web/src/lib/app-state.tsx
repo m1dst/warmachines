@@ -1,7 +1,24 @@
 /** Global app state: public config, current principal and session-lost handling. */
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { GameDetail, MeResponse, Principal, PublicConfig } from '@war-machines/shared';
-import { errorText, get, onSessionLost } from './api.js';
+import { ApiClientError, errorText, get, onSessionLost, post } from './api.js';
+import { forgetKey, loadRememberedKey } from './remembered-key.js';
+
+/**
+ * Signs in with the key remembered on this device (spec 004 FR-412a). Returns the principal, or null.
+ * A key the server rejects (401) is forgotten so it is never retried; other errors leave it in place.
+ */
+async function signInWithRememberedKey(): Promise<Principal | null> {
+  const k = loadRememberedKey();
+  if (!k) return null;
+  try {
+    const me = await post<MeResponse>('/auth/login', { callsign: k.callsign, accessKey: k.accessKey });
+    return me.principal;
+  } catch (e) {
+    if (e instanceof ApiClientError && e.status === 401) forgetKey();
+    return null;
+  }
+}
 
 interface AppState {
   config: PublicConfig | null;
@@ -29,7 +46,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     try {
       const [cfg, me, game] = await Promise.all([get<PublicConfig>('/config'), get<MeResponse>('/auth/me'), get<GameDetail>('/games/current')]);
       setConfig(cfg);
-      setPrincipal(me.principal);
+      setPrincipal(me.principal ?? (await signInWithRememberedKey()));
       setCurrentGame(game);
       setError(null);
     } catch (e) {
@@ -43,7 +60,11 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     void refresh();
     return onSessionLost(() => {
       setPrincipal(null);
-      setSessionLost(true);
+      // A remembered key quietly starts a new session; otherwise tell the member to sign in again.
+      void signInWithRememberedKey().then((p) => {
+        if (p) setPrincipal(p);
+        else setSessionLost(true);
+      });
     });
   }, [refresh]);
 

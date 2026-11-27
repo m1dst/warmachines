@@ -5,6 +5,7 @@ import { useApp } from '../lib/app-state.js';
 import { utc } from '../lib/format.js';
 import { Link, useRouter } from '../lib/router.js';
 import { KeyDialog } from '../components/KeyDialog.js';
+import { forgetKey, isRemembered } from '../lib/remembered-key.js';
 
 export function Profile() {
   const { principal, setPrincipal } = useApp();
@@ -42,9 +43,12 @@ export function Profile() {
     }
   };
 
+  const [keyRemembered, setKeyRemembered] = useState(() => isRemembered());
+
   const logout = (all: boolean) =>
     act(async () => {
       await post('/auth/logout', { all });
+      forgetKey();
       setPrincipal(null);
       navigate('/');
     });
@@ -132,6 +136,21 @@ export function Profile() {
         </button>
       </div>
       <p className="small muted">A new key immediately replaces the old one and signs out your other devices.</p>
+      {keyRemembered ? (
+        <p className="notice">
+          Your access key is remembered on this device, so you are signed in automatically.{' '}
+          <button
+            type="button"
+            className="linkbtn"
+            onClick={() => {
+              forgetKey();
+              setKeyRemembered(false);
+            }}
+          >
+            Forget it on this device
+          </button>
+        </p>
+      ) : null}
 
       <h2 className="h3">Your data</h2>
       <div className="row">

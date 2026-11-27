@@ -39,6 +39,35 @@ test.describe('member journey', () => {
     await expect(c2).toBeVisible();
   });
 
+  test('a remembered access key signs the member back in until they sign out', async ({ page, browser }) => {
+    const callsign = uniqueCallsign();
+    const key = await joinWithLog(page, callsign);
+
+    const device = await browser.newContext();
+    const p2 = await device.newPage();
+    await p2.goto('/signin');
+    await p2.getByLabel('Callsign').fill(callsign);
+    await p2.getByLabel('Access key', { exact: true }).fill(key);
+    await p2.getByLabel('Remember my access key on this device').check();
+    await p2.getByRole('button', { name: 'Sign in' }).click();
+    await expect(p2.getByRole('heading', { name: 'My battle board' })).toBeVisible();
+    const nav = p2.getByRole('navigation', { name: 'Main' });
+
+    // The session cookie goes (e.g. it expired): the remembered key signs the member in again.
+    await device.clearCookies();
+    await p2.goto('/');
+    await expect(nav.getByRole('link', { name: callsign })).toBeVisible();
+
+    // Signing out forgets the key: no automatic sign-in afterwards.
+    await nav.getByRole('link', { name: callsign }).click();
+    await p2.getByRole('button', { name: 'Sign out', exact: true }).click();
+    await device.clearCookies();
+    await p2.goto('/');
+    await expect(nav.getByRole('link', { name: 'Sign in' })).toBeVisible();
+    expect(await p2.evaluate(() => window.localStorage.getItem('wm.rememberedKey.v1'))).toBeNull();
+    await device.close();
+  });
+
   test('returning member signs in on a new device and repeat uploads never double count', async ({ page, browser }) => {
     const callsign = uniqueCallsign();
     const key = await joinWithLog(page, callsign);
@@ -47,7 +76,7 @@ test.describe('member journey', () => {
     const p2 = await device.newPage();
     await p2.goto('/signin');
     await p2.getByLabel('Callsign').fill(callsign);
-    await p2.getByLabel('Access key').fill(key.toLowerCase());
+    await p2.getByLabel('Access key', { exact: true }).fill(key.toLowerCase());
     await p2.getByRole('button', { name: 'Sign in' }).click();
     await expect(p2.getByRole('heading', { name: 'My battle board' })).toBeVisible();
 
@@ -67,7 +96,7 @@ test.describe('member journey', () => {
     const p3 = await (await browser.newContext()).newPage();
     await p3.goto('/signin');
     await p3.getByLabel('Callsign').fill(callsign);
-    await p3.getByLabel('Access key').fill('WM-0000-0000-0000-0000-0000-0000-00');
+    await p3.getByLabel('Access key', { exact: true }).fill('WM-0000-0000-0000-0000-0000-0000-00');
     await p3.getByRole('button', { name: 'Sign in' }).click();
     await expect(p3.getByRole('alert')).toContainText('Callsign or access key is incorrect');
     await device.close();

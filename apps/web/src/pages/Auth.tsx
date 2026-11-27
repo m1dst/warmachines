@@ -5,6 +5,8 @@ import { ApiClientError, errorText, post } from '../lib/api.js';
 import { useApp } from '../lib/app-state.js';
 import { Link, useRouter } from '../lib/router.js';
 import { KeyDialog } from '../components/KeyDialog.js';
+import { RememberKeyCheckbox } from '../components/RememberKey.js';
+import { forgetKey, rememberKey } from '../lib/remembered-key.js';
 import { UploadFlow } from '../features/upload/UploadFlow.js';
 
 declare global {
@@ -136,6 +138,7 @@ export function SignIn() {
   const { navigate, search } = useRouter();
   const [callsign, setCallsign] = useState('');
   const [key, setKey] = useState('');
+  const [remember, setRemember] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const submit = async (e: FormEvent) => {
@@ -144,6 +147,8 @@ export function SignIn() {
     setError(null);
     try {
       const me = await post<MeResponse>('/auth/login', { callsign: normalizeCallsign(callsign), accessKey: key });
+      if (remember) rememberKey(me.principal!.callsign, key);
+      else forgetKey();
       setPrincipal(me.principal);
       navigate(search.get('next') ?? '/board');
     } catch (err) {
@@ -179,6 +184,7 @@ export function SignIn() {
           placeholder="WM-XXXX-XXXX-…"
           maxLength={64}
         />
+        <RememberKeyCheckbox id="si-remember" checked={remember} onChange={setRemember} />
         {error ? (
           <p className="notice notice--error" role="alert">
             {error}

@@ -1,10 +1,11 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { GameDetail } from '@war-machines/shared';
 import { DEFAULT_RULES } from '@war-machines/game-engine';
 import { Board, emptyCells } from './components/Board.js';
 import { buildPreview, type ParsedFile } from './features/upload/importer.js';
 import { RulesChangedNotice, RulesSummary, describeRulesChange } from './components/Rules.js';
+import { forgetKey, isRemembered, loadRememberedKey, rememberKey } from './lib/remembered-key.js';
 
 afterEach(cleanup);
 
@@ -133,5 +134,53 @@ describe('import preview', () => {
       { ...game('2026-11'), rules: { ...DEFAULT_RULES, qsoAllowance: 2, locatorRequired: false } },
     ]);
     expect(legacy.records.map((r) => r.call)).toEqual(['DL1AA', 'DL1AB']);
+  });
+});
+
+describe('remembered access key', () => {
+  // Node's own experimental localStorage hides jsdom's here, so provide a simple in-memory one.
+  const original = Object.getOwnPropertyDescriptor(window, 'localStorage');
+  beforeEach(() => {
+    const data = new Map<string, string>();
+    const mem = {
+      getItem: (k: string) => data.get(k) ?? null,
+      setItem: (k: string, v: string) => void data.set(k, String(v)),
+      removeItem: (k: string) => void data.delete(k),
+      clear: () => data.clear(),
+    };
+    Object.defineProperty(window, 'localStorage', { value: mem, configurable: true });
+  });
+  afterEach(() => {
+    if (original) Object.defineProperty(window, 'localStorage', original);
+    else delete (window as { localStorage?: unknown }).localStorage;
+  });
+
+  it('degrades safely when browser storage is unavailable', () => {
+    Object.defineProperty(window, 'localStorage', {
+      get: () => {
+        throw new Error('blocked');
+      },
+      configurable: true,
+    });
+    expect(rememberKey('M0ABC', 'WM-ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-23')).toBe(false);
+    expect(loadRememberedKey()).toBeNull();
+    expect(() => forgetKey()).not.toThrow();
+  });
+
+  it('stores, reads and forgets a key, keyed to the normalised callsign', () => {
+    expect(loadRememberedKey()).toBeNull();
+    expect(rememberKey('m0abc', 'WM-ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-23')).toBe(true);
+    expect(loadRememberedKey()).toEqual({ callsign: 'M0ABC', accessKey: 'WM-ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-23' });
+    expect(isRemembered('M0ABC')).toBe(true);
+    expect(isRemembered('G4XYZ')).toBe(false);
+    forgetKey();
+    expect(loadRememberedKey()).toBeNull();
+  });
+
+  it('ignores malformed stored values', () => {
+    window.localStorage.setItem('wm.rememberedKey.v1', '{not json');
+    expect(loadRememberedKey()).toBeNull();
+    window.localStorage.setItem('wm.rememberedKey.v1', JSON.stringify({ callsign: 'M0ABC', accessKey: 'not-a-key' }));
+    expect(loadRememberedKey()).toBeNull();
   });
 });
