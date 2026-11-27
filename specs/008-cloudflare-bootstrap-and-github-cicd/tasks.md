@@ -120,20 +120,20 @@ description: "Task list for 008-cloudflare-bootstrap-and-github-cicd"
 
 ### Tests for User Story 3 ⚠️
 
-- [ ] T044 [P] [US3] Unit tests in a temp git repo: modified or deleted existing migration fails, added passes, numbering gap fails, fresh apply + `PRAGMA foreign_key_check` in tests/unit/scripts/deploy/check-migrations.test.ts
-- [ ] T045 [P] [US3] Unit tests: detects 32-hex account id, D1 UUID, concrete `*.workers.dev` host, token-like strings; ignores `tests/fixtures/**` and `{{…}}` placeholders; output redacted with path:line in tests/unit/scripts/deploy/check-portability.test.ts
-- [ ] T046 [P] [US3] Unit tests: infra paths changed + missing/empty `## Rollback` → exit 1; non-infra change passes in tests/unit/scripts/deploy/check-rollback-note.test.ts
-- [ ] T047 [P] [US3] Static tests of .github/workflows/ci.yml (every contract step present, no `secrets.` reference, `permissions: contents: read`, third-party actions pinned to 40-hex SHAs, `scripts-windows` job on `windows-latest`) in tests/unit/scripts/deploy/ci-workflow.test.ts
+- [x] T044 [P] [US3] Unit tests in a temp git repo: modified or deleted existing migration fails, added passes, numbering gap fails, fresh apply + `PRAGMA foreign_key_check` in tests/unit/scripts/deploy/check-migrations.test.ts
+- [x] T045 [P] [US3] Unit tests: detects 32-hex account id, D1 UUID, concrete `*.workers.dev` host, token-like strings; ignores `tests/fixtures/**` and `{{…}}` placeholders; output redacted with path:line in tests/unit/scripts/deploy/check-portability.test.ts
+- [x] T046 [P] [US3] Unit tests: infra paths changed + missing/empty `## Rollback` → exit 1; non-infra change passes in tests/unit/scripts/deploy/check-rollback-note.test.ts
+- [x] T047 [P] [US3] Static tests of .github/workflows/ci.yml (every contract step present, no `secrets.` reference, `permissions: contents: read`, third-party actions pinned to 40-hex SHAs, `scripts-windows` job on `windows-latest`) in tests/unit/scripts/deploy/ci-workflow.test.ts
 
 ### Implementation for User Story 3
 
-- [ ] T048 [P] [US3] Implement scripts/check-migrations.ts (research R12)
-- [ ] T049 [P] [US3] Implement scripts/check-portability.ts
-- [ ] T050 [P] [US3] Implement scripts/check-rollback-note.ts
-- [ ] T051 [P] [US3] Create .gitleaks.toml (default rules + `WM-` access key and recovery code rules; allowlist `tests/fixtures/**` only)
+- [x] T048 [P] [US3] Implement scripts/check-migrations.ts (research R12)
+- [x] T049 [P] [US3] Implement scripts/check-portability.ts
+- [x] T050 [P] [US3] Implement scripts/check-rollback-note.ts
+- [x] T051 [P] [US3] Create .gitleaks.toml (default rules + `WM-` access key and recovery code rules; allowlist `tests/fixtures/**` only)
 - [ ] T052 [P] [US3] Add dev-only lint/format configuration eslint.config.js and .prettierrc.json plus scripts `lint`, `format:check`, `typecheck` in package.json (skip parts already provided by earlier features)
-- [ ] T053 [US3] Create .github/workflows/ci.yml per contracts/workflows.md (jobs `validate`, `e2e`, `secret-scan`, `actionlint`, `scripts-windows`)
-- [ ] T054 [P] [US3] Create .github/pull_request_template.md with required `## Rollback` section guidance
+- [x] T053 [US3] Create .github/workflows/ci.yml per contracts/workflows.md (jobs `validate`, `e2e`, `secret-scan`, `actionlint`, `scripts-windows`)
+- [x] T054 [P] [US3] Create .github/pull_request_template.md with required `## Rollback` section guidance
 
 ---
 
@@ -144,13 +144,13 @@ description: "Task list for 008-cloudflare-bootstrap-and-github-cicd"
 ### Tests for User Story 4 ⚠️
 
 - [ ] T055 [P] [US4] Integration test with fake Wrangler: local-manifest mode; `--ci` env-only mode without manifest; missing env → exit 2; pending migrations → time-travel bookmark recorded before `migrations apply` (invocation order); failing migration → no `deploy` invocation, bookmark printed; smoke failure → exit 1 and no `delete`; `$GITHUB_STEP_SUMMARY` contains URL/version/buildId/bookmark; only missing setting keys inserted; stdin closed (never prompts) in tests/integration/deploy/deploy.test.ts
-- [ ] T056 [P] [US4] Static tests of .github/workflows/deploy.yml (`workflow_run` of `CI` on `main` + `workflow_dispatch`, preflight `configured` gating via env, `concurrency: deploy-main` without cancel, `contents: read`, account id from `vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID`, no `echo` of secrets) in tests/unit/scripts/deploy/deploy-workflow.test.ts
+- [x] T056 [P] [US4] Static tests of .github/workflows/deploy.yml (`workflow_run` of `CI` on `main` + `workflow_dispatch`, preflight `configured` gating via env, `concurrency: deploy-main` without cancel, `contents: read`, account id from `vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID`, no `echo` of secrets) in tests/unit/scripts/deploy/deploy-workflow.test.ts
 
 ### Implementation for User Story 4
 
 - [ ] T057 [US4] Implement scripts/deploy.ts per contracts/scripts-cli.md (depends T022, T023, T033)
-- [ ] T058 [US4] Create .github/workflows/deploy.yml per contracts/workflows.md
-- [ ] T059 [US4] Write docs/CI_SETUP.md (custom token with exactly Workers Scripts Edit / D1 Edit / Account Settings Read; `gh secret set` / `gh variable set` and UI steps; enabling Actions in forks; fork guide; transfer guide using 007 backup/restore; optional `production` environment reviewers; rollback policy section `#rollback-policy` with 7-day window)
+- [x] T058 [US4] Create .github/workflows/deploy.yml per contracts/workflows.md
+- [x] T059 [US4] Write docs/CI_SETUP.md (custom token with exactly Workers Scripts Edit / D1 Edit / Account Settings Read; `gh secret set` / `gh variable set` and UI steps; enabling Actions in forks; fork guide; transfer guide using 007 backup/restore; optional `production` environment reviewers; rollback policy section `#rollback-policy` with 7-day window)
 
 ---
 

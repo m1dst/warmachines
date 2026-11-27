@@ -1,0 +1,133 @@
+# War Machines — CI/CD setup
+
+This repository has two GitHub Actions workflows:
+
+| Workflow | File | When | Needs secrets? |
+|---|---|---|---|
+| **CI** | [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) | every pull request and every push to `main` | no |
+| **Deploy** | [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) | after CI succeeds for a push to `main`, or run manually on `main` | yes (below) |
+
+CI works in any fork or copy without configuration. Deploy does nothing — it finishes green with
+the notice *"Deployment not configured"* — until the secret and variable below are set, so a fork
+never deploys by accident.
+
+## 1. What CI checks
+
+| Job | Checks |
+|---|---|
+| `validate` | `npm ci`, lint, format, typecheck, unit + integration tests, production build, migrations (naming, forward-only since the base commit, fresh apply, foreign keys), portability scan, rollback note (PRs only), `npm audit --audit-level=high` |
+| `e2e` | Playwright browser tests against a fresh local stack; the report is uploaded if they fail |
+| `secret-scan` | gitleaks over the full history ([`.gitleaks.toml`](../.gitleaks.toml)) |
+| `actionlint` | the workflow files themselves |
+| `scripts-windows` | script tests and `npm run dev -- --setup-only` on Windows |
+
+All of these can be run locally with the matching `npm run` command (see `package.json`).
+
+## 2. Create a Cloudflare API token
+
+Use a **custom token** scoped to the club's account only, with exactly these permissions:
+
+| Permission group | Level |
+|---|---|
+| Account → Workers Scripts | Edit |
+| Account → D1 | Edit |
+| Account → Account Settings | Read |
+
+1. Cloudflare dashboard → **My Profile → API Tokens → Create Token → Create Custom Token**.
+2. Name it e.g. `war-machines-github-deploy` and add the three permissions above.
+3. **Account Resources**: *Include → the club's account* (not "All accounts").
+4. Optional: set a TTL and renew it on a schedule.
+5. Create the token and copy it once — Cloudflare will not show it again.
+
+You also need:
+
+- **Account ID**: dashboard → *Workers & Pages* → right-hand sidebar (32 hex characters).
+- **Installation ID**: the `installationId` in your `.wm/installation.json` from `npm run setup`
+  (e.g. `war-machines-sdarc`). The Worker has this name and the database is `<installationId>-db`.
+
+Run `npm run setup` once from a workstation before enabling deployment: Deploy only updates an
+existing installation and fails if the database does not exist.
+
+## 3. Set the secret and variables
+
+Values go in **Settings → Secrets and variables → Actions** of the GitHub repository.
+
+| Name | Kind | Value |
+|---|---|---|
+| `CLOUDFLARE_API_TOKEN` | Secret | the token from step 2 |
+| `CLOUDFLARE_ACCOUNT_ID` | Variable (or secret) | the account ID |
+| `WM_INSTALLATION_ID` | Variable | the installation ID |
+
+### With the GitHub CLI
+
+```bash
+gh secret set CLOUDFLARE_API_TOKEN            # paste the token at the prompt (keeps it out of shell history)
+gh variable set CLOUDFLARE_ACCOUNT_ID --body "<account id>"
+gh variable set WM_INSTALLATION_ID --body "<installation id>"
+```
+
+### In the web UI
+
+1. Repository → **Settings → Secrets and variables → Actions**.
+2. **Secrets** tab → *New repository secret* → name `CLOUDFLARE_API_TOKEN`, paste the token.
+3. **Variables** tab → *New repository variable* → `CLOUDFLARE_ACCOUNT_ID`, then again for
+   `WM_INSTALLATION_ID`.
+
+Then run **Actions → Deploy → Run workflow** (branch `main`) to check it. The run summary shows the
+URL, version, build ID, smoke-check result and the D1 bookmark taken before migrations.
+
+### Optional: require approval before deploying
+
+Create an environment under **Settings → Environments** (e.g. `production`) with *Required
+reviewers*, move the secret into it, and add `environment: production` to the `deploy` job in
+`deploy.yml`.
+
+## 4. Forks
+
+1. Fork the repository. GitHub disables Actions in forks: open the fork's **Actions** tab and
+   enable workflows.
+2. CI runs immediately; Deploy skips until you configure it.
+3. Run `npm run setup` against **your own** Cloudflare account, then follow sections 2–3 in your
+   fork. Never reuse another club's token or installation ID.
+
+Deploy only runs for pushes to `main` in the repository that owns the workflow, so pull requests
+— including from other forks — never receive these secrets.
+
+## 5. Transferring an installation
+
+To move an installation to another club account or repository:
+
+1. Take an encrypted backup ([BACKUP_RESTORE.md §3](BACKUP_RESTORE.md#3-making-a-backup)).
+2. Run `npm run setup` in the new account, restore into it
+   ([§4.2](BACKUP_RESTORE.md#42-restore-into-a-new-environment-or-a-brand-new-club-account)) and
+   check it with `npm run doctor`.
+3. Set the secret and variables (section 3) in the new repository; delete them, and revoke the old
+   token, in the old one.
+4. Remove the old installation when no longer needed ([OPERATIONS.md §6.5](OPERATIONS.md#65-removing-an-installation)).
+
+## 6. Rollback policy
+
+Migrations are **forward-only**: CI fails if a migration that already exists on the base branch is
+modified, renamed or deleted. A pull request that changes `migrations/`, `scripts/`,
+`wrangler.jsonc.example` or `.github/` must have a non-empty **`## Rollback`** section in its
+description (enforced by `npm run check:rollback-note`; the PR template has the section).
+
+A rollback is one of:
+
+1. **Forward fix (preferred)** — a new migration and/or a revert PR merged to `main`; Deploy ships
+   it like any other change. Data written since the bad deploy is kept.
+2. **Point-in-time restore** — every deploy records the D1 Time Travel bookmark *before* applying
+   migrations and prints it in the log and the run summary. Restoring to it discards **all** writes
+   made after that point:
+
+   ```bash
+   npx wrangler d1 time-travel info <installationId>-db                        # note the current bookmark (undo handle)
+   npx wrangler d1 time-travel restore <installationId>-db --bookmark <bookmark>
+   ```
+
+   Then deploy the matching code (revert the PR, or run Deploy on the previous commit). Time Travel
+   keeps **7 days** of history on the Workers Free plan; after that, restore from a backup instead
+   ([BACKUP_RESTORE.md §5](BACKUP_RESTORE.md#5-d1-time-travel-point-in-time-recovery)).
+
+If migrations fail during a deploy, nothing is deployed and the log prints the bookmark to restore
+to.

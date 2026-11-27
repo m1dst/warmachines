@@ -19,6 +19,7 @@ export interface ClubChoices {
 
 export function buildId(): string {
   const sha =
+    (process.env.WM_BUILD_ID || undefined)?.slice(0, 7) ??
     process.env.GITHUB_SHA?.slice(0, 7) ??
     (() => {
       try {

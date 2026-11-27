@@ -1,24 +1,54 @@
 /**
  * npm run deploy — non-interactive, idempotent deployment of an EXISTING installation
  * (used by GitHub Actions and by organisers after pulling updates):
- *   resolve D1 by name → render wrangler.jsonc → apply forward-only migrations → build →
- *   deploy (uploading IP_HASH_SALT only if missing) → smoke checks.
+ *   resolve D1 by name → render wrangler.jsonc → record the Time Travel bookmark (rollback
+ *   handle) → apply forward-only migrations → build → deploy (uploading IP_HASH_SALT only if
+ *   missing) → smoke checks.
  * Inputs: --installation-id | WM_INSTALLATION_ID | .wm/installation.json;
  *         CLOUDFLARE_API_TOKEN (CI) or a Wrangler login; CLOUDFLARE_ACCOUNT_ID (optional).
- * Flags: --skip-build, --skip-smoke, --dry-run (bundle + validate only; no account needed).
+ * Flags: --skip-build, --skip-smoke, --dry-run (bundle + validate only; no account needed),
+ *        --ci (environment values only: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID and
+ *        WM_INSTALLATION_ID are required, the local manifest is ignored; exit 2 if any is missing).
  */
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { bool, parseArgs, str } from './lib/args.js';
+import { isMain } from './lib/cli.js';
 import { findD1, whoami } from './lib/cloudflare.js';
 import { LOCAL_DB_ID, packageVersion, readManifest, renderWranglerConfig, writeManifest, isValidInstallationId } from './lib/manifest.js';
 import { applyRemoteMigrations, buildFrontend, buildId, deploy, writeProductionConfig } from './lib/provision.js';
 import { printSmoke, runSmoke, waitForHealthy } from './lib/smoke.js';
-import { wrangler } from './lib/wrangler.js';
+import { parseJsonOutput, wrangler } from './lib/wrangler.js';
+
+export const CI_REQUIRED_ENV = ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID', 'WM_INSTALLATION_ID'] as const;
+
+/** Names of required CI environment variables that are missing or empty. */
+export function missingCiEnv(env: NodeJS.ProcessEnv): string[] {
+  return CI_REQUIRED_ENV.filter((k) => !env[k]?.trim());
+}
+
+/** Current D1 Time Travel bookmark — the point-in-time restore handle — or null if unavailable. */
+async function currentBookmark(config: string, env: Record<string, string | undefined>): Promise<string | null> {
+  const r = await wrangler(['d1', 'time-travel', 'info', 'DB', '-c', config, '--json'], { allowFailure: true, env });
+  if (r.code !== 0) return null;
+  try {
+    return parseJsonOutput<{ bookmark?: string }>(r.stdout).bookmark ?? null;
+  } catch {
+    return null;
+  }
+}
 
 async function main(): Promise<void> {
   const args = parseArgs();
-  const manifest = readManifest();
+  const ci = bool(args, 'ci');
+  if (ci) {
+    const missing = missingCiEnv(process.env);
+    if (missing.length) {
+      console.error(`Deploy failed: --ci needs environment variable(s) ${missing.join(', ')}. See docs/CI_SETUP.md.`);
+      process.exit(2);
+    }
+  }
+  const manifest = ci ? null : readManifest();
   const installationId = str(args, 'installation-id') ?? process.env.WM_INSTALLATION_ID ?? manifest?.installationId;
   if (!installationId || !isValidInstallationId(installationId))
     throw new Error('No installation id. Pass --installation-id, set WM_INSTALLATION_ID, or run `npm run setup` first.');
@@ -54,8 +84,19 @@ async function main(): Promise<void> {
   console.log(`• Installation ${installationId}, database ${db.name}`);
   const config = writeProductionConfig({ workerName: installationId, databaseName, databaseId: db.uuid, accountId, installationId });
 
+  const bookmark = await currentBookmark(config, env);
+  console.log(
+    bookmark
+      ? `• Time Travel bookmark before migrations (rollback handle): ${bookmark}`
+      : '! Could not read the Time Travel bookmark; restore by timestamp if a rollback is needed.',
+  );
   console.log('• Applying migrations (forward-only)…');
-  await applyRemoteMigrations(config);
+  try {
+    await applyRemoteMigrations(config);
+  } catch (e) {
+    if (bookmark) console.error(`Migrations failed. Nothing was deployed. Restore point: --bookmark ${bookmark}`);
+    throw e;
+  }
   if (!bool(args, 'skip-build')) await buildFrontend();
   console.log('• Deploying…');
   const { url, uploadedSecrets } = await deploy(config);
@@ -78,13 +119,14 @@ async function main(): Promise<void> {
   if (process.env.GITHUB_STEP_SUMMARY) {
     appendFileSync(
       process.env.GITHUB_STEP_SUMMARY,
-      `### War Machines deployed\n\n- Version: ${packageVersion()} (${buildId()})\n- URL: ${workerUrl ?? 'unknown'}\n- Smoke checks: ${ok ? 'passed ✅' : 'FAILED ❌'}\n`,
+      `### War Machines deployed\n\n- Version: ${packageVersion()}\n- Build: ${buildId()}\n- URL: ${workerUrl ?? 'unknown'}\n- D1 bookmark before migrations: ${bookmark ? `\`${bookmark}\`` : 'unavailable'}\n- Smoke checks: ${ok ? 'passed ✅' : 'FAILED ❌'}\n`,
     );
   }
   if (!ok) process.exitCode = 1;
 }
 
-main().catch((e: unknown) => {
-  console.error(`Deploy failed: ${e instanceof Error ? e.message : String(e)}`);
-  process.exit(1);
-});
+if (isMain(import.meta.url))
+  main().catch((e: unknown) => {
+    console.error(`Deploy failed: ${e instanceof Error ? e.message : String(e)}`);
+    process.exit(1);
+  });

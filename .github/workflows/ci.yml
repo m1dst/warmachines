@@ -33,8 +33,17 @@ jobs:
       - run: npm run test:unit
       - run: npm run test:integration
       - run: npm run build
-      - run: npm run migrations:check
+      - name: Migrations (naming, forward-only since base, fresh apply, FK check)
+        run: npm run migrations:check -- --base "$BASE_SHA"
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
       - run: npm run check:portability
+      - name: Rollback note (PRs touching migrations, scripts, workflows)
+        if: github.event_name == 'pull_request'
+        run: npm run check:rollback-note -- --base "$BASE_SHA"
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_BODY: ${{ github.event.pull_request.body }}
       - run: npm audit --audit-level=high
 
   e2e:

@@ -1,9 +1,23 @@
 # gitleaks config for the CI `secret-scan` job (.github/workflows/ci.yml).
-# Keeps all default rules; allowlist entries must be narrow and explain why.
+# Keeps all default rules and adds War Machines credentials. Allowlist entries must be narrow
+# and explain why.
 title = "War Machines gitleaks config"
 
 [extend]
 useDefault = true
+
+# Player access keys and recovery codes share one format: WM- + 26 Crockford base32 symbols
+# (packages/shared/src/keys.ts). The entropy floor skips placeholders such as WM-XXXX-…/WM-0000-….
+[[rules]]
+id = "war-machines-access-key"
+description = "War Machines access key or recovery code"
+regex = '''\bWM-(?:[0-9A-HJKMNP-TV-Z]{4}-){6}[0-9A-HJKMNP-TV-Z]{2}\b'''
+entropy = 3.0
+keywords = ["wm-"]
+
+[[rules.allowlists]]
+description = "Synthetic keys in test code and fixtures"
+paths = ['''^(?:apps|packages)/[^/]+/test/''', '''^tests/''']
 
 [[allowlists]]
 description = "Documented example access key in the auth API contract (not a real credential)"
