@@ -9,16 +9,19 @@ export interface WhoAmI {
   email?: string;
   accounts: { id: string; name: string }[];
   authType?: string;
+  /** Wrangler's own message when the check failed (never contains the token). */
+  error?: string;
 }
 
 export async function whoami(): Promise<WhoAmI> {
   const res = await wrangler(['whoami', '--json'], { allowFailure: true });
-  if (res.code !== 0) return { loggedIn: false, accounts: [] };
+  const error = (res.stderr || res.stdout).trim().slice(-600) || undefined;
+  if (res.code !== 0) return { loggedIn: false, accounts: [], error };
   try {
     const j = parseJsonOutput<{ loggedIn?: boolean; email?: string; accounts?: { id: string; name: string }[]; authType?: string }>(res.stdout);
     return { loggedIn: j.loggedIn !== false, email: j.email, accounts: j.accounts ?? [], authType: j.authType };
   } catch {
-    return { loggedIn: false, accounts: [] };
+    return { loggedIn: false, accounts: [], error };
   }
 }
 

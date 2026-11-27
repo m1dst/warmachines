@@ -75,9 +75,19 @@ async function main(): Promise<void> {
     return;
   }
 
-  const who = await whoami();
-  if (!who.loggedIn) throw new Error('Not authenticated to Cloudflare. Set CLOUDFLARE_API_TOKEN (CI) or run `npx wrangler login`.');
-  const accountId = process.env.CLOUDFLARE_ACCOUNT_ID ?? manifest?.accountId ?? (who.accounts.length === 1 ? who.accounts[0]!.id : undefined);
+  // In --ci mode the token and account id are given explicitly. `wrangler whoami` needs user-level
+  // permissions that the minimal account-scoped CI token does not have, so it is skipped there;
+  // the first D1 call below reports Cloudflare's own error if the token is wrong.
+  let detected: string | undefined;
+  if (!ci) {
+    const who = await whoami();
+    if (!who.loggedIn)
+      throw new Error(
+        `Not authenticated to Cloudflare. Set CLOUDFLARE_API_TOKEN or run \`npx wrangler login\`.${who.error ? `\nWrangler said: ${who.error}` : ''}`,
+      );
+    if (who.accounts.length === 1) detected = who.accounts[0]!.id;
+  }
+  const accountId = process.env.CLOUDFLARE_ACCOUNT_ID ?? manifest?.accountId ?? detected;
   const env = accountId ? { CLOUDFLARE_ACCOUNT_ID: accountId } : {};
   const db = await findD1(databaseName, env);
   if (!db) throw new Error(`D1 database "${databaseName}" not found in this account. Run \`npm run setup\` once to create the installation.`);
