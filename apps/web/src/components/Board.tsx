@@ -270,12 +270,6 @@ export function Board({ rules, cells, caption, initialGeo = true, compact = fals
                 </dd>
               </div>
             ) : null}
-            {rules.mask.notes?.[sel.label] ? (
-              <div className="details__wide">
-                <dt>Mask note</dt>
-                <dd>{rules.mask.notes[sel.label]}</dd>
-              </div>
-            ) : null}
             {activity || snap ? (
               <SquareActivityPanel square={sel.square} live={snap ? { square: snap.squares.get(sel.square), status: snap.status } : undefined} />
             ) : null}

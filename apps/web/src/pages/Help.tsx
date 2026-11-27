@@ -91,15 +91,11 @@ export function Help() {
 
       <h2>FAQ</h2>
       <details>
-        <summary>What does a square&apos;s note mean (e.g. &quot;land 100% → eligible&quot;)?</summary>
+        <summary>Why are some squares striped (blocked)?</summary>
         <p>
           The board&apos;s land and sea were worked out once, before the first game, from a public map of coastlines and lakes (Natural Earth). Each square was
           checked at 1,600 points: if at least half of it is land, it is <strong>eligible</strong> and machines can be hidden there; otherwise it is{' '}
           <strong>blocked</strong> (mostly sea) and machines are never placed there. You can still shoot a blocked square; it is always a miss.
-        </p>
-        <p>
-          &quot;Activity&quot; shows how many club stations had contacts in that square, and how many FT8 contacts, in the club&apos;s past logs. It was only a
-          sanity check that squares really get worked; it never decides whether a square is eligible, and it contains no callsigns.
         </p>
       </details>
       <details>
