@@ -1,10 +1,11 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GameDetail } from '@war-machines/shared';
 import { DEFAULT_RULES } from '@war-machines/game-engine';
 import { Board, emptyCells } from './components/Board.js';
 import { buildPreview, type ParsedFile } from './features/upload/importer.js';
 import { RulesChangedNotice, RulesSummary, describeRulesChange } from './components/Rules.js';
+import { SquareActivityPanel } from './components/Activity.js';
 import { forgetKey, isRemembered, loadRememberedKey, rememberKey } from './lib/remembered-key.js';
 
 afterEach(cleanup);
@@ -182,5 +183,36 @@ describe('remembered access key', () => {
     expect(loadRememberedKey()).toBeNull();
     window.localStorage.setItem('wm.rememberedKey.v1', JSON.stringify({ callsign: 'M0ABC', accessKey: 'not-a-key' }));
     expect(loadRememberedKey()).toBeNull();
+  });
+});
+
+describe('square activity panel', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("points to PSKReporter's live map for the square when activity is unavailable here", async () => {
+    const body = {
+      square: 'JO31',
+      available: false,
+      reason: 'PSKReporter returned HTTP 429',
+      stale: false,
+      fetchedAt: null,
+      windowMinutes: 60,
+      source: 'PSKReporter',
+      stations: 0,
+      recent: [],
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })),
+    );
+    render(
+      <dl>
+        <SquareActivityPanel square="JO31" />
+      </dl>,
+    );
+    const link = await screen.findByRole('link', { name: "See who is on the air from JO31 on PSKReporter's live map" });
+    expect(link.getAttribute('href')).toBe('https://pskreporter.info/pskmap.html?preset&callsign=JO31&what=grid&txrx=tx&timerange=900');
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(screen.getByText(/HTTP 429/)).toBeTruthy();
   });
 });

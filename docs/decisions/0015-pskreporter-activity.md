@@ -33,6 +33,10 @@ The site's Content Security Policy only allows the browser to call our own origi
   it on straight away and to leave the contact unset for now.
 - The panel credits PSKReporter, links to it, and states that being heard says nothing about the
   hidden fleet.
+- The panel always links to PSKReporter's own live map filtered to the square
+  (`pskmap.html?preset&callsign=<square>&what=grid&txrx=tx&timerange=900`; the map limits grid
+  searches to 15 minutes). When activity can't be fetched (for example during a back-off), that link
+  is the main content, so players can still look; their browser queries PSKReporter directly.
 
 ## Alternatives
 - **Link to PSKReporter only.** No load on their service, but players asked for activity in the page.
