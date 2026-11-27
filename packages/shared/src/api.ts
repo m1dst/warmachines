@@ -121,6 +121,8 @@ export interface PublicConfig {
   leaderboardVisibility: 'public' | 'members';
   turnstileSiteKey: string | null;
   currentGameId: string;
+  /** Games currently accepting imports (current month, and previous month during grace). */
+  openGames: { id: string; startsAt: string; endsAt: string; submissionClosesAt: string; qsoAllowance: number }[];
   apiVersion: 'v1';
   limits: { maxRecordsPerBatch: number; maxBatches: number; maxRequestBytes: number };
 }

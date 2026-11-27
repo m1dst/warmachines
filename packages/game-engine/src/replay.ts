@@ -13,6 +13,7 @@ import {
   type QsoRejectReason,
   type StationSource,
 } from '@war-machines/shared';
+import { parseLocator } from '@war-machines/shared';
 import type { FleetMachine } from './fleet.js';
 import { rankResults } from './ranking.js';
 import { computePlayerResult, sortEligibleQsos, type EngineQso, type GameWindow, type PlayerResult } from './scoring.js';
@@ -29,11 +30,25 @@ export interface PrepareOutcome {
   rejected: { index: number; reason: QsoRejectReason }[];
 }
 
+/**
+ * Deterministic choice between two locators recorded for the same contact (C-4): a valid
+ * locator beats an invalid or missing one; otherwise the alphabetically smaller wins. The
+ * Worker's upsert applies the same rule in SQL, so stored data never depends on upload order.
+ */
+export function preferLocator(a: string | null, b: string | null): string | null {
+  if (a === null) return b;
+  if (b === null) return a;
+  const va = parseLocator(a) !== null;
+  const vb = parseLocator(b) !== null;
+  if (va !== vb) return va ? a : b;
+  return a <= b ? a : b;
+}
+
 /** Normalises and attributes raw records for a player. Duplicate fingerprints are collapsed. */
 export function prepareQsos(records: readonly QsoInput[], player: PlayerIdentity): PrepareOutcome {
   const accepted: PreparedQso[] = [];
   const rejected: PrepareOutcome['rejected'] = [];
-  const seen = new Set<string>();
+  const byFingerprint = new Map<string, PreparedQso>();
   records.forEach((rec, index) => {
     const n = normalizeQso(rec);
     if (!n.ok) {
@@ -46,19 +61,25 @@ export function prepareQsos(records: readonly QsoInput[], player: PlayerIdentity
       return;
     }
     const fingerprint = qsoFingerprint(n.qso, station.stationBase);
-    if (seen.has(fingerprint)) return;
-    seen.add(fingerprint);
-    accepted.push({
+    const locator = n.qso.locator ?? (n.qso.locatorStatus === 'invalid' ? (rec.grid ?? '').trim().toUpperCase().slice(0, 10) : null);
+    const prior = byFingerprint.get(fingerprint);
+    if (prior) {
+      prior.locator = preferLocator(prior.locator, locator);
+      return;
+    }
+    const q: PreparedQso = {
       fingerprint,
       workedCallsign: n.qso.workedCallsign,
       qsoAt: n.qso.qsoAt,
       band: n.qso.band,
-      locator: n.qso.locator ?? (n.qso.locatorStatus === 'invalid' ? (rec.grid ?? '').trim().toUpperCase().slice(0, 10) : null),
+      locator,
       stationCallsign: station.stationCallsign,
       stationSource: station.source,
       mode: 'FT8',
       monthId: monthIdOf(n.qso.qsoAt),
-    });
+    };
+    byFingerprint.set(fingerprint, q);
+    accepted.push(q);
   });
   return { accepted, rejected };
 }

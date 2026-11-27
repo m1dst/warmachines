@@ -1,0 +1,137 @@
+import type { DestroyedMachine, MyQsosResponse, PlayerGameState } from '@war-machines/shared';
+import { isMonthId, isoUtc, monthIdOf } from '@war-machines/shared';
+import { playerBoard } from '@war-machines/game-engine';
+import { assertSameOrigin, auditStatement } from '../auth/guards.js';
+import { requirePrincipal } from '../auth/session.js';
+import { ApiError } from '../http/errors.js';
+import { json } from '../http/response.js';
+import type { RequestContext, Router } from '../http/router.js';
+import { ensureGame, getGame, maybeFinalise, toDetail, type GameRow } from '../services/games.js';
+import { computeFor, loadPlayerQsos, scoringContext, upsertResultStatement } from '../services/results.js';
+import { leaderboardEntries } from './games.js';
+
+async function gameFor(c: RequestContext, id: string): Promise<GameRow> {
+  if (!isMonthId(id)) throw new ApiError('VALIDATION_FAILED', 'Game id must look like YYYY-MM');
+  const g = (await getGame(c.env.DB, id)) ?? (await ensureGame(c, id));
+  if (!g) throw new ApiError('NOT_FOUND', `No game exists for ${id}`);
+  return maybeFinalise(c.env.DB, g, c.now);
+}
+
+async function myGame(c: RequestContext): Promise<Response> {
+  const p = await requirePrincipal(c, { allowSuspended: true });
+  const g = await gameFor(c, c.params.id!);
+  const sc = await scoringContext(c.env.DB, g);
+  const result = computeFor(sc, await loadPlayerQsos(c.env.DB, g.id, p.playerId));
+  const destroyedSet = new Map(result.destroyed.map((d) => [d.ordinal, d]));
+  // Only destroyed machines are described — never positions of machines still hidden.
+  const destroyed: DestroyedMachine[] = sc.fleet
+    .filter((m) => destroyedSet.has(m.ordinal))
+    .map((m) => ({ ordinal: m.ordinal, type: m.type, name: m.name, length: m.length, cells: m.cells, destroyedAt: isoUtc(destroyedSet.get(m.ordinal)!.at) }));
+  const entries = await leaderboardEntries(c.env.DB, g);
+  const mine = entries.find((e) => e.playerId === p.playerId);
+  const stored = await c.env.DB.prepare('SELECT recalculated_at FROM game_results WHERE game_id = ?1 AND player_id = ?2').bind(g.id, p.playerId).first<{ recalculated_at: number }>();
+  const body: PlayerGameState = {
+    game: toDetail(g, c.now),
+    counters: {
+      eligibleQsos: result.eligibleQsos,
+      consumedQsos: result.consumedQsos,
+      remainingAllowance: result.remainingAllowance,
+      onBoardContacts: result.onBoardContacts,
+      uniqueShots: result.uniqueShots,
+      duplicateSquareContacts: result.duplicateSquareContacts,
+      missingLocator: result.missingLocator,
+      outOfBoard: result.outOfBoard,
+      hits: result.hits,
+      machinesDestroyed: result.machinesDestroyed,
+      score: result.score,
+    },
+    cells: playerBoard(result, sc.fleet, sc.rules),
+    destroyed,
+    fleetStatus: sc.fleet.map((m) => ({ ordinal: m.ordinal, type: m.type, name: m.name, length: m.length, destroyed: destroyedSet.has(m.ordinal) })),
+    achievements: result.achievements,
+    qsosToFinalScore: result.qsosToFinalScore,
+    lastScoringAt: result.lastScoringAt === null ? null : isoUtc(result.lastScoringAt),
+    rank: mine?.rank ?? null,
+    recalculatedAt: stored ? isoUtc(stored.recalculated_at) : null,
+  };
+  return json(body);
+}
+
+async function rebuild(c: RequestContext): Promise<Response> {
+  assertSameOrigin(c);
+  const p = await requirePrincipal(c);
+  const g = await gameFor(c, c.params.id!);
+  const sc = await scoringContext(c.env.DB, g);
+  const result = computeFor(sc, await loadPlayerQsos(c.env.DB, g.id, p.playerId));
+  if (g.finalised_at !== null) {
+    // Completed games are immutable: verify only.
+    const stored = await c.env.DB.prepare('SELECT score, hits, machines_destroyed, consumed_qsos FROM game_results WHERE game_id = ?1 AND player_id = ?2')
+      .bind(g.id, p.playerId)
+      .first<{ score: number; hits: number; machines_destroyed: number; consumed_qsos: number }>();
+    const matches = !!stored && stored.score === result.score && stored.hits === result.hits && stored.machines_destroyed === result.machinesDestroyed && stored.consumed_qsos === result.consumedQsos;
+    return json({ gameId: g.id, rebuilt: false, verified: matches, score: result.score });
+  }
+  await upsertResultStatement(c.env.DB, g.id, p.playerId, result, c.now).run();
+  return json({ gameId: g.id, rebuilt: true, verified: true, score: result.score });
+}
+
+async function myQsos(c: RequestContext): Promise<Response> {
+  const p = await requirePrincipal(c, { allowSuspended: true });
+  const gameId = c.url.searchParams.get('game') ?? monthIdOf(c.now);
+  if (!isMonthId(gameId)) throw new ApiError('VALIDATION_FAILED', 'game must look like YYYY-MM');
+  const limit = Math.min(500, Math.max(1, Number(c.url.searchParams.get('limit') ?? '250') || 250));
+  const offset = Math.max(0, Number(c.url.searchParams.get('offset') ?? '0') || 0);
+  const total = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM qsos WHERE player_id = ?1 AND game_id = ?2').bind(p.playerId, gameId).first<{ n: number }>();
+  const { results } = await c.env.DB.prepare(
+    `SELECT game_id, worked_callsign, qso_at, band, locator, station_callsign, station_source FROM qsos
+      WHERE player_id = ?1 AND game_id = ?2 ORDER BY qso_at, worked_callsign, band, fingerprint LIMIT ?3 OFFSET ?4`,
+  )
+    .bind(p.playerId, gameId, limit, offset)
+    .all<{ game_id: string; worked_callsign: string; qso_at: number; band: string; locator: string | null; station_callsign: string; station_source: string }>();
+  const body: MyQsosResponse = {
+    gameId,
+    total: total?.n ?? 0,
+    qsos: results.map((r) => ({ gameId: r.game_id, workedCallsign: r.worked_callsign, qsoAt: isoUtc(r.qso_at), band: r.band, locator: r.locator, stationCallsign: r.station_callsign, stationSource: r.station_source })),
+  };
+  return json(body);
+}
+
+async function exportData(c: RequestContext): Promise<Response> {
+  const p = await requirePrincipal(c, { allowSuspended: true });
+  const db = c.env.DB;
+  const [player, aliases, qsos, imports, results] = await db.batch([
+    db.prepare('SELECT callsign, status, created_at, deletion_requested_at FROM players WHERE id = ?1').bind(p.playerId),
+    db.prepare('SELECT callsign, status, created_at FROM player_aliases WHERE player_id = ?1').bind(p.playerId),
+    db.prepare('SELECT game_id, worked_callsign, qso_at, band, mode, locator, station_callsign, station_source, created_at FROM qsos WHERE player_id = ?1 ORDER BY qso_at').bind(p.playerId),
+    db.prepare('SELECT id, mode, source, status, records_received, records_accepted, records_duplicate, records_rejected, records_removed, created_at, completed_at FROM imports WHERE player_id = ?1 ORDER BY created_at').bind(p.playerId),
+    db.prepare('SELECT game_id, score, hits, machines_destroyed, unique_shots, consumed_qsos, final_rank FROM game_results WHERE player_id = ?1 ORDER BY game_id').bind(p.playerId),
+  ]);
+  const body = {
+    exportedAt: isoUtc(c.now),
+    note: 'Personal data held by this War Machines installation. Credentials and sessions are stored only as one-way hashes and are not included.',
+    player: player?.results[0] ?? null,
+    aliases: aliases?.results ?? [],
+    qsos: qsos?.results ?? [],
+    imports: imports?.results ?? [],
+    results: results?.results ?? [],
+  };
+  return json(body, { headers: { 'Content-Disposition': `attachment; filename="war-machines-${p.callsign}-export.json"` } });
+}
+
+async function deletionRequest(c: RequestContext): Promise<Response> {
+  assertSameOrigin(c);
+  const p = await requirePrincipal(c, { allowSuspended: true });
+  await c.env.DB.batch([
+    c.env.DB.prepare('UPDATE players SET deletion_requested_at = COALESCE(deletion_requested_at, ?2), updated_at = ?2 WHERE id = ?1').bind(p.playerId, c.now),
+    auditStatement(c.env.DB, c.now, `player:${p.playerId}`, 'player.deletion_requested', p.callsign),
+  ]);
+  return json({ ok: true, message: 'Your deletion request has been recorded. The club organiser will process it and remove your QSOs and credentials.' });
+}
+
+export function registerMeRoutes(router: Router): void {
+  router.get('/me/games/:id', myGame);
+  router.post('/me/games/:id/rebuild', rebuild);
+  router.get('/me/qsos', myQsos);
+  router.get('/me/export', exportData);
+  router.post('/me/deletion-request', deletionRequest);
+}

@@ -1,0 +1,109 @@
+import { env } from 'cloudflare:test';
+import { describe, expect, it } from 'vitest';
+import { computeFleetCommitment, generateFleet } from '@war-machines/game-engine';
+import { runScheduled } from '../src/scheduled.js';
+import { Client, emptyCells, importBody, qso, register, secretFleet, squareOf } from './helpers.js';
+
+const DEC_10 = Date.UTC(2026, 11, 10, 12) / 1000;
+
+describe('game lifecycle', () => {
+  it('ranks live leaderboards with tie-breakers and hides suspended players', async () => {
+    const a = await register('M0AAA');
+    const b = await register('M0BBB');
+    const c = await register('M0CCC');
+    const s = await register('M0SSS');
+    await a.client.get('/games/current');
+    const { rules, machines } = await secretFleet('2026-11');
+    const tank = machines.find((m) => m.type === 'tank')!;
+    const miss = emptyCells(rules, machines)[0]!;
+    // A: destroys the tank (7). B: one hit (1). C: one hit but later than B (1). S: suspended.
+    await a.client.post('/imports', importBody([qso({ day: 2, grid: squareOf(tank.cells[0]!, rules) }), qso({ day: 3, grid: squareOf(tank.cells[1]!, rules) })]));
+    await b.client.post('/imports', importBody([qso({ day: 2, grid: squareOf(tank.cells[0]!, rules) })]));
+    await c.client.post('/imports', importBody([qso({ day: 9, grid: squareOf(tank.cells[0]!, rules) })]));
+    await s.client.post('/imports', importBody([qso({ day: 2, grid: squareOf(miss, rules) })]));
+    await env.DB.prepare("UPDATE players SET status = 'suspended' WHERE callsign = 'M0SSS'").run();
+    const anon = new Client();
+    const lb = await anon.json(await anon.get('/games/2026-11/leaderboard'));
+    expect(lb.provisional).toBe(true);
+    // B and C tie on score, destroyed, hits and QSOs-to-final-score (1); the earlier
+    // last-scoring timestamp decides: B (day 2) ranks above C (day 9).
+    expect(lb.entries.map((e: { callsign: string; rank: number; score: number }) => [e.callsign, e.rank, e.score])).toEqual([
+      ['M0AAA', 1, 7],
+      ['M0BBB', 2, 1],
+      ['M0CCC', 3, 1],
+    ]);
+    expect(lb.entries[0].achievements).toEqual(['first_destroyed']);
+  });
+
+  it('finalises after the grace period, freezes results, reveals the fleet and verifies the commitment', async () => {
+    const p = await register('M0FIN');
+    const game = await p.client.json(await p.client.get('/games/current'));
+    const { rules, machines } = await secretFleet('2026-11');
+    await p.client.post('/imports', importBody([qso({ grid: squareOf(machines[0]!.cells[0]!, rules) })]));
+
+    const later = new Client(DEC_10);
+    const g = await later.json(await later.get('/games/2026-11'));
+    expect(g.state).toBe('completed');
+    expect(g.fleetRevealed).toBe(true);
+    const lb = await later.json(await later.get('/games/2026-11/leaderboard'));
+    expect(lb.provisional).toBe(false);
+    expect(lb.entries).toEqual([expect.objectContaining({ rank: 1, callsign: 'M0FIN', score: 1 })]);
+
+    const reveal = await later.json(await later.get('/games/2026-11/fleet'));
+    expect(reveal.machines.map((m: { cells: number[] }) => m.cells)).toEqual(machines.map((m) => m.cells));
+    // Anyone can recompute the layout from the seed + rules and check the published commitment.
+    const regenerated = generateFleet(reveal.seed, game.rules);
+    expect(regenerated.map((m) => m.cells)).toEqual(machines.map((m) => m.cells));
+    expect(await computeFleetCommitment(reveal.seed, regenerated)).toBe(game.fleetCommitment);
+
+    // Completed games are immutable: late imports rejected, rebuild only verifies.
+    p.client.now = DEC_10;
+    const late = await p.client.json(await p.client.post('/imports', importBody([qso({ day: 20, grid: 'JO20' })])));
+    expect(late.rejections).toEqual([{ index: -1, reason: 'OUTSIDE_OPEN_GAMES' }]);
+    const rebuild = await p.client.json(await p.client.post('/me/games/2026-11/rebuild', {}));
+    expect(rebuild).toMatchObject({ rebuilt: false, verified: true });
+    // Settings changes never alter the finalised game.
+    await env.DB.prepare("INSERT INTO settings (key, value_json, updated_at) VALUES ('game.defaultRules', ?1, 0)").bind(JSON.stringify({ ...game.rules, qsoAllowance: 10 })).run();
+    const after = await later.json(await later.get('/games/2026-11/rules'));
+    expect(after.rulesHash).toBe(game.rulesHash);
+  });
+
+  it('keeps final standings for deleted players as "Deleted player"', async () => {
+    const p = await register('M0DEL');
+    await p.client.get('/games/current');
+    await p.client.post('/imports', importBody([qso({ grid: 'JO20' })]));
+    const later = new Client(DEC_10);
+    await later.get('/games/2026-11'); // finalise
+    await env.DB.prepare("UPDATE players SET status = 'deleted', callsign = 'DELETED-' || id WHERE callsign = 'M0DEL'").run();
+    const lb = await later.json(await later.get('/games/2026-11/leaderboard'));
+    expect(lb.entries[0].callsign).toBe('Deleted player');
+  });
+
+  it('runs the daily cron idempotently: creates the month, finalises closed games, cleans up', async () => {
+    const p = await register('M0CRON');
+    await p.client.get('/games/current');
+    await p.client.post('/imports', importBody([qso({ grid: 'JO20' })]));
+    const first = await runScheduled(env, DEC_10);
+    expect(first).toMatchObject({ currentGame: '2026-12', finalised: ['2026-11'] });
+    const second = await runScheduled(env, DEC_10);
+    expect(second).toMatchObject({ currentGame: '2026-12', finalised: [] });
+    const games = await env.DB.prepare('SELECT id, finalised_at IS NOT NULL AS done FROM games ORDER BY id').all<{ id: string; done: number }>();
+    expect(games.results).toEqual([
+      { id: '2026-11', done: 1 },
+      { id: '2026-12', done: 0 },
+    ]);
+  });
+
+  it('lists history with player counts', async () => {
+    const p = await register('M0HIS');
+    await p.client.get('/games/current');
+    await p.client.post('/imports', importBody([qso({ grid: 'JO20' })]));
+    const later = new Client(DEC_10);
+    await later.get('/games/current');
+    const h = await later.json(await later.get('/games/history'));
+    expect(h.games.map((g: { id: string; state: string; playerCount: number }) => [g.id, g.state, g.playerCount])).toEqual([
+      ['2026-12', 'active', 0],
+      ['2026-11', 'completed', 1],
+    ]);
+  });
+});

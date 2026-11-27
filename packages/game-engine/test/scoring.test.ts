@@ -234,3 +234,14 @@ describe('player board view', () => {
     expect(JSON.stringify(board.filter((c) => c.state === 'unplayed'))).not.toMatch(/machine/);
   });
 });
+
+describe('duplicate locator preference (C-4)', () => {
+  it('is order independent', async () => {
+    const { preferLocator } = await import('../src/index.js');
+    expect(preferLocator(null, 'JO20')).toBe('JO20');
+    expect(preferLocator('ZZ99', 'JO20')).toBe('JO20');
+    expect(preferLocator('JO20AB', 'JO20')).toBe('JO20');
+    expect(preferLocator('JO20', 'JO20AB')).toBe('JO20');
+    expect(preferLocator(null, null)).toBeNull();
+  });
+});

@@ -1,0 +1,15 @@
+// Test-only Wrangler config used by the Workers Vitest integration (local Miniflare D1).
+// Contains no real account or database identifiers.
+{
+  "name": "war-machines-test",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-20",
+  "d1_databases": [{ "binding": "DB", "database_name": "war-machines-test-db", "database_id": "00000000-0000-0000-0000-000000000000" }],
+  "vars": {
+    "ENVIRONMENT": "test",
+    "INSTALLATION_ID": "test",
+    "APP_VERSION": "test",
+    "BUILD_ID": "test",
+    "IP_HASH_SALT": "test-salt"
+  }
+}
