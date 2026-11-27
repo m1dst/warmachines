@@ -14,6 +14,7 @@ declare global {
 await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
 
 const TABLES = [
+  'activity_cache',
   'audit_log',
   'rate_limits',
   'settings',

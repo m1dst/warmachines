@@ -17,7 +17,7 @@ keywords = ["wm-"]
 
 [[rules.allowlists]]
 description = "Synthetic keys in test code and fixtures"
-paths = ['''^(?:apps|packages)/[^/]+/test/''', '''^tests/''']
+paths = ['''^(?:apps|packages)/[^/]+/test/''', '''^tests/''', '''\.test\.tsx?$''']
 
 [[allowlists]]
 description = "Documented example access key in the auth API contract (not a real credential)"

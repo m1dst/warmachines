@@ -75,3 +75,8 @@ export function isValidClubUrl(value: unknown): value is string {
     return false;
   }
 }
+
+/** Contact for PSKReporter's `appcontact` parameter (setting `pskreporter.contact`): an email address. */
+export function isValidContactEmail(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= 100 && /^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/.test(value);
+}

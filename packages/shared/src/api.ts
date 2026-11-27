@@ -141,6 +141,8 @@ export interface PublicConfig {
   clubLogoUrl: string | null;
   /** The club's own website (setting `club.url`); the club logo links to it. Null when not set. */
   clubUrl: string | null;
+  /** Whether square details show recent on-air activity from PSKReporter (setting `activity.pskreporter`). */
+  activityEnabled: boolean;
   installationId: string;
   registrationMode: 'open' | 'allowlist' | 'closed';
   leaderboardVisibility: 'public' | 'members';
@@ -326,4 +328,20 @@ export interface VersionResponse {
   build: string;
   engineVersion: string;
   apiVersion: 'v1';
+}
+
+/** GET /api/v1/activity/:square: stations recently heard transmitting from a board square (ADR-0015). */
+export interface SquareActivity {
+  square: string;
+  /** False when PSKReporter could not be reached and nothing recent is cached. */
+  available: boolean;
+  /** True when PSKReporter was unreachable and an older cached result (up to an hour) is shown. */
+  stale: boolean;
+  fetchedAt: string | null;
+  windowMinutes: number;
+  source: 'PSKReporter';
+  /** Distinct callsigns heard transmitting from the square in the window. */
+  stations: number;
+  /** The most recently heard few, newest first. */
+  recent: { callsign: string; band: string | null; mode: string | null; lastHeard: string }[];
 }

@@ -9,7 +9,7 @@ import type {
   VersionResponse,
 } from '@war-machines/shared';
 import { MAX_IMPORT_BATCHES, MAX_IMPORT_RECORDS_PER_BATCH, MAX_REQUEST_BYTES, addMonths, isMonthId, isoUtc, monthIdOf } from '@war-machines/shared';
-import { ENGINE_VERSION, rankResults } from '@war-machines/game-engine';
+import { ENGINE_VERSION, locatorToCell, rankResults } from '@war-machines/game-engine';
 import { getPrincipal } from '../auth/session.js';
 import { ApiError } from '../http/errors.js';
 import { API_SECURITY_HEADERS, json } from '../http/response.js';
@@ -27,6 +27,7 @@ import {
   type GameRow,
 } from '../services/games.js';
 import { loadClubLogo, loadSettings } from '../services/settings.js';
+import { getSquareActivity } from '../services/activity.js';
 
 const PUBLIC_CACHE = 'public, max-age=30';
 
@@ -143,6 +144,19 @@ export function registerGameRoutes(router: Router): void {
     });
   });
 
+  // Recent activity in a board square from PSKReporter (ADR-0015). Only squares on the current
+  // board are accepted, so this is never a general-purpose proxy; results are shared and cached.
+  router.get('/activity/:square', async (c) => {
+    const s = await loadSettings(c.env.DB);
+    if (!s.activityEnabled) throw new ApiError('NOT_FOUND', 'Activity is not enabled for this installation.');
+    const square = (c.params.square ?? '').toUpperCase();
+    if (!/^[A-R]{2}[0-9]{2}$/.test(square)) throw new ApiError('VALIDATION_FAILED', 'Square must be a four-character locator such as JO31');
+    const rules = JSON.parse((await currentGame(c)).rules_json) as GameRules;
+    if (!locatorToCell(square, rules.region)) throw new ApiError('NOT_FOUND', `${square} is not on this board.`);
+    const body = await getSquareActivity(c.env.DB, square, c.now, s.pskReporterContact, (msg) => c.log('warn', 'activity', { msg }));
+    return json(body, { cache: body.available ? 'public, max-age=300' : 'no-store' });
+  });
+
   router.get('/config', async (c) => {
     const s = await loadSettings(c.env.DB);
     const openGames: PublicConfig['openGames'] = [];
@@ -163,6 +177,7 @@ export function registerGameRoutes(router: Router): void {
       openGames,
       clubName: s.clubName,
       clubUrl: s.clubUrl,
+      activityEnabled: s.activityEnabled,
       clubLogoUrl: s.clubLogoVersion === null ? null : `/api/v1/club/logo?v=${s.clubLogoVersion}`,
       installationId: c.env.INSTALLATION_ID ?? 'local',
       registrationMode: s.registrationMode,

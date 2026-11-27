@@ -5,6 +5,7 @@
  * (ADR-0010). State is conveyed by symbol + text, never colour alone.
  */
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { SquareActivityPanel } from './Activity.js';
 import type { BoardCell, GameRules } from '@war-machines/shared';
 import { cellBounds, cellLabel, cellSquare, columnLabel } from '@war-machines/game-engine';
 import { MachineIcon } from './Art.js';
@@ -70,9 +71,11 @@ export interface BoardProps {
   /** Show the geographic layer initially. */
   initialGeo?: boolean;
   compact?: boolean;
+  /** Show recent PSKReporter activity in a selected square (current game only). */
+  activity?: boolean;
 }
 
-export function Board({ rules, cells, caption, initialGeo = true, compact = false }: BoardProps) {
+export function Board({ rules, cells, caption, initialGeo = true, compact = false, activity = false }: BoardProps) {
   const { cols, rows, west, north } = rules.region;
   const geo = useGeo(rules.region.id);
   const [showGeo, setShowGeo] = useState(initialGeo);
@@ -226,6 +229,7 @@ export function Board({ rules, cells, caption, initialGeo = true, compact = fals
                 <dd>{rules.mask.notes[sel.label]}</dd>
               </div>
             ) : null}
+            {activity ? <SquareActivityPanel square={sel.square} /> : null}
           </dl>
         ) : (
           <p className="muted small">Select a square (click, or arrow keys + Enter) to see its locator, bounds and history.</p>

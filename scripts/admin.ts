@@ -23,6 +23,7 @@ import {
   parseLogoDataUri,
   describeModes,
   isValidClubUrl,
+  isValidContactEmail,
 } from '@war-machines/shared';
 import {
   DEFAULT_RULES,
@@ -247,6 +248,8 @@ export const SETTING_KEYS = [
   'club.name',
   'club.logo',
   'club.url',
+  'activity.pskreporter',
+  'pskreporter.contact',
   'registration.mode',
   'leaderboard.visibility',
   'turnstile.siteKey',
@@ -264,6 +267,12 @@ export function validateSetting(key: string, value: unknown): unknown {
     case 'club.name':
       if (typeof value !== 'string' || !value.trim() || value.trim().length > 80) bad('must be a non-empty string of at most 80 characters');
       return (value as string).trim();
+    case 'activity.pskreporter':
+      if (typeof value !== 'boolean') bad('must be true or false');
+      return value;
+    case 'pskreporter.contact':
+      if (!isValidContactEmail(value)) bad('must be an email address of at most 100 characters (sent to PSKReporter as appcontact)');
+      return value;
     case 'club.url':
       if (!isValidClubUrl(value)) bad('must be an http(s) web address of at most 200 characters, e.g. "https://www.example.org"');
       return value;

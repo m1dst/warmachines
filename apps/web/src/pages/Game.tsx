@@ -119,7 +119,12 @@ export function MyBoard() {
       {data ? (
         <div className="boardpage">
           <div className="boardpage__main">
-            <Board rules={data.game.rules} cells={data.cells} caption={`${principal.callsign} · ${data.game.name}`} />
+            <Board
+              rules={data.game.rules}
+              cells={data.cells}
+              caption={`${principal.callsign} · ${data.game.name}`}
+              activity={!!config?.activityEnabled && data.game.id === config.currentGameId}
+            />
             <Legend />
             <RulesSummary game={data.game} />
             {data.game.id === config?.currentGameId ? <NextMonthRules current={data.game} /> : null}

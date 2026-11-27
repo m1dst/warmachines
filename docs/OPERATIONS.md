@@ -483,6 +483,21 @@ npm run admin -- --env remote settings set club.url '"https://www.example.org"'
 
 It must be an `http(s)` address of at most 200 characters.
 
+### 6.7 On-air activity (PSKReporter)
+
+When a player selects a square on the current board, the site shows how many stations were heard
+transmitting from it in the last hour, from [PSKReporter](https://pskreporter.info/) (ADR-0015).
+The Worker fetches a square only when someone opens it and shares the result for 15 minutes.
+
+```text
+npm run admin -- --env remote settings set pskreporter.contact '"club@example.org"'   # recommended
+npm run admin -- --env remote settings set activity.pskreporter false                 # switch off
+```
+
+PSKReporter is run by volunteers and asks automated users to identify themselves with a contact
+address (sent as `appcontact` with each query) and to query sparingly. Set a club address, and
+consider telling the maintainer how War Machines uses the service.
+
 * PNG, JPEG or WebP, at most 60 KB. SVG is not accepted (it can carry script).
 * A wide logo works best; it is shown 40 px high (28 px on phones) on a light plate, so logos
   drawn for white backgrounds stay legible on the dark theme.
