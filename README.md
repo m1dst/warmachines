@@ -100,4 +100,6 @@ touch migrations, scripts or workflows need a **Rollback** section in their desc
 - [CI/CD setup](docs/CI_SETUP.md) — automatic deployment from GitHub
 - [Product specification](WAR_MACHINES_SPEC.md)
 
-Map data: [Natural Earth](https://www.naturalearthdata.com/) (public domain).
+## Licence
+
+[MIT](LICENSE). Map data: [Natural Earth](https://www.naturalearthdata.com/) (public domain).
