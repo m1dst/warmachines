@@ -6,8 +6,8 @@ import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { monthIdOf, monthWindow, type GameRules } from '@war-machines/shared';
-import { rulesHash } from '@war-machines/game-engine';
+import { addMonths, monthIdOf, monthWindow, type GameRules } from '@war-machines/shared';
+import { cellSquare, rulesHash } from '@war-machines/game-engine';
 import { accessKeyVerifier, recoveryCodeVerifier } from '../../apps/worker/src/auth/crypto.js';
 import { D1, sql } from '../lib/d1.js';
 import { main as admin, type VerifyReport } from '../admin.js';
@@ -140,6 +140,40 @@ describe('organiser workflow on isolated local D1', () => {
     expect((await run('game', 'require-locator', gameId, 'yes', '--confirm', gameId)).data).toMatchObject({ changed: false });
     expect(await dbA.query(sql`SELECT action FROM audit_log WHERE action = 'game.set_locator_rule'`)).toHaveLength(1);
     expect((await run('game', 'set-modes', gameId, 'FT 8', '--confirm', gameId)).exitCode).not.toBe(0);
+  }, 180_000);
+
+  it('prepares a shared-hits month and rebuilds/verifies it as one computation (ADR-0016)', async () => {
+    const next = addMonths(gameId, 1);
+    const prep = await run('game', 'prepare', next, '--hit-mode', 'shared');
+    expect(prep.exitCode).toBe(0);
+    const g = (await dbA.first<{ rules_json: string; starts_at: number }>(sql`SELECT rules_json, starts_at FROM games WHERE id = ${next}`))!;
+    const rules = JSON.parse(g.rules_json) as GameRules;
+    expect(rules.hitMode).toBe('shared');
+    const tank = (await dbA.first<{ cells_json: string }>(sql`SELECT cells_json FROM machines WHERE game_id = ${next} AND type = 'tank'`))!;
+    const cell = (JSON.parse(tank.cells_json) as number[])[0]!;
+    const square = cellSquare(cell, rules.region);
+    // Player 2 contacted the square earlier on the air than player 1.
+    await dbA.exec([
+      sql`INSERT INTO qsos (player_id, game_id, fingerprint, station_callsign, station_source, worked_callsign, qso_at, band, mode, locator, first_import_id, last_import_id, created_at)
+          VALUES (1, ${next}, 'sh-1', 'DL1ABC', 'station_callsign', 'OK1SH', ${g.starts_at + 7200}, '20m', 'FT8', ${square}, 'imp1', 'imp1', ${now})`,
+      sql`INSERT INTO qsos (player_id, game_id, fingerprint, station_callsign, station_source, worked_callsign, qso_at, band, mode, locator, first_import_id, last_import_id, created_at)
+          VALUES (2, ${next}, 'sh-2', 'DL2XYZ', 'station_callsign', 'OK2SH', ${g.starts_at + 3600}, '20m', 'FT8', ${square}, 'imp1', 'imp1', ${now})`,
+    ]);
+    expect((await run('game', 'rebuild', next)).exitCode).toBe(0);
+    const hits = await dbA.query<{ player_id: number; hits: number }>(sql`SELECT player_id, hits FROM game_results WHERE game_id = ${next} ORDER BY player_id`);
+    expect(hits).toEqual([
+      { player_id: 1, hits: 0 },
+      { player_id: 2, hits: 1 },
+    ]);
+    expect((await run('game', 'verify', next)).exitCode).toBe(0);
+    const d = await run('game', 'dispute', next, 'DL1ABC');
+    expect((d.data as { outcomes: { kind: string }[] }).outcomes.map((o) => o.kind)).toEqual(['taken']);
+    await dbA.exec([
+      sql`DELETE FROM qsos WHERE game_id = ${next}`,
+      sql`DELETE FROM game_results WHERE game_id = ${next}`,
+      sql`DELETE FROM machines WHERE game_id = ${next}`,
+      sql`DELETE FROM games WHERE id = ${next}`,
+    ]);
   }, 180_000);
 
   it('issues a recovery code: verifier stored, sessions revoked, code never stored in plaintext', async () => {

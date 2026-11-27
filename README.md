@@ -19,6 +19,8 @@ Each club runs its **own independent installation** in its own Cloudflare accoun
   default (organisers can restrict modes). Each new on-board locator square you contact fires one
   shot; contacts without a locator are ignored.
 - **Scoring:** 1 point per hit; destroying a whole machine adds 5.
+- **Optional "first come, first served" months:** the first contact on the air with a machine square
+  hits it for everyone, and everyone sees who hit it.
 - **Upload as often as you like.** Logs are parsed in your browser; only this month's contacts that
   count are sent, and duplicates never count twice. Uploads stay open for a few days' grace after the
   month ends, then results are final.

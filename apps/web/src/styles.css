@@ -625,6 +625,11 @@ input[aria-invalid='true'] {
   background-color: rgba(242, 177, 52, 0.35);
   color: var(--c-amber);
 }
+/* Shared-hits months: a square another player hit. The dashed outline tells it apart without colour. */
+.cell--claimed {
+  outline: 2px dashed var(--c-amber);
+  outline-offset: -5px;
+}
 .cell--destroyed {
   background-color: rgba(255, 107, 91, 0.42);
   color: #ffe0db;

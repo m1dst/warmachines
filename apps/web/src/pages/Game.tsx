@@ -125,7 +125,7 @@ export function MyBoard() {
               caption={`${principal.callsign} · ${data.game.name}`}
               activity={!!config?.activityEnabled && data.game.id === config.currentGameId}
             />
-            <Legend />
+            <Legend shared={data.game.rules.hitMode === 'shared'} />
             <RulesSummary game={data.game} />
             {data.game.id === config?.currentGameId ? <NextMonthRules current={data.game} /> : null}
           </div>
@@ -156,6 +156,9 @@ export function MyBoard() {
                 hint={data.game.rules.locatorRequired ? 'ignored: no allowance used' : undefined}
               />
               <Counter label="Outside board" value={data.counters.outOfBoard} />
+              {data.game.rules.hitMode === 'shared' ? (
+                <Counter label="Taken by others" value={data.counters.takenSquares} hint="squares already hit by another player" />
+              ) : null}
             </dl>
             <h2 className="h4">Enemy fleet</h2>
             <ul className="fleet fleet--status">

@@ -22,6 +22,7 @@ the old ADR's status line to `Superseded by ADR-MMMM` (the only permitted edit t
 | [0013](0013-retention-deletion-and-replayability.md) | Retention, player deletion and the replayability guarantee | Accepted |
 | [0014](0014-configurable-modes.md) | Configurable counting rules (modes, locator), and changing them in a running game | Accepted |
 | [0015](0015-pskreporter-activity.md) | Recent on-air activity per square from PSKReporter | Accepted |
+| [0016](0016-shared-hit-mode.md) | Shared hits ("first come, first served") as a per-month rule | Accepted |
 
 Template for new ADRs: copy any ADR, keep the headings
 (Status, Date, Features, Context, Decision, Alternatives, Consequences).

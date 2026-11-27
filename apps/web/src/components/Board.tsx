@@ -61,6 +61,7 @@ function cellDescription(c: BoardCell): string {
   if (c.machineName) parts.push(c.machineName);
   if (c.blocked) parts.push('machines cannot deploy here');
   if (c.shotBy) parts.push(`shot by contact with ${c.shotBy}`);
+  if (c.claimedBy) parts.push(`hit by ${c.claimedBy}`);
   return parts.join(', ');
 }
 
@@ -172,7 +173,7 @@ export function Board({ rules, cells, caption, initialGeo = true, compact = fals
                           refs.current[index] = el;
                         }}
                         tabIndex={index === focus ? 0 : -1}
-                        className={`cell cell--${cell.state}${cell.blocked ? ' cell--blocked' : ''}${selected === index ? ' cell--selected' : ''}`}
+                        className={`cell cell--${cell.state}${cell.claimedBy ? ' cell--claimed' : ''}${cell.blocked ? ' cell--blocked' : ''}${selected === index ? ' cell--selected' : ''}`}
                         aria-label={cellDescription(cell)}
                         aria-pressed={selected === index}
                         onFocus={() => setFocus(index)}
@@ -223,6 +224,14 @@ export function Board({ rules, cells, caption, initialGeo = true, compact = fals
                 </dd>
               </div>
             ) : null}
+            {sel.claimedBy ? (
+              <div>
+                <dt>Hit by</dt>
+                <dd>
+                  <span className="mono">{sel.claimedBy}</span> at {utc(sel.claimedAt)}
+                </dd>
+              </div>
+            ) : null}
             {rules.mask.notes?.[sel.label] ? (
               <div className="details__wide">
                 <dt>Mask note</dt>
@@ -256,7 +265,8 @@ function CellSymbol({ cell }: { cell: BoardCell }) {
   return null;
 }
 
-export function Legend() {
+/** Board key. `shared`: the month uses shared hits, so other players' hits are shown too. */
+export function Legend({ shared = false }: { shared?: boolean }) {
   return (
     <ul className="legend" aria-label="Board legend">
       <li>
@@ -274,6 +284,14 @@ export function Legend() {
         </span>{' '}
         Hit
       </li>
+      {shared ? (
+        <li>
+          <span className="cell cell--hit cell--claimed legend__swatch" aria-hidden="true">
+            <CellSymbol cell={{ index: 0, label: '', square: '', state: 'hit', blocked: false }} />
+          </span>{' '}
+          Hit by another player
+        </li>
+      ) : null}
       <li>
         <span className="cell cell--destroyed legend__swatch" aria-hidden="true">
           <MachineIcon type="tank" size={18} />

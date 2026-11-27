@@ -80,6 +80,7 @@ session tokens or verifiers.
 | `game prepare [YYYY-MM]` | Creates a game now (default: next month) exactly as the Worker would |
 | `game set-modes <YYYY-MM> <all\|MODE,...>` | Changes which modes count in a game that is not completed (see §4.8). Typed confirmation |
 | `game require-locator <YYYY-MM> <yes\|no>` | Whether contacts without a valid locator use allowance in a game that is not completed (see §4.8). Typed confirmation |
+| `game prepare <YYYY-MM> --hit-mode shared` | Creates a month in shared-hits ("first come, first served") mode (see §4.9) |
 | `game regenerate <YYYY-MM>` | New hidden fleet — only before the game starts and while it has no QSOs |
 | `game rebuild <YYYY-MM>` | Recomputes every player's provisional result from stored QSOs |
 | `game verify <YYYY-MM>` / `game verify --all` | Replays and compares with stored results; exit 1 on differences |
@@ -355,6 +356,25 @@ running game the same way (scores can only stay the same or go up when you switc
 ```text
 npm run admin -- --env remote game require-locator 2026-11 yes
 ```
+
+### 4.9 Shared-hits ("first come, first served") months
+
+Normally every player hunts the hidden fleet on their own board. In a shared-hits month each machine
+square can be hit once for everyone: the earliest contact **on the air** with it wins the hit
+(whenever it is uploaded), everyone sees who hit it, later contacts with it use allowance but score
+nothing, and the destroy bonus goes to whoever hits a machine's last square (ADR-0016).
+
+The mode is part of a month's frozen rules, so choose it before the month starts:
+
+```text
+npm run admin -- --env remote game prepare 2026-12 --hit-mode shared    # one month only
+```
+
+Run this before 1 December (UTC): once a month has begun the Worker creates it with the default
+rules. To make it the default for every new month instead, set `"hitMode": "shared"` in
+`game.defaultRules`. In a shared month one player's upload can change other players' scores while
+uploads are open; `game rebuild`, `game verify` and `game dispute` all compute the month as a whole.
+Suspended players' contacts claim nothing.
 
 ## 5. Retention and deletion
 

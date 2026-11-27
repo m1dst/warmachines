@@ -32,6 +32,7 @@ import {
   RULES_VERSION,
   RulesError,
   computeFleetCommitment,
+  computeGameResults,
   computePlayerResult,
   generateFleet,
   rankResults,
@@ -224,6 +225,40 @@ function groupQsos(rows: Record<string, unknown>[]): Map<number, EngineQso[]> {
 
 function compute(g: GameRow, rules: GameRules, fleet: FleetMachine[], qsos: EngineQso[]): PlayerResult {
   return computePlayerResult({ qsos, rules, fleet, window: { start: g.starts_at, end: g.ends_at } });
+}
+
+/**
+ * Results for the given players exactly as the Worker computes them: each player on their own, or in
+ * a shared-hits month (ADR-0016) the whole month across active players, with anyone else (e.g.
+ * suspended) scored against those claims.
+ */
+async function computeMonth(
+  ctx: Ctx,
+  g: GameRow,
+  rules: GameRules,
+  fleet: FleetMachine[],
+  qsos: Map<number, EngineQso[]>,
+  ids: Iterable<number>,
+): Promise<Map<number, PlayerResult>> {
+  const all = [...new Set([...ids, ...qsos.keys()])];
+  const out = new Map<number, PlayerResult>();
+  if (rules.hitMode !== 'shared') {
+    for (const pid of all) out.set(pid, compute(g, rules, fleet, qsos.get(pid) ?? []));
+    return out;
+  }
+  const active = all.length
+    ? new Set((await ctx.db.query<{ id: number }>(`SELECT id FROM players WHERE status = 'active' AND id IN (${all.map(Number).join(',')})`)).map((r) => r.id))
+    : new Set<number>();
+  const window = { start: g.starts_at, end: g.ends_at };
+  const month = computeGameResults({
+    players: all.filter((pid) => active.has(pid)).map((playerId) => ({ playerId, qsos: qsos.get(playerId) ?? [] })),
+    rules,
+    fleet,
+    window,
+  });
+  for (const pid of all)
+    out.set(pid, month.results.get(pid) ?? computePlayerResult({ qsos: qsos.get(pid) ?? [], rules, fleet, window }, { playerId: pid, hits: month.shared! }));
+  return out;
 }
 
 /** Mirrors results.ts `upsertResultStatement` (without the concurrency basis guard). */
@@ -903,11 +938,11 @@ export async function verifyGame(ctx: Ctx, g: GameRow): Promise<VerifyReport> {
   const storedBy = new Map(stored.map((r) => [r.player_id, r]));
   const ids = new Set<number>([...storedBy.keys(), ...qsos.keys()]);
   let checked = 0;
+  const results = await computeMonth(ctx, g, rules, fleet, qsos, ids);
   for (const pid of [...ids].sort((a, b) => a - b)) {
     const info = players.get(pid) ?? { callsign: `player:${pid}`, status: 'unknown' };
     const s = storedBy.get(pid);
-    const playerQsos = qsos.get(pid) ?? [];
-    const r = compute(g, rules, fleet, playerQsos);
+    const r = results.get(pid)!;
     if (s && info.status === 'deleted') {
       notReplayable.push({ player: info.callsign, playerId: pid, reason: 'deleted' });
       continue;
@@ -1053,7 +1088,12 @@ async function cmdGame(ctx: Ctx, sub: string | undefined, rest: string[]): Promi
         ctx.print(`Game ${id} already exists (${gameState(existing, ctx.now)}); nothing changed.`);
         return { created: false, id };
       }
-      const rules = await effectiveDefaultRules(ctx);
+      // --hit-mode shared|individual: this month only, without changing the default rules (ADR-0016).
+      const hitMode = ctx.args.flags['hit-mode'];
+      if (hitMode !== undefined && hitMode !== 'shared' && hitMode !== 'individual')
+        throw new CliError('INVALID_RULES', '--hit-mode must be "shared" or "individual"', EXIT.USAGE);
+      const defaults = await effectiveDefaultRules(ctx);
+      const rules: GameRules = hitMode ? { ...defaults, hitMode } : defaults;
       let built;
       try {
         built = await buildGameCreationSql(id, rules, ctx.now);
@@ -1066,7 +1106,7 @@ async function cmdGame(ctx: Ctx, sub: string | undefined, rest: string[]): Promi
       const created = after?.fleet_seed === built.seed;
       ctx.print(
         created
-          ? `✔ Game ${id} prepared. Rules hash ${built.hash}, fleet commitment ${built.commitment}.`
+          ? `✔ Game ${id} prepared${rules.hitMode === 'shared' ? ' in shared-hits (first come, first served) mode' : ''}. Rules hash ${built.hash}, fleet commitment ${built.commitment}.`
           : `Game ${id} was created concurrently by the Worker; nothing changed.`,
       );
       return { created, id, rulesHash: built.hash, fleetCommitment: built.commitment };
@@ -1106,7 +1146,8 @@ async function cmdGame(ctx: Ctx, sub: string | undefined, rest: string[]): Promi
       const qsos = groupQsos(qsoRows!);
       const ids = new Set<number>([...qsos.keys(), ...existing!.map((r) => r.player_id as number)]);
       const statements: string[] = [];
-      for (const pid of ids) statements.push(upsertResultSql(id, pid, compute(g, rules, fleet, qsos.get(pid) ?? []), ctx.now));
+      const results = await computeMonth(ctx, g, rules, fleet, qsos, ids);
+      for (const pid of ids) statements.push(upsertResultSql(id, pid, results.get(pid)!, ctx.now));
       statements.push(audit(ctx.now, 'game.rebuild', id, { players: ids.size, ...note(ctx) }));
       await ctx.db.exec(statements);
       ctx.print(`✔ Recomputed ${ids.size} player result(s) for ${id} from ${[...qsos.values()].reduce((a, l) => a + l.length, 0)} stored QSO(s).`);
@@ -1136,7 +1177,7 @@ async function cmdGame(ctx: Ctx, sub: string | undefined, rest: string[]): Promi
       return dispute(ctx, parseGameIdArg(rest[0]), parseCallsignArg(rest[1]));
     default:
       return usage(
-        'game list|inspect <ID> [--show-fleet]|prepare [ID]|regenerate <ID>|set-modes <ID> <all|MODE,...>|require-locator <ID> <yes|no>|finalise <ID> [--allow-early]|rebuild <ID>|verify <ID>|dispute <ID> <CALL>',
+        'game list|inspect <ID> [--show-fleet]|prepare [ID] [--hit-mode shared]|regenerate <ID>|set-modes <ID> <all|MODE,...>|require-locator <ID> <yes|no>|finalise <ID> [--allow-early]|rebuild <ID>|verify <ID>|dispute <ID> <CALL>',
       );
   }
 }
@@ -1195,7 +1236,8 @@ async function amendCountingRules(ctx: Ctx, id: string, patch: { modes?: 'all' |
   ];
   if (modes !== undefined && modes !== 'all')
     statements.push(sql`DELETE FROM qsos WHERE game_id = ${id} AND mode NOT IN (SELECT value FROM json_each(${JSON.stringify(modes)}))`);
-  for (const pid of ids) statements.push(upsertResultSql(id, pid, compute(g, next, fleet, qsos.get(pid) ?? []), ctx.now));
+  const results = await computeMonth(ctx, g, next, fleet, qsos, ids);
+  for (const pid of ids) statements.push(upsertResultSql(id, pid, results.get(pid)!, ctx.now));
   statements.push(
     audit(ctx.now, modes !== undefined ? 'game.set_modes' : 'game.set_locator_rule', id, {
       from: modes !== undefined ? (rules.modes ?? null) : (rules.locatorRequired ?? null),
@@ -1275,12 +1317,13 @@ async function dispute(ctx: Ctx, id: string, call: string): Promise<unknown> {
   const rules = JSON.parse(g.rules_json) as GameRules;
   const [fleetRows, qsoRows, storedRows] = await ctx.db.queryMany([
     fleetSql(id),
-    qsosSql(id, p.id),
+    rules.hitMode === 'shared' ? qsosSql(id) : qsosSql(id, p.id),
     sql`SELECT * FROM game_results WHERE game_id = ${id} AND player_id = ${p.id}`,
   ]);
   const fleet = fleetFromRows(fleetRows!);
-  const qsos = groupQsos(qsoRows!).get(p.id) ?? [];
-  const r = compute(g, rules, fleet, qsos);
+  const all = groupQsos(qsoRows!);
+  const qsos = all.get(p.id) ?? [];
+  const r = (await computeMonth(ctx, g, rules, fleet, all, [p.id])).get(p.id)!;
   const stored = storedRows![0] ?? null;
   const revealCells = g.fleet_revealed === 1 || ctx.args.flags['show-fleet'] === true;
   const rows = r.outcomes.map((o) => ({
@@ -1393,7 +1436,7 @@ Usage: npm run admin -- <group> <command> [args] [--env local|remote] [--json] [
   settings get [key] | set <key> <json|@file.json> | set-logo <file.png|.jpg|.webp> | clear-logo
   recovery issue <CALL>
   sessions revoke <CALL>
-  game list | inspect <YYYY-MM> [--show-fleet] | prepare [YYYY-MM] | regenerate <YYYY-MM> | set-modes <YYYY-MM> <all|FT8,FT4,...>
+  game list | inspect <YYYY-MM> [--show-fleet] | prepare [YYYY-MM] [--hit-mode shared|individual] | regenerate <YYYY-MM> | set-modes <YYYY-MM> <all|FT8,FT4,...>
        require-locator <YYYY-MM> <yes|no>
        finalise <YYYY-MM> [--allow-early] | rebuild <YYYY-MM> | verify <YYYY-MM>|--all | dispute <YYYY-MM> <CALL>
   retention apply [--yes]

@@ -21,6 +21,11 @@ export function locatorText(rules: GameRules): string {
     : 'Contacts without a valid locator use allowance but never fire a shot.';
 }
 
+/** Shared-hits months (ADR-0016): how a hit is claimed. */
+export function sharedHitsText(): string {
+  return "First come, first served: the earliest contact on the air with a machine square hits it for everyone, whenever it is uploaded. Later contacts with that square use allowance but score nothing, and the destroy bonus goes to whoever hits a machine's last square. Everyone sees who hit each square.";
+}
+
 function scoringText(rules: GameRules): string {
   const { hitPoints, destroyBonus } = rules.scoring;
   return `${hitPoints} point${hitPoints === 1 ? '' : 's'} per hit, plus ${destroyBonus} for each machine destroyed`;
@@ -47,6 +52,12 @@ export function RulesSummary({ game, heading }: { game: SummaryGame; heading?: s
           <dt>Locator</dt>
           <dd>{locatorText(r)}</dd>
         </div>
+        {r.hitMode === 'shared' ? (
+          <div className="details__wide">
+            <dt>Hits</dt>
+            <dd>{sharedHitsText()}</dd>
+          </div>
+        ) : null}
         <div>
           <dt>Scoring</dt>
           <dd>{scoringText(r)}</dd>
@@ -115,6 +126,7 @@ function sameCounting(a: GameRules, b: GameRules): boolean {
   return (
     JSON.stringify(a.modes ?? null) === JSON.stringify(b.modes ?? null) &&
     !!a.locatorRequired === !!b.locatorRequired &&
+    (a.hitMode ?? 'individual') === (b.hitMode ?? 'individual') &&
     a.qsoAllowance === b.qsoAllowance &&
     a.scoring.hitPoints === b.scoring.hitPoints &&
     a.scoring.destroyBonus === b.scoring.destroyBonus

@@ -7,7 +7,7 @@ import { ApiError } from '../http/errors.js';
 import { json } from '../http/response.js';
 import type { RequestContext, Router } from '../http/router.js';
 import { ensureGame, getGame, maybeFinalise, loadRulesChanges, toDetail, type GameRow } from '../services/games.js';
-import { computeFor, loadPlayerQsos, scoringContext, upsertResultStatement } from '../services/results.js';
+import { playerView, recomputeGame, scoringContext, upsertResultStatement } from '../services/results.js';
 import { leaderboardEntries } from './games.js';
 
 async function gameFor(c: RequestContext, id: string): Promise<GameRow> {
@@ -21,8 +21,11 @@ async function myGame(c: RequestContext): Promise<Response> {
   const p = await requirePrincipal(c, { allowSuspended: true });
   const g = await gameFor(c, c.params.id!);
   const sc = await scoringContext(c.env.DB, g);
-  const result = computeFor(sc, await loadPlayerQsos(c.env.DB, g.id, p.playerId));
-  const destroyedSet = new Map(result.destroyed.map((d) => [d.ordinal, d]));
+  const { result, shared } = await playerView(c.env.DB, sc, p.playerId);
+  // Shared-hits months: machines destroyed by anyone are shown to everyone (ADR-0016).
+  const destroyedSet = shared
+    ? new Map([...shared.hits.completedBy.entries()].map(([ordinal, claim]) => [ordinal, { ordinal, at: claim.qsoAt }]))
+    : new Map(result.destroyed.map((d) => [d.ordinal, d]));
   // Only destroyed machines are described — never positions of machines still hidden.
   const destroyed: DestroyedMachine[] = sc.fleet
     .filter((m) => destroyedSet.has(m.ordinal))
@@ -43,11 +46,17 @@ async function myGame(c: RequestContext): Promise<Response> {
       duplicateSquareContacts: result.duplicateSquareContacts,
       missingLocator: result.missingLocator,
       outOfBoard: result.outOfBoard,
+      takenSquares: result.takenSquares,
       hits: result.hits,
       machinesDestroyed: result.machinesDestroyed,
       score: result.score,
     },
-    cells: playerBoard(result, sc.fleet, sc.rules),
+    cells: playerBoard(
+      result,
+      sc.fleet,
+      sc.rules,
+      shared ? { hits: shared.hits, playerId: p.playerId, callsignOf: (id) => shared.callsigns.get(id) ?? 'another player' } : undefined,
+    ),
     destroyed,
     fleetStatus: sc.fleet.map((m) => ({ ordinal: m.ordinal, type: m.type, name: m.name, length: m.length, destroyed: destroyedSet.has(m.ordinal) })),
     achievements: result.achievements,
@@ -64,7 +73,7 @@ async function rebuild(c: RequestContext): Promise<Response> {
   const p = await requirePrincipal(c);
   const g = await gameFor(c, c.params.id!);
   const sc = await scoringContext(c.env.DB, g);
-  const result = computeFor(sc, await loadPlayerQsos(c.env.DB, g.id, p.playerId));
+  const { result } = await playerView(c.env.DB, sc, p.playerId);
   if (g.finalised_at !== null) {
     // Completed games are immutable: verify only.
     const stored = await c.env.DB.prepare('SELECT score, hits, machines_destroyed, consumed_qsos FROM game_results WHERE game_id = ?1 AND player_id = ?2')
@@ -78,7 +87,8 @@ async function rebuild(c: RequestContext): Promise<Response> {
       stored.consumed_qsos === result.consumedQsos;
     return json({ gameId: g.id, rebuilt: false, verified: matches, score: result.score });
   }
-  await upsertResultStatement(c.env.DB, g.id, p.playerId, result, c.now).run();
+  if (sc.rules.hitMode === 'shared') await recomputeGame(c.env.DB, g, c.now, sc);
+  else await upsertResultStatement(c.env.DB, g.id, p.playerId, result, c.now).run();
   return json({ gameId: g.id, rebuilt: true, verified: true, score: result.score });
 }
 

@@ -3,7 +3,7 @@ import { Link } from '../lib/router.js';
 import { MachineIcon } from '../components/Art.js';
 import { utc } from '../lib/format.js';
 import { describeModes } from '@war-machines/shared';
-import { NextMonthRules, RulesChangedNotice, RulesSummary } from '../components/Rules.js';
+import { NextMonthRules, RulesChangedNotice, RulesSummary, sharedHitsText } from '../components/Rules.js';
 
 /** Rules and FAQ. All numbers come from the active game's immutable rules snapshot. */
 export function Help() {
@@ -44,6 +44,7 @@ export function Help() {
             ? "Contacts without a valid locator don't count at all: no shot, and they don't use allowance. Contacts outside the board do use allowance."
             : 'Every eligible QSO uses allowance, even without a locator or outside the board.'}
         </li>
+        {r.hitMode === 'shared' ? <li>{sharedHitsText()}</li> : null}
         <li>Only the contacted station's locator (GRIDSQUARE) is used - never your own (MY_GRIDSQUARE).</li>
         <li>Each square can be shot only once per month. Working the same square again (any band) uses allowance but scores nothing.</li>
         <li>{r.modes === 'all' ? 'Every mode counts: FT8, FT4, SSB, CW and the rest.' : `Only ${describeModes(r)} count this month; other modes don't.`}</li>

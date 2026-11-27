@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GameDetail } from '@war-machines/shared';
 import { DEFAULT_RULES } from '@war-machines/game-engine';
-import { Board, emptyCells } from './components/Board.js';
+import { Board, Legend, emptyCells } from './components/Board.js';
 import { buildPreview, type ParsedFile } from './features/upload/importer.js';
 import { RulesChangedNotice, RulesSummary, describeRulesChange } from './components/Rules.js';
 import { SquareActivityPanel } from './components/Activity.js';
@@ -214,5 +214,17 @@ describe('square activity panel', () => {
     expect(link.getAttribute('href')).toBe('https://pskreporter.info/pskmap.html?preset&callsign=JO31&what=grid&txrx=tx&timerange=900');
     expect(link.getAttribute('target')).toBe('_blank');
     expect(screen.getByText(/HTTP 429/)).toBeTruthy();
+  });
+});
+
+describe('shared-hits board', () => {
+  it('labels a square hit by another player with their callsign and shows the legend entry', () => {
+    const rules = { ...DEFAULT_RULES, hitMode: 'shared' as const };
+    const cells = emptyCells(rules).map((c) => (c.index === 21 ? { ...c, state: 'hit' as const, claimedBy: 'G4ABC', claimedAt: '2026-11-03T09:00:00Z' } : c));
+    render(<Board rules={rules} cells={cells} caption="Shared" />);
+    expect(screen.getByRole('button', { name: /hit by G4ABC/ }).className).toContain('cell--claimed');
+    cleanup();
+    render(<Legend shared />);
+    expect(screen.getByText('Hit by another player')).toBeTruthy();
   });
 });

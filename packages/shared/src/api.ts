@@ -56,6 +56,11 @@ export interface GameRules {
    * false (snapshots created before 2026-11-27): they use allowance but never fire a shot.
    */
   locatorRequired?: boolean;
+  /**
+   * 'shared' ("first come, first served", ADR-0016): the first contact by QSO time to hit a machine
+   * square claims it for everyone. Absent or 'individual': every player hunts the fleet separately.
+   */
+  hitMode?: 'individual' | 'shared';
   fleet: MachineSpec[];
   scoring: { hitPoints: number; destroyBonus: number };
   placement: { noTouch: boolean };
@@ -172,6 +177,9 @@ export interface BoardCell {
   machineName?: string;
   shotAt?: string;
   shotBy?: string;
+  /** Shared-hits months: callsign of the player whose hit claimed this square, when it is not yours. */
+  claimedBy?: string;
+  claimedAt?: string;
 }
 
 export interface PlayerCounters {
@@ -183,6 +191,8 @@ export interface PlayerCounters {
   duplicateSquareContacts: number;
   missingLocator: number;
   outOfBoard: number;
+  /** Contacts with squares another player had already hit (shared-hits months; else 0). */
+  takenSquares: number;
   hits: number;
   machinesDestroyed: number;
   score: number;
