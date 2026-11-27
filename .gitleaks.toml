@@ -1,0 +1,11 @@
+# gitleaks config for the CI `secret-scan` job (.github/workflows/ci.yml).
+# Keeps all default rules; allowlist entries must be narrow and explain why.
+title = "War Machines gitleaks config"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Documented example access key in the auth API contract (not a real credential)"
+regexTarget = "match"
+regexes = ['''WM-7K3Q-9XDM-2HFA-QW8R-T4NC-1ZPB-6V''']
