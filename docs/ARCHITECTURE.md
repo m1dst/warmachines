@@ -6,20 +6,34 @@ feature specs in [`specs/`](../specs/), decisions in [`docs/decisions/`](decisio
 
 ## 1. System overview
 
-```text
- Browser (React SPA)                         Cloudflare (club's own account, Free plan)
- ┌───────────────────────────┐   HTTPS     ┌──────────────────────────────────────────┐
- │ ADIF parser (TS, in page) │────────────▶│ One Worker                               │
- │ preview / batching        │  /api/v1/*  │  ├─ Static Assets (SPA, _headers, CSP)   │
- │ SVG tactical + geo board  │◀────────────│  ├─ API router (/api/v1/*, run first)    │
- └───────────────────────────┘   JSON      │  ├─ Cron trigger (daily lifecycle)       │
-                                           │  └─ game-engine (pure TS, shared)        │
-                                           │              │                           │
-                                           │              ▼                           │
-                                           │        D1 (SQLite) — sole persistence    │
-                                           └──────────────────────────────────────────┘
- Organiser workstation: npm run setup | deploy | admin | backup | restore | doctor | simulate
-   (Node + Wrangler; local engine computes rebuilds; talks to D1 via `wrangler d1 execute`)
+```mermaid
+flowchart LR
+  subgraph browser["Browser: React SPA"]
+    parser["ADIF parser, in the page<br/>preview and batching"]
+    board["SVG tactical and map board"]
+  end
+  subgraph cf["Cloudflare: the club's own account, Free plan"]
+    assets["Static Assets<br/>SPA, _headers, CSP"]
+    subgraph worker["One Worker"]
+      api["API router<br/>/api/v1/*, runs first"]
+      cron["Cron trigger<br/>daily lifecycle"]
+      engine["game-engine<br/>pure TypeScript, shared"]
+    end
+    d1[("D1 (SQLite)<br/>sole persistence")]
+  end
+  organiser["Organiser workstation<br/>npm run setup, deploy, admin,<br/>backup, restore, doctor, simulate"]
+  psk["PSKReporter<br/>on-air activity per square"]
+  turnstile["Cloudflare Turnstile<br/>optional bot check"]
+
+  browser -- "HTTPS: pages and assets" --> assets
+  browser -- "HTTPS: /api/v1/* JSON" --> api
+  api --> engine
+  cron --> engine
+  api --> d1
+  cron --> d1
+  api -. "on demand, shared 15-minute cache" .-> psk
+  api -. "registration and recovery, if configured" .-> turnstile
+  organiser -- "Wrangler: deploy, d1 execute; local engine for rebuilds" --> cf
 ```
 
 * Static asset requests are served by Workers Static Assets **without invoking the Worker**

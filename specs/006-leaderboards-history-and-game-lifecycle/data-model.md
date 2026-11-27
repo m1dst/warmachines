@@ -21,11 +21,15 @@
 
 ### State machine (effective state, derived at read time)
 
-```text
-                now ≥ startsAt               now ≥ endsAt                 finalise (now ≥ submissionClosesAt)
- (absent) ──create──▶ scheduled ────────────▶ active ────────────▶ closed ─────────────────────────────────▶ completed
-     │                                          ▲                                                           (terminal)
-     └──────────── create (current month) ──────┘
+```mermaid
+stateDiagram-v2
+  [*] --> scheduled: create (future month)
+  [*] --> active: create (current month)
+  scheduled --> active: now ≥ startsAt
+  active --> closed: now ≥ endsAt
+  closed --> completed: finalise (now ≥ submissionClosesAt)
+  completed --> [*]
+  note right of completed: terminal
 ```
 
 | State | Condition | Imports for this game | Leaderboard | Fleet | Regeneration (007) |

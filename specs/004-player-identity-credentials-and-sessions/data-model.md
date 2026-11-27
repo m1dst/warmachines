@@ -16,13 +16,27 @@
 
 ## Entity overview
 
-```text
-players 1─* player_aliases          games 1─* machines
-players 1─* credentials             games 1─* qsos *─1 players
-players 1─* sessions                games 1─* game_results *─1 players
-players 1─* imports 1─* import_batches        qsos *─1 imports (first/last)
-registration_allowlist   settings   rate_limits   audit_log *─0..1 players
+```mermaid
+erDiagram
+  players ||--o{ player_aliases : "has"
+  players ||--o{ credentials : "has"
+  players ||--o{ sessions : "has"
+  players ||--o{ imports : "uploads"
+  imports ||--o{ import_batches : "in batches"
+  players ||--o{ qsos : "logs"
+  imports ||--o{ qsos : "first/last import"
+  games ||--o{ machines : "hides"
+  games ||--o{ qsos : "counts"
+  games ||--o{ game_results : "ranks"
+  players ||--o{ game_results : "scores"
+  players |o--o{ audit_log : "actor"
+  registration_allowlist { text callsign PK }
+  settings { text key PK }
+  rate_limits { text bucket PK }
+  activity_cache { text square PK }
 ```
+
+`registration_allowlist`, `settings`, `rate_limits` and `activity_cache` stand alone (no foreign keys).
 
 ## Tables
 
@@ -44,13 +58,15 @@ Indexes: `players_status_idx (status)`.
 
 **State transitions**
 
-```text
-          organiser suspend                organiser delete (processes request)
- active ───────────────────▶ suspended ─────────────────────────────┐
-   ▲  ◀─────────────────────    │                                   ▼
-   │     organiser reinstate    └──────────────────────────────▶ deleted (terminal)
-   └───────────────────────────────────────────────────────────────▲
-                       organiser delete
+```mermaid
+stateDiagram-v2
+  [*] --> active: registers
+  active --> suspended: organiser suspend
+  suspended --> active: organiser reinstate
+  active --> deleted: organiser delete
+  suspended --> deleted: organiser delete (processes request)
+  deleted --> [*]
+  note right of deleted: terminal
 ```
 Side-effects: → `suspended` revokes all sessions (`revoked_reason='suspended'`); → `deleted` per [Deletion processing](#deletion-processing). `deletion_requested_at` may be set in `active` or `suspended` by the player (`POST /me/deletion-request`) and does not change `status`.
 
