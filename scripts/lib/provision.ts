@@ -6,7 +6,7 @@ import { randomHex } from '@war-machines/shared';
 import { DEFAULT_RULES, FLEET_PRESETS, generateFleet, validateRules } from '@war-machines/game-engine';
 import { D1, SqlLiteral, sql } from './d1.js';
 import { deployWorker, secretNames } from './cloudflare.js';
-import { PROD_CONFIG, packageVersion, renderWranglerConfig, writeConfig } from './manifest.js';
+import { PROD_CONFIG, buildTime, packageVersion, renderWranglerConfig, writeConfig } from './manifest.js';
 import { run } from './wrangler.js';
 
 export interface ClubChoices {
@@ -28,7 +28,7 @@ export function buildId(): string {
         return 'nogit';
       }
     })();
-  return `${sha}-${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')}`;
+  return `${sha}-${buildTime().slice(0, 16).replace(/[-:T]/g, '')}`;
 }
 
 export function rulesFromChoices(c: Pick<ClubChoices, 'qsoAllowance' | 'fleetPreset'>): GameRules {

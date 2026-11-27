@@ -2,6 +2,7 @@
  * Non-secret installation manifest (.wm/installation.json, gitignored) and generated Wrangler
  * configs rendered from the committed template (ADR-0008).
  */
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
@@ -52,6 +53,8 @@ export interface RenderOptions {
   appVersion: string;
   buildId: string;
   devAllowedOrigins?: string;
+  /** ISO time of the build (defaults to now). */
+  buildTime?: string;
   /** Hostname for a Workers Custom Domain route (production only). */
   customDomain?: string;
 }
@@ -73,6 +76,7 @@ export function renderWranglerConfig(o: RenderOptions): string {
     __APP_VERSION__: o.appVersion,
     __BUILD_ID__: o.buildId,
     __DEV_ALLOWED_ORIGINS__: o.devAllowedOrigins ?? '',
+    __BUILD_TIME__: o.buildTime ?? buildTime(),
   };
   if (o.customDomain !== undefined && !isValidCustomDomain(o.customDomain)) throw new Error(`Invalid custom domain "${o.customDomain}"`);
   for (const [k, v] of Object.entries(map)) {
@@ -91,8 +95,37 @@ export function writeConfig(path: string, content: string): void {
   writeFileSync(path, content);
 }
 
+/**
+ * The deployed version: `major.minor` from package.json plus the number of commits on the checked-out
+ * branch as the patch number, so every change that is deployed gets a higher number without anyone
+ * bumping it by hand. Bump major/minor in package.json for bigger releases. `WM_BUILD_NUMBER` overrides
+ * the count; without git (e.g. a source archive) the package.json version is used as-is.
+ */
 export function packageVersion(): string {
-  return (JSON.parse(readFileSync(join(process.cwd(), 'package.json'), 'utf8')) as { version: string }).version;
+  const pkg = (JSON.parse(readFileSync(join(process.cwd(), 'package.json'), 'utf8')) as { version: string }).version;
+  const [major = '0', minor = '0'] = pkg.split('.');
+  const n = buildNumber();
+  return n === null ? pkg : `${major}.${minor}.${n}`;
+}
+
+let cachedBuildNumber: number | null | undefined;
+export function buildNumber(): number | null {
+  if (cachedBuildNumber !== undefined) return cachedBuildNumber;
+  const env = process.env.WM_BUILD_NUMBER;
+  if (env && /^\d{1,9}$/.test(env)) return (cachedBuildNumber = Number(env));
+  try {
+    const out = execFileSync('git', ['rev-list', '--count', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    cachedBuildNumber = /^\d+$/.test(out) ? Number(out) : null;
+  } catch {
+    cachedBuildNumber = null;
+  }
+  return cachedBuildNumber;
+}
+
+let cachedBuildTime: string | undefined;
+/** When this build was made (UTC, to the minute), fixed for the life of the process. */
+export function buildTime(): string {
+  return (cachedBuildTime ??= new Date().toISOString().slice(0, 16) + ':00Z');
 }
 
 /** Ensures the local development config exists (no Cloudflare account needed). */

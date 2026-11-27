@@ -7,6 +7,8 @@ export interface Env {
   INSTALLATION_ID?: string;
   APP_VERSION?: string;
   BUILD_ID?: string;
+  /** ISO time the deployed build was made. */
+  BUILD_TIME?: string;
   /** Comma-separated extra origins accepted for CSRF checks — honoured only in development. */
   DEV_ALLOWED_ORIGINS?: string;
   /** Secret: salt for hashing IP addresses in rate-limit buckets. Loss is harmless. */

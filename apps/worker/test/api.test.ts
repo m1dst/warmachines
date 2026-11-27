@@ -12,7 +12,7 @@ describe('public API', () => {
     expect(health.headers.get('Content-Security-Policy')).toContain("frame-ancestors 'none'");
     expect(health.headers.get('X-Request-Id')).toBeTruthy();
     const version = await c.json(await c.get('/version'));
-    expect(version).toMatchObject({ apiVersion: 'v1', engineVersion: '1.0.0' });
+    expect(version).toMatchObject({ apiVersion: 'v1', engineVersion: '1.0.0', builtAt: null }); // BUILD_TIME is not set in tests
   });
 
   it('serves public config with open games', async () => {

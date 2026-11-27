@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import type { VersionResponse } from '@war-machines/shared';
+import { utc } from './lib/format.js';
 import { AppStateProvider, useApp } from './lib/app-state.js';
 import { Link, RouterProvider, matchPath, useRouter } from './lib/router.js';
 import { LogoMark } from './components/Art.js';
@@ -33,7 +35,7 @@ function Routes() {
 }
 
 function Shell() {
-  const { config, principal, loading, error, sessionLost, dismissSessionLost } = useApp();
+  const { config, version, principal, loading, error, sessionLost, dismissSessionLost } = useApp();
   const [menuOpen, setMenuOpen] = useState(false);
   const [logoFailed, setLogoFailed] = useState(false);
   const showClubLogo = !!config?.clubLogoUrl && !logoFailed;
@@ -124,6 +126,7 @@ function Shell() {
           </a>
           . Times in UTC. Map data: Natural Earth (public domain). <Link to="/help">Rules &amp; privacy</Link>
         </p>
+        {version ? <VersionLine version={version} /> : null}
       </footer>
     </>
   );
@@ -136,5 +139,26 @@ export function App() {
         <Shell />
       </AppStateProvider>
     </RouterProvider>
+  );
+}
+
+/** "Version 1.0.35 (844d634) · built 2026-11-27 18:00 UTC"; the short code links to that commit. */
+function VersionLine({ version }: { version: VersionResponse }) {
+  const sha = /^[0-9a-f]{7,40}(?=-|$)/.exec(version.build)?.[0];
+  return (
+    <p className="footer__version">
+      Version {version.version}
+      {sha ? (
+        <>
+          {' '}
+          (
+          <a href={`https://github.com/m1dst/warmachines/commit/${sha}`} rel="noopener">
+            {sha}
+          </a>
+          )
+        </>
+      ) : null}
+      {version.builtAt ? ` · built ${utc(version.builtAt)}` : ''}
+    </p>
   );
 }

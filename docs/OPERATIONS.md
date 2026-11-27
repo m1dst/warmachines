@@ -402,6 +402,14 @@ npm run admin -- --env remote status
 npm run admin -- --env remote game verify --all
 ```
 
+### 6.1a Version numbers
+
+The site's footer shows the deployed version and build time, e.g. "Version 1.0.35 (844d634) · built
+2026-11-27 18:01 UTC" (also at `/api/v1/version`). The version is `major.minor` from `package.json`
+plus the number of commits on `main`, so it goes up by itself with every deployed change. Bump major
+or minor in `package.json` when you want to mark a bigger release (e.g. 1.1). The short code links
+to that commit on GitHub.
+
 ### 6.2 Updating dependencies
 
 1. `git pull` the latest War Machines release (or update dependencies on a branch:

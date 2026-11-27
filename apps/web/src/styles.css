@@ -289,6 +289,12 @@ a.brand__plate:focus-visible {
   text-align: center;
 }
 
+.footer__version {
+  margin: 4px 0 0;
+  font-size: 0.78rem;
+  opacity: 0.85;
+}
+
 /* ---- Buttons & forms ---- */
 .row {
   display: flex;

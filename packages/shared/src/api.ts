@@ -326,6 +326,8 @@ export interface HealthResponse {
 export interface VersionResponse {
   version: string;
   build: string;
+  /** When the deployed build was made (ISO, UTC), or null if unknown. */
+  builtAt: string | null;
   engineVersion: string;
   apiVersion: 'v1';
 }

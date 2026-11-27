@@ -121,6 +121,7 @@ export function registerGameRoutes(router: Router): void {
     const body: VersionResponse = {
       version: c.env.APP_VERSION ?? '0.0.0-dev',
       build: c.env.BUILD_ID ?? 'local',
+      builtAt: c.env.BUILD_TIME && /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?Z$/.test(c.env.BUILD_TIME) ? c.env.BUILD_TIME : null,
       engineVersion: ENGINE_VERSION,
       apiVersion: 'v1',
     };

@@ -1,6 +1,6 @@
 /** Global app state: public config, current principal and session-lost handling. */
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
-import type { GameDetail, MeResponse, Principal, PublicConfig } from '@war-machines/shared';
+import type { GameDetail, MeResponse, Principal, PublicConfig, VersionResponse } from '@war-machines/shared';
 import { ApiClientError, errorText, get, onSessionLost, post } from './api.js';
 import { forgetKey, loadRememberedKey } from './remembered-key.js';
 
@@ -23,6 +23,8 @@ async function signInWithRememberedKey(): Promise<Principal | null> {
 interface AppState {
   config: PublicConfig | null;
   currentGame: GameDetail | null;
+  /** Deployed version and build time, for the footer (null until loaded or if unavailable). */
+  version: VersionResponse | null;
   principal: Principal | null;
   loading: boolean;
   error: string | null;
@@ -37,6 +39,7 @@ const Ctx = createContext<AppState | null>(null);
 export function AppStateProvider({ children }: { children: ReactNode }) {
   const [config, setConfig] = useState<PublicConfig | null>(null);
   const [currentGame, setCurrentGame] = useState<GameDetail | null>(null);
+  const [version, setVersion] = useState<VersionResponse | null>(null);
   const [principal, setPrincipal] = useState<Principal | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -57,6 +60,12 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    get<VersionResponse>('/version')
+      .then(setVersion)
+      .catch(() => setVersion(null));
+  }, []);
+
+  useEffect(() => {
     void refresh();
     return onSessionLost(() => {
       setPrincipal(null);
@@ -74,7 +83,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
 
   return (
     <Ctx.Provider
-      value={{ config, currentGame, principal, loading, error, sessionLost, setPrincipal, refresh, dismissSessionLost: () => setSessionLost(false) }}
+      value={{ config, currentGame, version, principal, loading, error, sessionLost, setPrincipal, refresh, dismissSessionLost: () => setSessionLost(false) }}
     >
       {children}
     </Ctx.Provider>
