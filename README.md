@@ -1,0 +1,103 @@
+# War Machines
+
+A monthly FT8 battleship-style competition for amateur radio clubs. Every contacted station's
+four-character Maidenhead square is a shot on a shared 10 × 10 battlefield over Europe; players
+upload their ADIF logs to hunt a hidden enemy fleet and climb the club leaderboard.
+
+Each club runs its **own independent installation** in its own Cloudflare account, on the
+**Workers Free plan** — no shared service, no licence key, no paid infrastructure.
+
+[![CI](https://github.com/m1dst/warmachines/actions/workflows/ci.yml/badge.svg)](https://github.com/m1dst/warmachines/actions/workflows/ci.yml)
+
+![War Machines welcome page: the battlefield over central Europe beside the "Hunt the hidden fleet" introduction](docs/images/welcome.png)
+
+## How the game works
+
+- **One battle per calendar month (UTC).** Every player hunts the same secret fleet: tank,
+  artillery battery, fighter squadron, missile launcher and command vehicle.
+- **Your FT8 contacts are your ammunition.** The earliest 250 FT8 QSOs of the month count. Each new
+  on-board locator square you contact fires one shot.
+- **Scoring:** 1 point per hit; destroying a whole machine adds 5.
+- **Upload as often as you like.** Logs are parsed in your browser; only this month's FT8 contacts
+  are sent, and duplicates never count twice. Uploads stay open for a few days' grace after the
+  month ends, then results are final.
+- **No passwords.** Your first upload registers your callsign and shows a private access key once;
+  organisers can help with recovery.
+- **Verifiable.** When a month is finalised the fleet and its seed are revealed so anyone can
+  recompute the layout and check it against the commitment published at the start.
+
+Fleet sizes, scoring, QSO allowance and the board's eligible squares are configurable and
+versioned per game. Results are on the honour system — intended for a small, trusted club trial.
+
+## Running it for your club
+
+You need **Node.js 22.12+**, **git**, and a **Cloudflare account** (the free plan is enough).
+
+```bash
+git clone https://github.com/m1dst/warmachines.git
+cd warmachines
+npm ci
+npm run setup        # guided: signs in to Cloudflare, creates the Worker + D1 database, deploys
+```
+
+`npm run setup` is idempotent — re-run it at any time; it detects existing resources and never
+deletes player data. For automation: `npm run setup -- --yes --installation-id my-club-wm --club-name "My ARC"`.
+
+After that:
+
+| Task | Command / guide |
+|---|---|
+| Deploy an update | `npm run deploy` (or automatically from GitHub — see [CI setup](docs/CI_SETUP.md)) |
+| Check the installation's health | `npm run doctor` |
+| Run the competition, manage members | `npm run admin` — [Organiser runbook](docs/OPERATIONS.md) |
+| Back up and restore | `npm run backup` / `npm run restore` — [Backup and restore](docs/BACKUP_RESTORE.md) |
+
+## Development
+
+```bash
+npm ci
+npm run dev          # local Worker + D1 on :8787 and the web UI on :5173 — no Cloudflare account needed
+```
+
+| Command | What it does |
+|---|---|
+| `npm test` | All Vitest suites (engine, parser, scripts, web, Worker integration) |
+| `npm run test:e2e` | Playwright browser tests against a fresh local stack |
+| `npm run lint` · `npm run format` · `npm run typecheck` | Code quality |
+| `npm run ci:local` | Everything GitHub CI runs, on your machine, with a summary table |
+| `npm run simulate` | Simulate games from synthetic activity or real logs, to tune the rules |
+
+**Repository layout:**
+
+| Path | Contents |
+|---|---|
+| [`packages/game-engine`](packages/game-engine) | Pure, deterministic game engine: Maidenhead mapping, fleet placement, scoring, replay |
+| [`packages/adif-parser`](packages/adif-parser) | Streaming ADIF parser and FT8 record extraction (runs in the browser) |
+| [`packages/shared`](packages/shared) | Types, API contracts, validators |
+| [`apps/worker`](apps/worker) | Cloudflare Worker: JSON API, auth, imports, game lifecycle, daily cron |
+| [`apps/web`](apps/web) | React + Vite single-page app with the SVG battle board |
+| [`migrations`](migrations) | Forward-only D1 SQL migrations |
+| [`config`](config) | Board regions and eligibility masks |
+| [`scripts`](scripts) | setup, deploy, dev, doctor, admin, backup/restore, CI checks |
+| [`specs`](specs) | Spec Kit feature specifications, plans and tasks |
+
+### How changes are made
+
+This project uses [GitHub Spec Kit](https://github.com/github/spec-kit): every feature has a
+specification, plan and task list under [`specs/`](specs), and architectural decisions are recorded
+in [`docs/decisions/`](docs/decisions). Change the spec first, then the code.
+
+Pull requests run [CI](.github/workflows/ci.yml): lint, format, types, unit, integration and
+browser tests, migration and portability checks, a secret scan and a dependency audit. PRs that
+touch migrations, scripts or workflows need a **Rollback** section in their description — the
+[PR template](.github/pull_request_template.md) explains what to write.
+
+## Further reading
+
+- [Architecture](docs/ARCHITECTURE.md) — system overview, data model, API, security
+- [Organiser runbook](docs/OPERATIONS.md)
+- [Backup and restore](docs/BACKUP_RESTORE.md)
+- [CI/CD setup](docs/CI_SETUP.md) — automatic deployment from GitHub
+- [Product specification](WAR_MACHINES_SPEC.md)
+
+Map data: [Natural Earth](https://www.naturalearthdata.com/) (public domain).
