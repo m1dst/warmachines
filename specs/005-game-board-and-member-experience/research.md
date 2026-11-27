@@ -66,6 +66,7 @@ Related ADRs: [`0010-svg-geographic-rendering`](../../docs/decisions/0010-svg-ge
 
 - **Decision**: CSS custom properties in `apps/web/src/styles/tokens.css`: dark olive base, khaki panels, amber "radio display" accent, signal-red hits; every text/background pair verified ≥ 4.5:1 by a unit test (`contrast.test.ts`) using WCAG relative luminance. System font stacks (sans for UI, monospace for callsigns/keys); no web fonts (no third-party requests; CSP `font-src 'self'`). Original SVG logo and five silhouettes as React components in `apps/web/src/art/`.
 - **Alternatives**: CSS framework (dependency, generic look); web fonts (size, licence review).
+- **Revision (2026-11-27)**: Palette changed at the product owner's request to gunmetal-grey surfaces with an original, seamless woodland camouflage tile (inline SVG in the `--camo` custom property) on the top bar and, under a dark veil, the page background; olive-khaki accent, amber and red unchanged. Tokens live in `apps/web/src/styles.css` `:root`; `apps/web/src/contrast.test.ts` reads them (including camo fill colours and veil opacities) and checks every text colour against every surface, the lightest camo patch included.
 
 ## R11 — Error mapping completeness
 

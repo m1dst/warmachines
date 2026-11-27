@@ -1,5 +1,8 @@
-/* War Machines — military / radio theme. Dark olive field, phosphor-green radar accents, amber
-   signal highlights. All text/background pairs target WCAG 2.2 AA contrast. */
+/* War Machines — military / radio theme (spec 005 FR-530): gunmetal-grey surfaces, an original
+   woodland camouflage pattern on the top bar and (veiled) page background, olive-khaki accents,
+   amber signal highlights. Panels, cards and the board stay solid so text never sits on raw camo.
+   Every text/background pair, including the lightest camo patch under its veil, is checked for
+   WCAG 2.2 AA by src/contrast.test.ts. */
 @font-face {
   font-family: 'Black Ops One';
   src: url('/fonts/BlackOpsOne-Regular.ttf') format('truetype');
@@ -7,23 +10,35 @@
 }
 
 :root {
-  --c-bg: #11140d;
-  --c-bg2: #1a1f14;
-  --c-panel: #20271a;
-  --c-panel2: #2a3322;
-  --c-line: #3d4a30;
-  --c-text: #e8ecdf;
-  --c-muted: #a9b39a;
-  --c-accent: #9fd356; /* phosphor green */
-  --c-accent-ink: #11140d;
+  /* Gunmetal greys */
+  --c-bg: #141619;
+  --c-bg2: #1c1f23;
+  --c-panel: #24282d;
+  --c-panel2: #2e3339;
+  --c-line: #4a5159;
+  --c-input: #101215;
+  --c-text: #e6e8ea;
+  --c-muted: #a9b0b8;
+  /* Olive-khaki accent (keep --c-accent-rgb in step: used for translucent grid lines) */
+  --c-accent: #bcc47f;
+  --c-accent-rgb: 188, 196, 127;
+  --c-accent-hover: #d2d99f;
+  --c-accent-ink: #141619;
   --c-amber: #f2b134;
   --c-red: #ff6b5b;
-  --c-scope: #0d1a0b;
-  --c-sea: #0e1c22;
-  --c-land: #2c3a22;
-  --c-land-line: #5d7346;
-  --c-lake: #12303a;
   --c-focus: #ffd75e;
+  /* Board and logo */
+  --c-scope: #101215;
+  --c-sea: #161d22;
+  --c-land: #353b2c;
+  --c-land-line: #687250;
+  --c-lake: #1c2c35;
+  /* Camouflage: an original, seamless 240px woodland tile in gunmetal, olive-grey, field drab and
+     black (shapes repeat across the tile edges).
+     Always drawn under a veil (page: strong, top bar: light) so text contrast holds. */
+  --c-veil-page: rgba(20, 22, 25, 0.86);
+  --c-veil-bar: rgba(20, 22, 25, 0.38);
+  --camo: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240'%3E%3Crect width='240' height='240' fill='%232c3034'/%3E%3Cg fill='%2340463a'%3E%3Cpath transform='translate(0 0)' d='M-20 20C10 0 40 10 70 4S120 20 110 44 70 60 60 84 10 100-10 80ZM120 70C150 50 190 60 220 48S260 70 250 96 210 110 200 136 150 150 130 128 100 96 120 70ZM30 140C60 120 90 140 100 170S80 210 50 220 0 230-10 200 0 156 30 140ZM150 180C180 170 210 190 240 186S270 220 250 240 200 260 170 250 130 210 150 180Z'/%3E%3Cpath transform='translate(240 0)' d='M-20 20C10 0 40 10 70 4S120 20 110 44 70 60 60 84 10 100-10 80ZM120 70C150 50 190 60 220 48S260 70 250 96 210 110 200 136 150 150 130 128 100 96 120 70ZM30 140C60 120 90 140 100 170S80 210 50 220 0 230-10 200 0 156 30 140ZM150 180C180 170 210 190 240 186S270 220 250 240 200 260 170 250 130 210 150 180Z'/%3E%3Cpath transform='translate(-240 0)' d='M-20 20C10 0 40 10 70 4S120 20 110 44 70 60 60 84 10 100-10 80ZM120 70C150 50 190 60 220 48S260 70 250 96 210 110 200 136 150 150 130 128 100 96 120 70ZM30 140C60 120 90 140 100 170S80 210 50 220 0 230-10 200 0 156 30 140ZM150 180C180 170 210 190 240 186S270 220 250 240 200 260 170 250 130 210 150 180Z'/%3E%3Cpath transform='translate(0 240)' d='M-20 20C10 0 40 10 70 4S120 20 110 44 70 60 60 84 10 100-10 80ZM120 70C150 50 190 60 220 48S260 70 250 96 210 110 200 136 150 150 130 128 100 96 120 70ZM30 140C60 120 90 140 100 170S80 210 50 220 0 230-10 200 0 156 30 140ZM150 180C180 170 210 190 240 186S270 220 250 240 200 260 170 250 130 210 150 180Z'/%3E%3Cpath transform='translate(0 -240)' d='M-20 20C10 0 40 10 70 4S120 20 110 44 70 60 60 84 10 100-10 80ZM120 70C150 50 190 60 220 48S260 70 250 96 210 110 200 136 150 150 130 128 100 96 120 70ZM30 140C60 120 90 140 100 170S80 210 50 220 0 230-10 200 0 156 30 140ZM150 180C180 170 210 190 240 186S270 220 250 240 200 260 170 250 130 210 150 180Z'/%3E%3Cpath transform='translate(240 240)' d='M-20 20C10 0 40 10 70 4S120 20 110 44 70 60 60 84 10 100-10 80ZM120 70C150 50 190 60 220 48S260 70 250 96 210 110 200 136 150 150 130 128 100 96 120 70ZM30 140C60 120 90 140 100 170S80 210 50 220 0 230-10 200 0 156 30 140ZM150 180C180 170 210 190 240 186S270 220 250 240 200 260 170 250 130 210 150 180Z'/%3E%3Cpath transform='translate(-240 -240)' d='M-20 20C10 0 40 10 70 4S120 20 110 44 70 60 60 84 10 100-10 80ZM120 70C150 50 190 60 220 48S260 70 250 96 210 110 200 136 150 150 130 128 100 96 120 70ZM30 140C60 120 90 140 100 170S80 210 50 220 0 230-10 200 0 156 30 140ZM150 180C180 170 210 190 240 186S270 220 250 240 200 260 170 250 130 210 150 180Z'/%3E%3Cpath transform='translate(240 -240)' d='M-20 20C10 0 40 10 70 4S120 20 110 44 70 60 60 84 10 100-10 80ZM120 70C150 50 190 60 220 48S260 70 250 96 210 110 200 136 150 150 130 128 100 96 120 70ZM30 140C60 120 90 140 100 170S80 210 50 220 0 230-10 200 0 156 30 140ZM150 180C180 170 210 190 240 186S270 220 250 240 200 260 170 250 130 210 150 180Z'/%3E%3Cpath transform='translate(-240 240)' d='M-20 20C10 0 40 10 70 4S120 20 110 44 70 60 60 84 10 100-10 80ZM120 70C150 50 190 60 220 48S260 70 250 96 210 110 200 136 150 150 130 128 100 96 120 70ZM30 140C60 120 90 140 100 170S80 210 50 220 0 230-10 200 0 156 30 140ZM150 180C180 170 210 190 240 186S270 220 250 240 200 260 170 250 130 210 150 180Z'/%3E%3C/g%3E%3Cg fill='%23555a4b'%3E%3Cpath transform='translate(0 0)' d='M60 40C80 30 100 50 96 70S70 90 50 80 40 50 60 40ZM170 110C200 100 230 120 226 146S190 170 172 156 150 120 170 110ZM80 180C100 168 128 180 130 200S110 230 88 222 64 196 80 180ZM200 10C220 0 250 10 246 30S220 46 204 40 186 20 200 10Z'/%3E%3Cpath transform='translate(240 0)' d='M60 40C80 30 100 50 96 70S70 90 50 80 40 50 60 40ZM170 110C200 100 230 120 226 146S190 170 172 156 150 120 170 110ZM80 180C100 168 128 180 130 200S110 230 88 222 64 196 80 180ZM200 10C220 0 250 10 246 30S220 46 204 40 186 20 200 10Z'/%3E%3Cpath transform='translate(-240 0)' d='M60 40C80 30 100 50 96 70S70 90 50 80 40 50 60 40ZM170 110C200 100 230 120 226 146S190 170 172 156 150 120 170 110ZM80 180C100 168 128 180 130 200S110 230 88 222 64 196 80 180ZM200 10C220 0 250 10 246 30S220 46 204 40 186 20 200 10Z'/%3E%3Cpath transform='translate(0 240)' d='M60 40C80 30 100 50 96 70S70 90 50 80 40 50 60 40ZM170 110C200 100 230 120 226 146S190 170 172 156 150 120 170 110ZM80 180C100 168 128 180 130 200S110 230 88 222 64 196 80 180ZM200 10C220 0 250 10 246 30S220 46 204 40 186 20 200 10Z'/%3E%3Cpath transform='translate(0 -240)' d='M60 40C80 30 100 50 96 70S70 90 50 80 40 50 60 40ZM170 110C200 100 230 120 226 146S190 170 172 156 150 120 170 110ZM80 180C100 168 128 180 130 200S110 230 88 222 64 196 80 180ZM200 10C220 0 250 10 246 30S220 46 204 40 186 20 200 10Z'/%3E%3Cpath transform='translate(240 240)' d='M60 40C80 30 100 50 96 70S70 90 50 80 40 50 60 40ZM170 110C200 100 230 120 226 146S190 170 172 156 150 120 170 110ZM80 180C100 168 128 180 130 200S110 230 88 222 64 196 80 180ZM200 10C220 0 250 10 246 30S220 46 204 40 186 20 200 10Z'/%3E%3Cpath transform='translate(-240 -240)' d='M60 40C80 30 100 50 96 70S70 90 50 80 40 50 60 40ZM170 110C200 100 230 120 226 146S190 170 172 156 150 120 170 110ZM80 180C100 168 128 180 130 200S110 230 88 222 64 196 80 180ZM200 10C220 0 250 10 246 30S220 46 204 40 186 20 200 10Z'/%3E%3Cpath transform='translate(240 -240)' d='M60 40C80 30 100 50 96 70S70 90 50 80 40 50 60 40ZM170 110C200 100 230 120 226 146S190 170 172 156 150 120 170 110ZM80 180C100 168 128 180 130 200S110 230 88 222 64 196 80 180ZM200 10C220 0 250 10 246 30S220 46 204 40 186 20 200 10Z'/%3E%3Cpath transform='translate(-240 240)' d='M60 40C80 30 100 50 96 70S70 90 50 80 40 50 60 40ZM170 110C200 100 230 120 226 146S190 170 172 156 150 120 170 110ZM80 180C100 168 128 180 130 200S110 230 88 222 64 196 80 180ZM200 10C220 0 250 10 246 30S220 46 204 40 186 20 200 10Z'/%3E%3C/g%3E%3Cg fill='%23191b1e'%3E%3Cpath transform='translate(0 0)' d='M110 100C126 92 140 108 134 120S112 130 104 120 98 106 110 100ZM10 110C24 100 44 110 40 126S20 140 8 132-2 118 10 110ZM190 210C204 202 222 212 218 226S200 238 190 232 180 216 190 210ZM140 20C150 12 168 18 166 30S150 42 142 36 132 26 140 20Z'/%3E%3Cpath transform='translate(240 0)' d='M110 100C126 92 140 108 134 120S112 130 104 120 98 106 110 100ZM10 110C24 100 44 110 40 126S20 140 8 132-2 118 10 110ZM190 210C204 202 222 212 218 226S200 238 190 232 180 216 190 210ZM140 20C150 12 168 18 166 30S150 42 142 36 132 26 140 20Z'/%3E%3Cpath transform='translate(-240 0)' d='M110 100C126 92 140 108 134 120S112 130 104 120 98 106 110 100ZM10 110C24 100 44 110 40 126S20 140 8 132-2 118 10 110ZM190 210C204 202 222 212 218 226S200 238 190 232 180 216 190 210ZM140 20C150 12 168 18 166 30S150 42 142 36 132 26 140 20Z'/%3E%3Cpath transform='translate(0 240)' d='M110 100C126 92 140 108 134 120S112 130 104 120 98 106 110 100ZM10 110C24 100 44 110 40 126S20 140 8 132-2 118 10 110ZM190 210C204 202 222 212 218 226S200 238 190 232 180 216 190 210ZM140 20C150 12 168 18 166 30S150 42 142 36 132 26 140 20Z'/%3E%3Cpath transform='translate(0 -240)' d='M110 100C126 92 140 108 134 120S112 130 104 120 98 106 110 100ZM10 110C24 100 44 110 40 126S20 140 8 132-2 118 10 110ZM190 210C204 202 222 212 218 226S200 238 190 232 180 216 190 210ZM140 20C150 12 168 18 166 30S150 42 142 36 132 26 140 20Z'/%3E%3Cpath transform='translate(240 240)' d='M110 100C126 92 140 108 134 120S112 130 104 120 98 106 110 100ZM10 110C24 100 44 110 40 126S20 140 8 132-2 118 10 110ZM190 210C204 202 222 212 218 226S200 238 190 232 180 216 190 210ZM140 20C150 12 168 18 166 30S150 42 142 36 132 26 140 20Z'/%3E%3Cpath transform='translate(-240 -240)' d='M110 100C126 92 140 108 134 120S112 130 104 120 98 106 110 100ZM10 110C24 100 44 110 40 126S20 140 8 132-2 118 10 110ZM190 210C204 202 222 212 218 226S200 238 190 232 180 216 190 210ZM140 20C150 12 168 18 166 30S150 42 142 36 132 26 140 20Z'/%3E%3Cpath transform='translate(240 -240)' d='M110 100C126 92 140 108 134 120S112 130 104 120 98 106 110 100ZM10 110C24 100 44 110 40 126S20 140 8 132-2 118 10 110ZM190 210C204 202 222 212 218 226S200 238 190 232 180 216 190 210ZM140 20C150 12 168 18 166 30S150 42 142 36 132 26 140 20Z'/%3E%3Cpath transform='translate(-240 240)' d='M110 100C126 92 140 108 134 120S112 130 104 120 98 106 110 100ZM10 110C24 100 44 110 40 126S20 140 8 132-2 118 10 110ZM190 210C204 202 222 212 218 226S200 238 190 232 180 216 190 210ZM140 20C150 12 168 18 166 30S150 42 142 36 132 26 140 20Z'/%3E%3C/g%3E%3C/svg%3E");
   --radius: 8px;
   --font-display: 'Black Ops One', 'Arial Black', Impact, sans-serif;
   --font-body: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
@@ -44,9 +59,10 @@ body {
 }
 
 body {
-  background-image:
-    radial-gradient(circle at 20% -10%, rgba(159, 211, 86, 0.08), transparent 40%),
-    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.015) 0 1px, transparent 1px 4px);
+  background-image: linear-gradient(var(--c-veil-page), var(--c-veil-page)), var(--camo);
+  background-size:
+    auto,
+    240px 240px;
   min-height: 100vh;
 }
 
@@ -60,7 +76,7 @@ a {
   color: var(--c-accent);
 }
 a:hover {
-  color: #c4ec8f;
+  color: var(--c-accent-hover);
 }
 
 :focus-visible {
@@ -116,7 +132,7 @@ h2 {
 }
 .lead {
   font-size: 1.15rem;
-  color: #d4dbc6;
+  color: #d6d9dc;
 }
 .eyebrow {
   text-transform: uppercase;
@@ -154,8 +170,13 @@ h2 {
   justify-content: space-between;
   gap: 16px;
   padding: 10px clamp(16px, 4vw, 40px);
-  background: linear-gradient(180deg, #1c2316, #151a10);
-  border-bottom: 2px solid var(--c-line);
+  background-color: var(--c-bg2);
+  background-image: linear-gradient(var(--c-veil-bar), var(--c-veil-bar)), var(--camo);
+  background-size:
+    auto,
+    240px 240px;
+  border-bottom: 3px solid var(--c-line);
+  box-shadow: 0 2px 0 #0b0c0e;
   position: sticky;
   top: 0;
   z-index: 5;
@@ -276,7 +297,7 @@ h2 {
   letter-spacing: 0.05em;
 }
 .btn--primary:hover {
-  background: #b6e57a;
+  background: var(--c-accent-hover);
   color: var(--c-accent-ink);
 }
 .btn--danger {
@@ -310,7 +331,7 @@ select {
   padding: 8px 12px;
   border-radius: var(--radius);
   border: 2px solid var(--c-line);
-  background: #0d100a;
+  background: var(--c-input);
   color: var(--c-text);
   font: 1rem var(--font-mono);
 }
@@ -501,7 +522,7 @@ input[aria-invalid='true'] {
   overflow: hidden;
   background: var(--c-sea);
   box-shadow:
-    0 0 0 4px rgba(159, 211, 86, 0.08),
+    0 0 0 4px rgba(var(--c-accent-rgb), 0.1),
     inset 0 0 40px rgba(0, 0, 0, 0.6);
 }
 .board__map {
@@ -523,7 +544,7 @@ input[aria-invalid='true'] {
   stroke: none;
 }
 .map-label {
-  fill: rgba(232, 236, 223, 0.45);
+  fill: rgba(230, 232, 234, 0.45);
   font: 0.22px var(--font-body);
   pointer-events: none;
 }
@@ -548,13 +569,13 @@ input[aria-invalid='true'] {
   min-width: 0;
   padding: 0;
   margin: 0;
-  border: 1px solid rgba(159, 211, 86, 0.28);
+  border: 1px solid rgba(var(--c-accent-rgb), 0.28);
   background: transparent;
   color: var(--c-text);
   cursor: pointer;
 }
 .cell:hover {
-  background: rgba(159, 211, 86, 0.14);
+  background: rgba(var(--c-accent-rgb), 0.14);
 }
 .cell--blocked {
   background-image: repeating-linear-gradient(45deg, rgba(120, 160, 190, 0.22) 0 2px, transparent 2px 7px);
@@ -700,7 +721,7 @@ input[aria-invalid='true'] {
 }
 .dropzone--over {
   border-color: var(--c-accent);
-  background: #26311d;
+  background: #2f3429;
 }
 .progress {
   display: grid;
@@ -853,7 +874,7 @@ details summary {
     top: 100%;
     left: 0;
     right: 0;
-    background: #151a10;
+    background: var(--c-bg2);
     border-bottom: 2px solid var(--c-line);
     padding: 8px 16px 16px;
   }
