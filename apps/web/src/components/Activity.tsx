@@ -25,7 +25,7 @@ export function SquareActivityPanel({ square }: { square: string }) {
 
   const now = Date.now();
   let body;
-  if (failed || (data && !data.available)) body = <p className="muted">Recent activity is not available right now.</p>;
+  if (failed || (data && !data.available)) body = <p className="muted">Recent activity is not available right now{data?.reason ? ` (${data.reason})` : ''}.</p>;
   else if (!data) body = <p className="muted">Checking who is on the air from {square}…</p>;
   else if (data.stations === 0) body = <p>Nobody has been heard transmitting from {square} in the last hour.</p>;
   else

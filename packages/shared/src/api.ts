@@ -335,6 +335,8 @@ export interface SquareActivity {
   square: string;
   /** False when PSKReporter could not be reached and nothing recent is cached. */
   available: boolean;
+  /** When unavailable: a short, non-sensitive reason, e.g. "PSKReporter returned HTTP 403". */
+  reason?: string;
   /** True when PSKReporter was unreachable and an older cached result (up to an hour) is shown. */
   stale: boolean;
   fetchedAt: string | null;

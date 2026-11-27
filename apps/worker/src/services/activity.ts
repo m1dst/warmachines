@@ -62,6 +62,17 @@ export function pskReporterQueryUrl(square: string, contact: string | null): str
   return `https://retrieve.pskreporter.info/query?${q.toString()}`;
 }
 
+/** A failure whose message is safe to show (never contains the query URL or contact address). */
+class UpstreamError extends Error {}
+
+/** Short, non-sensitive category of why activity could not be fetched or cached. */
+export function failureReason(e: unknown, stage: 'fetch' | 'cache'): string {
+  if (stage === 'cache') return 'could not update the activity cache';
+  if (e instanceof UpstreamError) return e.message;
+  if (e instanceof Error && e.name === 'AbortError') return 'PSKReporter did not answer within 8 seconds';
+  return 'could not connect to PSKReporter';
+}
+
 async function fetchSummary(square: string, contact: string | null): Promise<Summary> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), UPSTREAM_TIMEOUT_MS);
@@ -70,9 +81,9 @@ async function fetchSummary(square: string, contact: string | null): Promise<Sum
       signal: ctrl.signal,
       headers: { 'User-Agent': 'War-Machines (amateur radio club competition)', Accept: 'application/xml' },
     });
-    if (!res.ok) throw new Error(`PSKReporter returned ${res.status}`);
+    if (!res.ok) throw new UpstreamError(`PSKReporter returned HTTP ${res.status}`);
     const xml = await res.text();
-    if (xml.length > UPSTREAM_MAX_BYTES) throw new Error('PSKReporter response too large');
+    if (xml.length > UPSTREAM_MAX_BYTES) throw new UpstreamError('PSKReporter response too large');
     return summarisePskReporterXml(xml, square);
   } finally {
     clearTimeout(timer);
@@ -101,8 +112,10 @@ export async function getSquareActivity(
     ...(JSON.parse(r.summary_json) as Summary),
   });
   if (row && now - row.fetched_at < ACTIVITY_FRESH_SECONDS) return fromRow(row, false);
+  let stage: 'fetch' | 'cache' = 'fetch';
   try {
     const summary = await fetchSummary(square, contact);
+    stage = 'cache';
     await db
       .prepare(
         'INSERT INTO activity_cache (square, fetched_at, summary_json) VALUES (?1, ?2, ?3) ON CONFLICT (square) DO UPDATE SET fetched_at = excluded.fetched_at, summary_json = excluded.summary_json',
@@ -111,11 +124,13 @@ export async function getSquareActivity(
       .run();
     return { square, available: true, stale: false, fetchedAt: isoUtc(now), windowMinutes: ACTIVITY_WINDOW_SECONDS / 60, source: 'PSKReporter', ...summary };
   } catch (e) {
-    log?.(`PSKReporter unavailable for ${square}: ${e instanceof Error ? e.message : String(e)}`);
+    const reason = failureReason(e, stage);
+    log?.(`Activity unavailable for ${square} (${reason}): ${e instanceof Error ? `${e.name}: ${e.message}` : String(e)}`);
     if (row && now - row.fetched_at < ACTIVITY_STALE_SECONDS) return fromRow(row, true);
     return {
       square,
       available: false,
+      reason,
       stale: false,
       fetchedAt: null,
       windowMinutes: ACTIVITY_WINDOW_SECONDS / 60,

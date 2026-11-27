@@ -67,6 +67,7 @@ describe('GET /activity/:square', () => {
       .bind('JO40', NOV_15 - 30 * 60, JSON.stringify({ stations: 3, recent: [] }))
       .run();
     stubUpstream(async () => new Response('busy', { status: 503 }));
+    expect((await new Client().json(await new Client().get('/activity/JN45'))).reason).toBe('PSKReporter returned HTTP 503');
     const body = await new Client().json(await new Client().get('/activity/JO40'));
     expect(body).toMatchObject({ available: true, stale: true, stations: 3 });
   });
@@ -77,7 +78,7 @@ describe('GET /activity/:square', () => {
     });
     const res = await new Client().get('/activity/JN58');
     expect(res.headers.get('Cache-Control')).toBe('no-store');
-    expect(await res.json()).toMatchObject({ available: false, stations: 0, recent: [] });
+    expect(await res.json()).toMatchObject({ available: false, reason: 'could not connect to PSKReporter', stations: 0, recent: [] });
   });
 
   it('refuses squares off the board, malformed squares, and requests when switched off', async () => {
