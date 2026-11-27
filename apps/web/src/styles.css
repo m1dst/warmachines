@@ -683,6 +683,28 @@ input[aria-invalid='true'] {
 .activity p {
   margin: 0 0 6px;
 }
+/* "What counts" box: one row per rule (label left, value using the full width) instead of the
+   auto-fit grid, which packed short values into narrow columns and wrapped sentences early. */
+.rules-summary .details {
+  display: block;
+  padding: 4px 16px;
+}
+.rules-summary .details > div {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+  gap: 4px 16px;
+  align-items: baseline;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--c-line);
+}
+.rules-summary .details > div:last-child {
+  border-bottom: 0;
+}
+@media (max-width: 480px) {
+  .rules-summary .details > div {
+    grid-template-columns: 1fr;
+  }
+}
 .legend {
   list-style: none;
   padding: 0;

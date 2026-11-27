@@ -51,6 +51,8 @@ export interface GameRules {
    * ["FT8", "FT4"]. Absent in snapshots created before this field existed, which means FT8 only.
    */
   modes?: 'all' | string[];
+  /** Bands that count: "all" or a list such as ["20m"]. Absent means all bands. */
+  bands?: 'all' | string[];
   /**
    * true: contacts without a valid locator are ignored (no shot, no allowance used). Absent or
    * false (snapshots created before 2026-11-27): they use allowance but never fire a shot.

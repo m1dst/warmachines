@@ -56,7 +56,9 @@ Rationale: clubs adopt the project only if it costs nothing and cannot surprise 
   (which modes count, `modes`, and whether contacts without a locator use allowance,
   `locatorRequired`) MAY be changed by an organiser with the audited `game set-modes` and
   `game require-locator` commands. The fleet, its commitment and every other rule stay frozen; the old and new rules
-  hashes are recorded in the audit log and results are recomputed (ADR-0014).
+  hashes are recorded in the audit log and results are recomputed (ADR-0014). Before a game
+  starts (so it has no contacts), its bands that count (`bands`) MAY also be changed with the
+  audited `game set-bands` command, just as its fleet may be regenerated.
 - Completed games MUST persist their final standings permanently and MUST remain reproducible
   by replay for as long as their QSO records are retained. Raw QSOs MAY be purged only by the
   documented retention policy (default 24 months) or a processed player deletion request
@@ -134,9 +136,10 @@ artifacts and ADRs. Every review and every `/speckit-analyze` run checks complia
 conflicts are treated as critical findings. Runtime development guidance for agents lives in
 `AGENTS.md`.
 
-**Version**: 1.1.0 | **Ratified**: 2026-11-27 | **Last Amended**: 2026-11-27
+**Version**: 1.2.0 | **Ratified**: 2026-11-27 | **Last Amended**: 2026-11-27
 
-Amendment log: 1.1.0 (MINOR): Principle IV allows changing the counting rules (modes, locator rule) of a
+Amendment log: 1.2.0 (MINOR): Principle IV also allows changing the bands of a game before it
+starts (`game set-bands`). 1.1.0 (MINOR): Principle IV allows changing the counting rules (modes, locator rule) of a
 game that is not yet completed through audited admin commands (ADR-0014); the opening line
 no longer says FT8-only. 1.0.1 (PATCH) — clarified Principle IV's replayability guarantee against the
 retention and deletion obligations in master spec §8 (ADR-0013).

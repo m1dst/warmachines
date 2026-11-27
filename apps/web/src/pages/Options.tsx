@@ -4,7 +4,7 @@
  * game's frozen rules.
  */
 import { FLEET_PRESETS } from '@war-machines/game-engine';
-import { describeModes, type GameRules } from '@war-machines/shared';
+import { describeBands, describeModes, type GameRules } from '@war-machines/shared';
 import { useApp } from '../lib/app-state.js';
 import { Link } from '../lib/router.js';
 
@@ -42,6 +42,13 @@ const ROWS: Row[] = [
     choices: 'Any mode, or a list such as FT8 only, FT8 and FT4, CW only or SSB only.',
     standard: 'Any mode',
     current: (r) => (r.modes === 'all' ? 'Any mode' : `${describeModes(r)} only`),
+  },
+  {
+    name: 'Bands that count',
+    what: 'Which bands contacts must be on to be shots.',
+    choices: 'All bands, or a list such as 20m only, 40m and 80m, or the WARC bands (30m, 17m, 12m).',
+    standard: 'All bands',
+    current: (r) => (r.bands === undefined || r.bands === 'all' ? 'All bands' : `${describeBands(r)} only`),
   },
   {
     name: 'QSO allowance',
@@ -113,6 +120,7 @@ const SCENARIOS: { name: string; settings: string }[] = [
   { name: 'CW month', settings: 'CW only, 100 QSOs, Standard fleet.' },
   { name: 'Digital sprint', settings: 'FT8 and FT4 only, 100 QSOs, first come, first served.' },
   { name: 'Phone challenge', settings: 'SSB only, 150 QSOs, Light fleet.' },
+  { name: '20m month', settings: '20m only, any mode, 250 QSOs.' },
   { name: 'Big fleet', settings: 'Any mode, 250 QSOs, Classic (hard) fleet, machines never touch.' },
   { name: 'Newcomers’ month', settings: 'Any mode, 250 QSOs, Skirmish (easy) fleet, 7-day grace period.' },
 ];

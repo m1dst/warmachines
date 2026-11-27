@@ -39,6 +39,7 @@ export interface NormalizedQso {
 export type QsoRejectReason =
   | 'INVALID_MODE'
   | 'MODE_NOT_ALLOWED'
+  | 'BAND_NOT_ALLOWED'
   | 'INVALID_CALLSIGN'
   | 'INVALID_DATETIME'
   | 'UNSUPPORTED_BAND'
@@ -75,6 +76,18 @@ export const LEGACY_MODES: readonly string[] = ['FT8'];
 export function isModeAllowed(rules: { modes?: 'all' | readonly string[] | undefined }, mode: string): boolean {
   const modes = rules.modes ?? LEGACY_MODES;
   return modes === 'all' || modes.includes(mode);
+}
+
+/** Whether a band counts under a game's rules (absent or "all": every band). */
+export function isBandAllowed(rules: { bands?: 'all' | readonly string[] | undefined }, band: string): boolean {
+  return rules.bands === undefined || rules.bands === 'all' || rules.bands.includes(band);
+}
+
+/** Short human description of a game's counting bands, e.g. "all bands" or "20m and 40m". */
+export function describeBands(rules: { bands?: 'all' | readonly string[] | undefined }): string {
+  const b = rules.bands;
+  if (b === undefined || b === 'all') return 'all bands';
+  return b.length <= 1 ? (b[0] ?? 'no bands') : `${b.slice(0, -1).join(', ')} and ${b[b.length - 1]}`;
 }
 
 /** Short human description of a game's counting modes, e.g. "any mode" or "FT8 and FT4". */

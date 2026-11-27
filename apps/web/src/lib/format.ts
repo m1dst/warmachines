@@ -28,6 +28,7 @@ export const ACHIEVEMENT_LABELS: Record<string, string> = {
 export const REJECTION_LABELS: Record<string, string> = {
   INVALID_MODE: 'Missing or invalid mode',
   MODE_NOT_ALLOWED: 'Mode does not count this month',
+  BAND_NOT_ALLOWED: 'Band does not count this month',
   INVALID_CALLSIGN: 'Invalid worked callsign',
   INVALID_DATETIME: 'Invalid or future date/time',
   UNSUPPORTED_BAND: 'Unsupported band/frequency',

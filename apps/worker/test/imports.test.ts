@@ -162,6 +162,18 @@ describe('import batches', () => {
     expect(modes.results.map((r) => r.mode)).toEqual(['FT4', 'FT8', 'FT8', 'FT8']);
   });
 
+  it('stores only bands the month counts when its rules restrict them', async () => {
+    await env.DB.prepare("INSERT INTO settings (key, value_json, updated_at) VALUES ('game.defaultRules', ?1, 0)")
+      .bind(JSON.stringify({ ...DEFAULT_RULES, bands: ['20m'] }))
+      .run();
+    clearSettingsCache();
+    const { client } = await setup('M0BND');
+    const res = await client.json(await client.post('/imports', importBody([qso({ band: '20m' }), qso({ band: '40m' })])));
+    expect(res.batch).toMatchObject({ accepted: 1, rejected: 1 });
+    expect(res.rejections).toEqual([{ index: -1, reason: 'BAND_NOT_ALLOWED' }]);
+    clearSettingsCache();
+  });
+
   it('stores only modes the month counts when its rules restrict them', async () => {
     await env.DB.prepare("INSERT INTO settings (key, value_json, updated_at) VALUES ('game.defaultRules', ?1, 0)")
       .bind(JSON.stringify({ ...DEFAULT_RULES, modes: ['FT8'] }))

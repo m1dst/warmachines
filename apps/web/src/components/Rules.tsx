@@ -4,7 +4,7 @@
  * prepared it. Used on the board, upload, rules and history pages so players never have to guess.
  */
 import { useEffect, useState } from 'react';
-import { addMonths, describeModes, type GameDetail, type GameRules, type RulesChange } from '@war-machines/shared';
+import { addMonths, describeBands, describeModes, type GameDetail, type GameRules, type RulesChange } from '@war-machines/shared';
 import { get } from '../lib/api.js';
 import { utc } from '../lib/format.js';
 
@@ -43,6 +43,10 @@ export function RulesSummary({ game, heading }: { game: SummaryGame; heading?: s
         <div>
           <dt>Modes</dt>
           <dd>{modesText(r.modes)}</dd>
+        </div>
+        <div>
+          <dt>Bands</dt>
+          <dd>{r.bands === undefined || r.bands === 'all' ? 'All bands' : `${describeBands(r)} only`}</dd>
         </div>
         <div>
           <dt>Allowance</dt>
@@ -125,6 +129,7 @@ export function RulesChangedNotice({ game }: { game: Pick<GameDetail, 'name' | '
 function sameCounting(a: GameRules, b: GameRules): boolean {
   return (
     JSON.stringify(a.modes ?? null) === JSON.stringify(b.modes ?? null) &&
+    JSON.stringify(a.bands ?? 'all') === JSON.stringify(b.bands ?? 'all') &&
     !!a.locatorRequired === !!b.locatorRequired &&
     (a.hitMode ?? 'individual') === (b.hitMode ?? 'individual') &&
     a.qsoAllowance === b.qsoAllowance &&

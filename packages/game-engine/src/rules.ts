@@ -2,7 +2,7 @@
  * Game rules: defaults, presets and validation. Every game stores an immutable snapshot
  * (ADR-0006). Fleet sizes and scoring are provisional and fully configurable.
  */
-import { canonicalJson, sha256Hex, type GameRules, type MachineSpec } from '@war-machines/shared';
+import { canonicalJson, normalizeBand, sha256Hex, type GameRules, type MachineSpec } from '@war-machines/shared';
 import defaultMask from './defaults/central-europe-v1.mask.json' with { type: 'json' };
 import { CENTRAL_EUROPE_REGION, RegionError, validateMask, validateRegion } from './region.js';
 import { ENGINE_VERSION, RULES_VERSION } from './version.js';
@@ -86,6 +86,12 @@ export function validateRules(rules: GameRules): void {
     if (new Set(rules.modes).size !== rules.modes.length) throw new RulesError('modes must not repeat');
   }
   if (rules.locatorRequired !== undefined && typeof rules.locatorRequired !== 'boolean') throw new RulesError('locatorRequired must be boolean');
+  if (rules.bands !== undefined && rules.bands !== 'all') {
+    if (!Array.isArray(rules.bands) || rules.bands.length < 1) throw new RulesError('bands must be "all" or a list of bands');
+    for (const b of rules.bands)
+      if (typeof b !== 'string' || normalizeBand(b) !== b) throw new RulesError(`Unknown band "${String(b)}" (use ADIF bands such as 20m, 40m, 2m, 70cm)`);
+    if (new Set(rules.bands).size !== rules.bands.length) throw new RulesError('bands must not repeat');
+  }
   if (rules.hitMode !== undefined && rules.hitMode !== 'individual' && rules.hitMode !== 'shared')
     throw new RulesError('hitMode must be "individual" or "shared"');
   if (!Array.isArray(rules.fleet) || rules.fleet.length < 1 || rules.fleet.length > 12) throw new RulesError('fleet must contain 1–12 machines');

@@ -4,7 +4,16 @@
  * player's results from scratch for every affected game (never trusts client results).
  */
 import type { ImportBatchResponse, ImportMode, ImportRejection, ImportStatus, QsoRejectReason } from '@war-machines/shared';
-import { MAX_IMPORT_BATCHES, MAX_IMPORT_RECORDS_PER_BATCH, isModeAllowed, isMonthId, isQsoInputShape, isoUtc, type GameRules } from '@war-machines/shared';
+import {
+  MAX_IMPORT_BATCHES,
+  MAX_IMPORT_RECORDS_PER_BATCH,
+  isBandAllowed,
+  isModeAllowed,
+  isMonthId,
+  isQsoInputShape,
+  isoUtc,
+  type GameRules,
+} from '@war-machines/shared';
 import { prepareQsos } from '@war-machines/game-engine';
 import { LIMITS, assertSameOrigin, auditStatement, consumeLimit } from '../auth/guards.js';
 import { requirePrincipal, type SessionPrincipal } from '../auth/session.js';
@@ -173,6 +182,7 @@ async function postBatch(c: RequestContext): Promise<Response> {
     if (!game) return !reject('OUTSIDE_OPEN_GAMES')(q);
     // Only modes the month's rules count are stored (data minimisation).
     if (!isModeAllowed(rulesOf(game), q.mode)) return !reject('MODE_NOT_ALLOWED')(q);
+    if (!isBandAllowed(rulesOf(game), q.band)) return !reject('BAND_NOT_ALLOWED')(q);
     return true;
   });
   if (batch.mode === 'replace') {

@@ -1,7 +1,7 @@
 /** Shared hits ("first come, first served") months: spec 010, ADR-0016. */
 import { describe, expect, it } from 'vitest';
 import { monthWindow, type GameRules } from '@war-machines/shared';
-import { DEFAULT_RULES, computeGameResults, type EngineQso, type FleetMachine, type GamePlayerInput } from '../src/index.js';
+import { DEFAULT_RULES, computeGameResults, validateRules, type EngineQso, type FleetMachine, type GamePlayerInput } from '../src/index.js';
 
 const WINDOW = monthWindow('2026-11')!;
 const T0 = WINDOW.start;
@@ -109,5 +109,20 @@ describe('shared hits', () => {
     expect(s).toBeNull();
     expect(results.get(1)).toMatchObject({ hits: 1, takenSquares: 0 });
     expect(results.get(2)).toMatchObject({ hits: 1, takenSquares: 0 });
+  });
+});
+
+describe('band rule in scoring', () => {
+  it('ignores contacts on bands the month does not count (no allowance, no shot)', () => {
+    const p = { playerId: 1, qsos: [{ ...q('A', 1, 21), band: '40m' }, q('A', 2, 22)] };
+    const r = computeGameResults({ players: [p], rules: { ...DEFAULT_RULES, bands: ['20m'] }, fleet: FLEET, window: WINDOW }).results.get(1)!;
+    expect(r).toMatchObject({ eligibleQsos: 1, consumedQsos: 1, hits: 1 });
+  });
+
+  it('validates the band list', () => {
+    expect(() => validateRules({ ...DEFAULT_RULES, bands: ['20m', '2m', '70cm'] })).not.toThrow();
+    expect(() => validateRules({ ...DEFAULT_RULES, bands: ['20M'] })).toThrow(/Unknown band/);
+    expect(() => validateRules({ ...DEFAULT_RULES, bands: ['11m'] })).toThrow(/Unknown band/);
+    expect(() => validateRules({ ...DEFAULT_RULES, bands: [] })).toThrow(/bands must be/);
   });
 });

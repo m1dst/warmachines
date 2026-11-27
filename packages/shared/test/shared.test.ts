@@ -20,6 +20,8 @@ import {
   describeModes,
   isFt8,
   isModeAllowed,
+  isBandAllowed,
+  describeBands,
   checkLogoBytes,
   logoDataUri,
   parseLogoDataUri,
@@ -263,5 +265,17 @@ describe('club website setting', () => {
       null,
     ])
       expect(isValidClubUrl(bad), String(bad)).toBe(false);
+  });
+});
+
+describe('band rule', () => {
+  it('counts every band unless the rules list some', () => {
+    expect(isBandAllowed({}, '2m')).toBe(true);
+    expect(isBandAllowed({ bands: 'all' }, '160m')).toBe(true);
+    expect(isBandAllowed({ bands: ['20m'] }, '20m')).toBe(true);
+    expect(isBandAllowed({ bands: ['20m'] }, '40m')).toBe(false);
+    expect(describeBands({})).toBe('all bands');
+    expect(describeBands({ bands: ['20m'] })).toBe('20m');
+    expect(describeBands({ bands: ['30m', '17m', '12m'] })).toBe('30m, 17m and 12m');
   });
 });

@@ -161,6 +161,7 @@ An organiser can replay any game — current or completed years later — from t
 
 - **FR-116**: Eligible contacts MUST be ordered by (UTC time, worked callsign, band, identity) ascending — a total order independent of input order.
 - **FR-117**: The first `qsoAllowance` eligible contacts in that order MUST be consumed; all of them consume allowance regardless of locator or board position. Adding an earlier contact MUST re-derive the consumed set.
+- **FR-111a** (2026-11-27): Rules MAY carry `bands` (`"all"` or a list of ADIF bands such as `["20m"]`); absent means all bands. A contact counts only if its band is allowed, checked with the mode rule before the allowance cap, in the browser preview, on import (`BAND_NOT_ALLOWED`) and in scoring (ADR-0014).
 - **FR-118a** (2026-11-27): When the rules set `locatorRequired: true`, eligible contacts without a valid locator MUST be excluded before the allowance is applied (no shot, no allowance used) and reported in the missing-locator counter; when the field is absent or false they consume allowance as before (ADR-0014).
 - **FR-118**: Each consumed contact MUST be classified in order as exactly one of: missing/invalid locator; out of board; repeated square (square already shot in this game by this player); or shot. A shot is a miss or a hit.
 - **FR-119**: A shot on a mask-blocked on-board square MUST be a miss (C-3).

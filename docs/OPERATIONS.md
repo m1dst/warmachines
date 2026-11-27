@@ -80,6 +80,7 @@ session tokens or verifiers.
 | `game prepare [YYYY-MM]` | Creates a game now (default: next month) exactly as the Worker would |
 | `game set-modes <YYYY-MM> <all\|MODE,...>` | Changes which modes count in a game that is not completed (see §4.8). Typed confirmation |
 | `game require-locator <YYYY-MM> <yes\|no>` | Whether contacts without a valid locator use allowance in a game that is not completed (see §4.8). Typed confirmation |
+| `game set-bands <YYYY-MM> <all\|20m,40m,...>` | Changes which bands count, only before the month starts (see §4.8a) |
 | `game prepare <YYYY-MM> --hit-mode shared` | Creates a month in shared-hits ("first come, first served") mode (see §4.9) |
 | `game regenerate <YYYY-MM>` | New hidden fleet — only before the game starts and while it has no QSOs |
 | `game rebuild <YYYY-MM>` | Recomputes every player's provisional result from stored QSOs |
@@ -356,6 +357,19 @@ running game the same way (scores can only stay the same or go up when you switc
 ```text
 npm run admin -- --env remote game require-locator 2026-11 yes
 ```
+
+### 4.8a Restricting bands
+
+A month can count only some bands, e.g. 20m only (ADR-0014). Choose it before the month starts:
+
+```text
+npm run admin -- --env remote game prepare 2026-12 --bands 20m          # creating the month
+npm run admin -- --env remote game set-bands 2026-12 20m,40m           # month already prepared, not started
+npm run admin -- --env remote game set-bands 2026-12 all               # back to every band
+```
+
+Bands cannot change once a month has started. `game prepare` also takes `--modes` (e.g. `--modes CW`)
+and `--hit-mode shared`, all for that month only.
 
 ### 4.9 Shared-hits ("first come, first served") months
 

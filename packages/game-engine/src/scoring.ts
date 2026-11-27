@@ -4,7 +4,7 @@
  * using @war-machines/shared). QSOs outside the game window or in a mode the rules do not count
  * are ignored defensively.
  */
-import { isModeAllowed, type Achievement, type GameRules } from '@war-machines/shared';
+import { isBandAllowed, isModeAllowed, type Achievement, type GameRules } from '@war-machines/shared';
 import type { FleetMachine } from './fleet.js';
 import { cellIndex, locatorToCell } from './region.js';
 import { parseLocator } from '@war-machines/shared';
@@ -117,6 +117,7 @@ export function selectConsumed(input: { qsos: readonly EngineQso[]; rules: GameR
   for (const q of input.qsos) {
     if (q.qsoAt < window.start || q.qsoAt >= window.end) continue;
     if (!isModeAllowed(rules, q.mode ?? 'FT8')) continue;
+    if (!isBandAllowed(rules, q.band)) continue;
     if (seen.has(q.fingerprint)) continue;
     seen.add(q.fingerprint);
     if (rules.locatorRequired && (q.locator === null || parseLocator(q.locator) === null)) {

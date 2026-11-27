@@ -128,6 +128,10 @@ describe('import preview', () => {
     expect(ft8Only).toMatchObject({ wrongModeRecords: 1, acceptedInOpenGames: 3 });
     expect(ft8Only.rejected).toEqual({ MODE_NOT_ALLOWED: 1, STATION_MISMATCH: 1 });
     expect(ft8Only.records.map((r) => r.call)).toEqual(['DL1AA', 'DL1AB', 'DL1AF']);
+    // A 40m-only month: every 20m contact is dropped before the cap.
+    const fortyOnly = buildPreview(parsed, { callsign: 'M0TST', aliases: [] }, [{ ...game('2026-11'), rules: { ...DEFAULT_RULES, bands: ['40m'] } }]);
+    expect(fortyOnly).toMatchObject({ acceptedInOpenGames: 0, wrongModeRecords: 4 });
+    expect(fortyOnly.rejected).toEqual({ BAND_NOT_ALLOWED: 4, STATION_MISMATCH: 1 });
     const capped = buildPreview(parsed, { callsign: 'M0TST', aliases: [] }, [{ ...game('2026-11'), rules: { ...DEFAULT_RULES, qsoAllowance: 2 } }]);
     // The cap applies to contacts that can count; the one without a locator never takes a slot.
     expect(capped.records.map((r) => r.call)).toEqual(['DL1AA', 'DL1AB', 'DL1AC']);

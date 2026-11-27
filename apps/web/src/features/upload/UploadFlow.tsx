@@ -166,7 +166,7 @@ export function UploadFlow({ identity, submitLabel, beforeSend, onComplete, disa
                   <dd>{preview.totalRecords.toLocaleString('en-GB')}</dd>
                 </div>
                 <div>
-                  <dt>Mode not counted</dt>
+                  <dt>Mode or band not counted</dt>
                   <dd>{preview.wrongModeRecords.toLocaleString('en-GB')}</dd>
                 </div>
                 <div>

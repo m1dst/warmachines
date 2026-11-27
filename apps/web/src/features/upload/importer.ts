@@ -6,7 +6,7 @@
 import type { AdifError } from '@war-machines/adif-parser';
 import { parseAdif, recordToQsoInput } from '@war-machines/adif-parser';
 import type { GameDetail, ImportBatchResponse, ImportMode, ImportStatus, PlayerIdentity, QsoInput, QsoRejectReason } from '@war-machines/shared';
-import { MAX_IMPORT_RECORDS_PER_BATCH, isModeAllowed, monthWindow, parseLocator } from '@war-machines/shared';
+import { MAX_IMPORT_RECORDS_PER_BATCH, isBandAllowed, isModeAllowed, monthWindow, parseLocator } from '@war-machines/shared';
 import { computePlayerResult, earliestPerMonth, prepareQsos } from '@war-machines/game-engine';
 import { ApiClientError, get, isTransient, post } from '../../lib/api.js';
 
@@ -76,7 +76,7 @@ export interface GamePreview {
 
 export interface ImportPreview {
   totalRecords: number;
-  /** Records in an open month whose mode that month's rules do not count. */
+  /** Records in an open month whose mode or band that month's rules do not count. */
   wrongModeRecords: number;
   acceptedInOpenGames: number;
   outsideOpenGames: number;
@@ -94,9 +94,12 @@ export function buildPreview(parsed: ParsedFile, identity: PlayerIdentity, openG
   const inOpenMonths = prepared.accepted.filter((q) => byId.has(q.monthId));
   const outside = prepared.accepted.length - inOpenMonths.length;
   // Same rule as the server: only modes the month counts are kept, before the allowance cap.
-  const inOpen = inOpenMonths.filter((q) => isModeAllowed(byId.get(q.monthId)!.rules, q.mode));
-  const wrongMode = inOpenMonths.length - inOpen.length;
+  const modeOk = inOpenMonths.filter((q) => isModeAllowed(byId.get(q.monthId)!.rules, q.mode));
+  const inOpen = modeOk.filter((q) => isBandAllowed(byId.get(q.monthId)!.rules, q.band));
+  const wrongMode = inOpenMonths.length - modeOk.length;
+  const wrongBand = modeOk.length - inOpen.length;
   if (wrongMode) rejected.MODE_NOT_ALLOWED = (rejected.MODE_NOT_ALLOWED ?? 0) + wrongMode;
+  if (wrongBand) rejected.BAND_NOT_ALLOWED = (rejected.BAND_NOT_ALLOWED ?? 0) + wrongBand;
   const games: GamePreview[] = [];
   const toSend: QsoInput[] = [];
   for (const g of openGames) {
@@ -131,7 +134,7 @@ export function buildPreview(parsed: ParsedFile, identity: PlayerIdentity, openG
   }
   return {
     totalRecords: parsed.records.length,
-    wrongModeRecords: wrongMode,
+    wrongModeRecords: wrongMode + wrongBand,
     acceptedInOpenGames: inOpen.length,
     outsideOpenGames: outside,
     rejected,

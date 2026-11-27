@@ -32,6 +32,10 @@ logs (often without grids) count.
   counter. New games default to `true`; a snapshot without the field keeps the old behaviour
   (they use allowance). The browser caps the contacts that can count and sends at most `allowance`
   of the others, so the counter stays informative without unbounded uploads.
+- **Band rule.** `GameRules.bands` is `"all"` or a list of ADIF bands; absent means all bands (so
+  older games are unaffected). It is applied like the mode rule. It can be chosen per month
+  (`game prepare <YYYY-MM> --bands 20m`) and changed with `game set-bands` only **before** the month
+  starts (constitution v1.2.0), not during it.
 - **Changing a running game.** `npm run admin -- game set-modes <YYYY-MM> <all|MODE,...>` and
   `game require-locator <YYYY-MM> <yes|no>` are the only ways to change a game's rules after
   creation. They apply only to games that are not yet completed, require typed confirmation, leave

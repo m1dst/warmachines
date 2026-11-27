@@ -22,6 +22,8 @@ import {
   logoDataUri,
   parseLogoDataUri,
   describeModes,
+  describeBands,
+  normalizeBand,
   isValidClubUrl,
   isValidContactEmail,
 } from '@war-machines/shared';
@@ -122,6 +124,20 @@ export function parseCallsignArg(input: string | undefined, label = 'callsign'):
 
 /** Validates a YYYY-MM game id (exit 2 when invalid). */
 /** Parses `all` or a comma-separated list of modes (e.g. `FT8,FT4,SSB`) for `game set-modes`. */
+/** Parses `all` or a comma-separated list of bands (e.g. `20m` or `40m,80m`) for `game prepare --bands`. */
+export function parseBandsArg(input: string | undefined): 'all' | string[] {
+  if (!input) usage('Missing bands: "all" or a comma-separated list such as 20m,40m.');
+  if (input.trim().toLowerCase() === 'all') return 'all';
+  const raw = input
+    .split(',')
+    .map((b) => b.trim())
+    .filter(Boolean);
+  const bands = [...new Set(raw.map((b) => normalizeBand(b)))];
+  if (!raw.length || bands.some((b) => b === null))
+    throw new CliError('INVALID_BANDS', `Invalid band list "${input}"; use "all" or ADIF bands such as 20m,40m,2m,70cm.`, EXIT.USAGE);
+  return bands as string[];
+}
+
 export function parseModesArg(input: string | undefined): 'all' | string[] {
   if (!input) usage('Missing modes: "all" or a comma-separated list such as FT8,FT4,SSB.');
   if (input.trim().toLowerCase() === 'all') return 'all';
@@ -1093,7 +1109,20 @@ async function cmdGame(ctx: Ctx, sub: string | undefined, rest: string[]): Promi
       if (hitMode !== undefined && hitMode !== 'shared' && hitMode !== 'individual')
         throw new CliError('INVALID_RULES', '--hit-mode must be "shared" or "individual"', EXIT.USAGE);
       const defaults = await effectiveDefaultRules(ctx);
-      const rules: GameRules = hitMode ? { ...defaults, hitMode } : defaults;
+      // --modes / --bands: this month only, e.g. --bands 20m or --modes CW (same values as set-modes).
+      const modesFlag = ctx.args.flags.modes;
+      const bandsFlag = ctx.args.flags.bands;
+      const rules: GameRules = {
+        ...defaults,
+        ...(hitMode ? { hitMode } : {}),
+        ...(typeof modesFlag === 'string' ? { modes: parseModesArg(modesFlag) } : {}),
+        ...(typeof bandsFlag === 'string' ? { bands: parseBandsArg(bandsFlag) } : {}),
+      };
+      try {
+        validateRules(rules);
+      } catch (e) {
+        throw new CliError('INVALID_RULES', e instanceof RulesError ? e.message : 'invalid rules', EXIT.USAGE);
+      }
       let built;
       try {
         built = await buildGameCreationSql(id, rules, ctx.now);
@@ -1106,7 +1135,7 @@ async function cmdGame(ctx: Ctx, sub: string | undefined, rest: string[]): Promi
       const created = after?.fleet_seed === built.seed;
       ctx.print(
         created
-          ? `✔ Game ${id} prepared${rules.hitMode === 'shared' ? ' in shared-hits (first come, first served) mode' : ''}. Rules hash ${built.hash}, fleet commitment ${built.commitment}.`
+          ? `✔ Game ${id} prepared${rules.hitMode === 'shared' ? ' in shared-hits (first come, first served) mode' : ''}: ${describeModes(rules)}, ${describeBands(rules)}. Rules hash ${built.hash}, fleet commitment ${built.commitment}.`
           : `Game ${id} was created concurrently by the Worker; nothing changed.`,
       );
       return { created, id, rulesHash: built.hash, fleetCommitment: built.commitment };
@@ -1157,6 +1186,15 @@ async function cmdGame(ctx: Ctx, sub: string | undefined, rest: string[]): Promi
       return amendCountingRules(ctx, parseGameIdArg(rest[0]), { modes: parseModesArg(rest[1]) });
     case 'require-locator':
       return amendCountingRules(ctx, parseGameIdArg(rest[0]), { locatorRequired: parseYesNoArg(rest[1]) });
+    case 'set-bands': {
+      // Bands are fixed once a month starts; before then (no contacts yet) they may still be set,
+      // just as the fleet may be regenerated before the start.
+      const id = parseGameIdArg(rest[0]);
+      const bands = parseBandsArg(rest[1]);
+      const g = await requireGame(ctx, id);
+      if (ctx.now >= g.starts_at) refuse('GAME_STARTED', `${id} has already started; its bands can no longer change.`);
+      return amendCountingRules(ctx, id, { bands });
+    }
     case 'verify':
     case 'replay-verify': {
       const ids =
@@ -1177,7 +1215,7 @@ async function cmdGame(ctx: Ctx, sub: string | undefined, rest: string[]): Promi
       return dispute(ctx, parseGameIdArg(rest[0]), parseCallsignArg(rest[1]));
     default:
       return usage(
-        'game list|inspect <ID> [--show-fleet]|prepare [ID] [--hit-mode shared]|regenerate <ID>|set-modes <ID> <all|MODE,...>|require-locator <ID> <yes|no>|finalise <ID> [--allow-early]|rebuild <ID>|verify <ID>|dispute <ID> <CALL>',
+        'game list|inspect <ID> [--show-fleet]|prepare [ID] [--hit-mode shared] [--modes LIST] [--bands LIST]|regenerate <ID>|set-modes <ID> <all|MODE,...>|require-locator <ID> <yes|no>|set-bands <ID> <all|BAND,...>|finalise <ID> [--allow-early]|rebuild <ID>|verify <ID>|dispute <ID> <CALL>',
       );
   }
 }
@@ -1189,7 +1227,11 @@ async function cmdGame(ctx: Ctx, sub: string | undefined, rest: string[]): Promi
  * published commitment never change; the rules hash does, the change is audited and every player's
  * result is recomputed.
  */
-async function amendCountingRules(ctx: Ctx, id: string, patch: { modes?: 'all' | string[]; locatorRequired?: boolean }): Promise<unknown> {
+async function amendCountingRules(
+  ctx: Ctx,
+  id: string,
+  patch: { modes?: 'all' | string[]; locatorRequired?: boolean; bands?: 'all' | string[] },
+): Promise<unknown> {
   const g = await requireGame(ctx, id);
   if (g.finalised_at !== null) refuse('GAME_COMPLETED', `${id} is completed; its rules can never change.`);
   const rules = JSON.parse(g.rules_json) as GameRules;
@@ -1200,11 +1242,13 @@ async function amendCountingRules(ctx: Ctx, id: string, patch: { modes?: 'all' |
     throw new CliError('INVALID_RULES', e instanceof RulesError ? e.message : 'invalid rules', EXIT.USAGE);
   }
   const describe = (r: GameRules) =>
-    patch.modes !== undefined
-      ? `counting ${describeModes(r)}`
-      : r.locatorRequired
-        ? 'ignoring contacts without a valid locator'
-        : 'letting contacts without a locator use allowance';
+    patch.bands !== undefined
+      ? `counting ${describeBands(r)}`
+      : patch.modes !== undefined
+        ? `counting ${describeModes(r)}`
+        : r.locatorRequired
+          ? 'ignoring contacts without a valid locator'
+          : 'letting contacts without a locator use allowance';
   const hash = await rulesHash(next);
   if (hash === (await rulesHash(rules))) {
     ctx.print(`${id} is already ${describe(rules)}; nothing changed.`);
@@ -1239,9 +1283,9 @@ async function amendCountingRules(ctx: Ctx, id: string, patch: { modes?: 'all' |
   const results = await computeMonth(ctx, g, next, fleet, qsos, ids);
   for (const pid of ids) statements.push(upsertResultSql(id, pid, results.get(pid)!, ctx.now));
   statements.push(
-    audit(ctx.now, modes !== undefined ? 'game.set_modes' : 'game.set_locator_rule', id, {
-      from: modes !== undefined ? (rules.modes ?? null) : (rules.locatorRequired ?? null),
-      to: modes !== undefined ? modes : patch.locatorRequired,
+    audit(ctx.now, patch.bands !== undefined ? 'game.set_bands' : modes !== undefined ? 'game.set_modes' : 'game.set_locator_rule', id, {
+      from: patch.bands !== undefined ? (rules.bands ?? 'all') : modes !== undefined ? (rules.modes ?? null) : (rules.locatorRequired ?? null),
+      to: patch.bands !== undefined ? patch.bands : modes !== undefined ? modes : patch.locatorRequired,
       previousRulesHash: g.rules_hash,
       rulesHash: hash,
       deletedQsos: dropped,
@@ -1436,8 +1480,8 @@ Usage: npm run admin -- <group> <command> [args] [--env local|remote] [--json] [
   settings get [key] | set <key> <json|@file.json> | set-logo <file.png|.jpg|.webp> | clear-logo
   recovery issue <CALL>
   sessions revoke <CALL>
-  game list | inspect <YYYY-MM> [--show-fleet] | prepare [YYYY-MM] [--hit-mode shared|individual] | regenerate <YYYY-MM> | set-modes <YYYY-MM> <all|FT8,FT4,...>
-       require-locator <YYYY-MM> <yes|no>
+  game list | inspect <YYYY-MM> [--show-fleet] | prepare [YYYY-MM] [--hit-mode shared|individual] [--modes FT8,CW] [--bands 20m,40m] | regenerate <YYYY-MM> | set-modes <YYYY-MM> <all|FT8,FT4,...>
+       require-locator <YYYY-MM> <yes|no> | set-bands <YYYY-MM> <all|20m,40m,...> (before the month starts)
        finalise <YYYY-MM> [--allow-early] | rebuild <YYYY-MM> | verify <YYYY-MM>|--all | dispute <YYYY-MM> <CALL>
   retention apply [--yes]
   audit list [--limit N] [--action prefix] [--actor A]
