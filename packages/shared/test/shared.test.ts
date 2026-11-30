@@ -207,6 +207,16 @@ describe('station identity and fingerprints', () => {
   it('accepts approved aliases and rejects other stations', () => {
     expect(resolveStation(mk({ station: 'GB2WM' }), player)).toMatchObject({ ok: true, stationBase: 'GB2WM' });
     expect(resolveStation(mk({ station: 'M0IEP' }), player)).toEqual({ ok: false, reason: 'STATION_MISMATCH' });
+    expect(resolveStation(mk({ station: 'M0IEP', operator: 'M0XXX' }), player)).toEqual({ ok: false, reason: 'STATION_MISMATCH' });
+  });
+  it('credits the operator when another station (e.g. a contest call) logged the QSO', () => {
+    expect(resolveStation(mk({ station: 'M1T', operator: 'G4ZAM' }), player)).toEqual({
+      ok: true,
+      source: 'operator',
+      stationBase: 'G4ZAM',
+      stationCallsign: 'G4ZAM',
+    });
+    expect(resolveStation(mk({ station: 'M1T', operator: 'GB2WM/P' }), player)).toMatchObject({ ok: true, source: 'operator', stationBase: 'GB2WM' });
   });
   it('builds stable fingerprints that collapse same-second duplicates only', () => {
     const a = mk({ station: 'G4ZAM' });

@@ -116,7 +116,9 @@ everything else rejected); worked callsign valid; band valid (ADIF `BAND`, else 
 **Station identity:** station = `STATION_CALLSIGN`, else `OPERATOR`, else *assumed* (trust-based
 fallback, flagged `station_source='assumed'`). Matching compares *base callsigns* (prefix/suffix
 designators such as `EA8/`, `/P`, `/M`, `/QRP` removed) against the player's callsign and
-approved aliases.
+approved aliases. If `STATION_CALLSIGN` names another station (a club or contest call) but
+`OPERATOR` matches, the QSO is credited to the player as operator (`station_source='operator'`,
+ADR-0018).
 
 ### 3.5 Ordering, allowance, shots, scoring
 

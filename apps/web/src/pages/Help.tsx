@@ -124,6 +124,13 @@ export function Help() {
         </p>
       </details>
       <details>
+        <summary>I operated a club or contest callsign.</summary>
+        <p>
+          Upload that station&apos;s log as it is. Contacts where OPERATOR is your callsign count for you, even though STATION_CALLSIGN is the club or contest
+          call. Contacts made by other operators are ignored.
+        </p>
+      </details>
+      <details>
         <summary>I made a mistake in my log.</summary>
         <p>Upload the corrected log using "Correct" mode. It replaces all your contacts for that month.</p>
       </details>

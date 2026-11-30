@@ -149,23 +149,26 @@ export type StationSource = 'station_callsign' | 'operator' | 'assumed';
 export type StationResolution = { ok: true; source: StationSource; stationBase: string; stationCallsign: string } | { ok: false; reason: 'STATION_MISMATCH' };
 
 /**
- * Station identity (C-2): STATION_CALLSIGN, else OPERATOR, else trust-based fallback to the
- * authenticated player. Matching is by base callsign against the player and approved aliases.
+ * Station identity (C-2, ADR-0018): STATION_CALLSIGN, else OPERATOR, else trust-based fallback to
+ * the authenticated player. Matching is by base callsign against the player and approved aliases.
+ * When STATION_CALLSIGN names another station (a club or contest call such as M1T) but OPERATOR is
+ * the player, the QSO is credited to the player as operator.
  */
 export function resolveStation(qso: NormalizedQso, player: PlayerIdentity): StationResolution {
   const allowed = new Set([player.callsign, ...player.aliases]);
-  const candidate = qso.stationCallsign ?? qso.operator;
-  if (candidate === null) {
+  if (qso.stationCallsign === null && qso.operator === null) {
     return { ok: true, source: 'assumed', stationBase: player.callsign, stationCallsign: player.callsign };
   }
-  const base = baseCallsign(candidate);
-  if (base === null || !allowed.has(base)) return { ok: false, reason: 'STATION_MISMATCH' };
-  return {
-    ok: true,
-    source: qso.stationCallsign !== null ? 'station_callsign' : 'operator',
-    stationBase: base,
-    stationCallsign: candidate,
+  const match = (call: string | null) => {
+    if (call === null) return null;
+    const base = baseCallsign(call);
+    return base !== null && allowed.has(base) ? { base, call } : null;
   };
+  const station = match(qso.stationCallsign);
+  if (station) return { ok: true, source: 'station_callsign', stationBase: station.base, stationCallsign: station.call };
+  const operator = match(qso.operator);
+  if (operator) return { ok: true, source: 'operator', stationBase: operator.base, stationCallsign: operator.call };
+  return { ok: false, reason: 'STATION_MISMATCH' };
 }
 
 /** Stable QSO identity (C-4): STATIONBASE|WORKED|YYYYMMDDTHHMMSS|BAND|MODE. */
