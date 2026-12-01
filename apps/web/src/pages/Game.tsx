@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import type { FleetRevealResponse, GameDetail, GameSummary, LeaderboardResponse, PlayerGameState } from '@war-machines/shared';
+import type { FleetRevealResponse, GameDetail, GameRules, GameSummary, LeaderboardResponse, PlayerGameState } from '@war-machines/shared';
 import { computeFleetCommitment, generateFleet, revealedBoard } from '@war-machines/game-engine';
 import { ApiClientError, errorText, get } from '../lib/api.js';
 import { useApp } from '../lib/app-state.js';
@@ -246,7 +246,21 @@ export function MyBoard() {
   );
 }
 
-function LeaderboardTable({ lb }: { lb: LeaderboardResponse }) {
+/** A leaderboard column header with an explanation (floating: the table scrolls sideways on phones). */
+function ColHead({ label, num, info }: { label: string; num?: boolean; info?: ReactNode }) {
+  return (
+    <th scope="col" className={num ? 'num' : undefined}>
+      {label}
+      {info ? (
+        <InfoTip label={label} floating>
+          {info}
+        </InfoTip>
+      ) : null}
+    </th>
+  );
+}
+
+function LeaderboardTable({ lb, scoring }: { lb: LeaderboardResponse; scoring?: GameRules['scoring'] }) {
   if (lb.entries.length === 0) return <p className="muted">No scores yet for {lb.game.name}. Be the first to upload!</p>;
   return (
     <div className="tablewrap" tabIndex={0} role="region" aria-label={`Leaderboard table for ${lb.game.name}`}>
@@ -257,24 +271,28 @@ function LeaderboardTable({ lb }: { lb: LeaderboardResponse }) {
         </caption>
         <thead>
           <tr>
-            <th scope="col">Rank</th>
-            <th scope="col">Callsign</th>
-            <th scope="col" className="num">
-              Points
-            </th>
-            <th scope="col" className="num">
-              Shots
-            </th>
-            <th scope="col" className="num">
-              Hits
-            </th>
-            <th scope="col" className="num">
-              Destroyed
-            </th>
-            <th scope="col" className="num">
-              QSOs
-            </th>
-            <th scope="col">Achievements</th>
+            <ColHead
+              label="Rank"
+              info="Place this month, by points. Ties are decided by machines destroyed, then hits, then fewer QSOs needed to reach the final score, then the earlier last scoring contact. Exact ties share a rank."
+            />
+            <ColHead label="Callsign" />
+            <ColHead
+              label="Points"
+              num
+              info={
+                scoring
+                  ? `${plural(scoring.hitPoints, 'point')} for each hit, plus ${scoring.destroyBonus} for each machine destroyed.`
+                  : "Points for each hit, plus a bonus for each machine destroyed. The month's rules give the exact values."
+              }
+            />
+            <ColHead label="Shots" num info="Different squares the operator has fired at. Each new square is one shot." />
+            <ColHead label="Hits" num info="Shots that landed on a square hiding part of an enemy machine." />
+            <ColHead label="Destroyed" num info="Machines with every one of their squares hit." />
+            <ColHead label="QSOs" num info="Contacts used so far: the operator's earliest counting contacts of the month, up to the month's allowance." />
+            <ColHead
+              label="Achievements"
+              info="Badges for milestones: the first machine destroyed, three machines destroyed, and the entire fleet destroyed."
+            />
           </tr>
         </thead>
         <tbody>
@@ -433,7 +451,13 @@ export function HistoryGame({ id }: { id: string }) {
         </p>
       )}
       <h2>{lb.data?.provisional === false ? 'Final standings' : 'Standings'}</h2>
-      {lb.data ? <LeaderboardTable lb={lb.data} /> : lb.error ? <ErrorNote error={lb.error} /> : <Loading what="standings" />}
+      {lb.data ? (
+        <LeaderboardTable lb={lb.data} scoring={game.data?.rules.scoring} />
+      ) : lb.error ? (
+        <ErrorNote error={lb.error} />
+      ) : (
+        <Loading what="standings" />
+      )}
     </section>
   );
 }

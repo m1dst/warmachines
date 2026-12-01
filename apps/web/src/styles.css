@@ -1064,12 +1064,27 @@ input[aria-invalid='true'] {
   transform: none;
   pointer-events: auto;
 }
+/* Hovering the element being explained (the whole stat box, score card or heading) shows the tip;
+   floating tips (table headers) do the same in InfoTip. */
 @media (hover: hover) {
-  .infotip:hover .infotip__pop {
+  .infotip:hover .infotip__pop,
+  .counter:hover .infotip__pop,
+  .infotip-host:hover .infotip__pop {
     visibility: visible;
     opacity: 1;
     transform: none;
     pointer-events: auto;
+  }
+  .counter:hover .infotip__btn,
+  .infotip-host:hover .infotip__btn,
+  th:hover .infotip__btn {
+    border-color: var(--c-accent);
+    color: var(--c-accent);
+  }
+  .counter:has(.infotip),
+  .infotip-host,
+  th:has(.infotip) {
+    cursor: help;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1102,6 +1117,20 @@ input[aria-invalid='true'] {
 .counters > .counter:nth-child(even) .infotip__pop {
   left: auto;
   right: -1px;
+}
+/* Floating panels (inside overflow containers such as the leaderboard table) are placed against
+   the viewport by InfoTip and shown only once placed, so the CSS show rules above do not apply. */
+.infotip.infotip--floating .infotip__pop {
+  position: fixed;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+.infotip.infotip--floating.infotip--shown .infotip__pop {
+  visibility: visible;
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
 }
 /* Elsewhere (score card, headings) the panel spans the host element's full width. */
 .infotip-host {

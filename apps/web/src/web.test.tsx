@@ -33,6 +33,31 @@ describe('InfoTip', () => {
     fireEvent.pointerDown(screen.getByRole('button', { name: 'elsewhere' }));
     expect(expanded()).toBe('false');
   });
+
+  it('floating tips show while the mouse is over the element they explain, not only the "?"', () => {
+    render(
+      <table>
+        <thead>
+          <tr>
+            <th>
+              Shots
+              <InfoTip label="Shots" floating>
+                Different squares fired at.
+              </InfoTip>
+            </th>
+          </tr>
+        </thead>
+      </table>,
+    );
+    const th = screen.getByRole('columnheader');
+    const tip = th.querySelector('.infotip')!;
+    expect(tip.classList.contains('infotip--shown')).toBe(false);
+    fireEvent.mouseEnter(th);
+    expect(tip.classList.contains('infotip--shown')).toBe(true);
+    expect((th.querySelector('[role="tooltip"]') as HTMLElement).style.width).not.toBe('');
+    fireEvent.mouseLeave(th);
+    expect(tip.classList.contains('infotip--shown')).toBe(false);
+  });
 });
 
 const game = (id: string): GameDetail => ({
