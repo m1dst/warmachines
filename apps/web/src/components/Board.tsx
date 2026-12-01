@@ -213,6 +213,11 @@ export function Board({ rules, cells, caption, initialGeo = true, compact = fals
                         onKeyDown={(e) => move(e, index)}
                       >
                         <CellSymbol cell={cell} />
+                        {compact ? null : (
+                          <span className="cell__locator" aria-hidden="true">
+                            {cell.square}
+                          </span>
+                        )}
                         {snap && (heardIn(cell.square) ?? 0) > 0 ? (
                           <span className="cell__heard" aria-hidden="true">
                             {heardIn(cell.square)}

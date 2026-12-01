@@ -705,6 +705,25 @@ input[aria-invalid='true'] {
 .board--compact .cell__heard {
   font-size: 0.55rem;
 }
+/* Maidenhead square, bottom-left; quieter than the live count so it reads as a reference label. */
+.cell__locator {
+  position: absolute;
+  bottom: 1px;
+  left: 2px;
+  font: 600 0.58rem/1 var(--font-mono);
+  color: var(--c-radar-ink);
+  opacity: 0.7;
+  text-shadow:
+    0 0 2px #000,
+    0 0 2px #000;
+  pointer-events: none;
+}
+/* Phone-width cells are ~30px: the label would cover the cell's symbol. Tapping still shows it. */
+@media (max-width: 560px) {
+  .cell__locator {
+    display: none;
+  }
+}
 .live-status {
   display: flex;
   gap: 6px;
