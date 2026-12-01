@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { FleetRevealResponse, GameDetail, GameSummary, LeaderboardResponse, PlayerGameState } from '@war-machines/shared';
 import { computeFleetCommitment, generateFleet, revealedBoard } from '@war-machines/game-engine';
 import { ApiClientError, errorText, get } from '../lib/api.js';
@@ -8,6 +8,7 @@ import { Link, useRouter } from '../lib/router.js';
 import { Board, Legend } from '../components/Board.js';
 import { NextMonthRules, RulesChangedNotice, RulesSummary } from '../components/Rules.js';
 import { MachineIcon } from '../components/Art.js';
+import { InfoTip } from '../components/InfoTip.js';
 import { UploadFlow } from '../features/upload/UploadFlow.js';
 
 function useFetch<T>(path: string | null, deps: unknown[] = []): { data: T | null; error: unknown; loading: boolean; reload: () => void } {
@@ -78,10 +79,13 @@ export function UploadPage() {
   );
 }
 
-function Counter({ label, value, hint }: { label: string; value: number | string; hint?: string }) {
+function Counter({ label, value, hint, info }: { label: string; value: number | string; hint?: string; info?: ReactNode }) {
   return (
     <div className="counter">
-      <dt>{label}</dt>
+      <dt>
+        {label}
+        {info ? <InfoTip label={label}>{info}</InfoTip> : null}
+      </dt>
       <dd>
         {value}
         {hint ? <span className="counter__hint">{hint}</span> : null}
@@ -131,9 +135,13 @@ export function MyBoard() {
             {data.game.id === config?.currentGameId ? <NextMonthRules current={data.game} /> : null}
           </div>
           <aside className="boardpage__side" aria-label="Progress">
-            <div className="scorecard">
+            <div className="scorecard infotip-host">
               <p className="scorecard__score">
                 <span className="scorecard__value">{data.counters.score}</span> points
+                <InfoTip label="points">
+                  {plural(data.game.rules.scoring.hitPoints, 'point')} for each hit, plus {data.game.rules.scoring.destroyBonus} for each machine you destroy.
+                  Your rank is your place among all players this month; scores can still change until the month is finalised.
+                </InfoTip>
               </p>
               <p className="muted">
                 {data.rank ? `Rank ${data.rank}` : 'Not ranked yet'} ·{' '}
@@ -145,23 +153,64 @@ export function MyBoard() {
                 label="QSOs used"
                 value={`${data.counters.consumedQsos} / ${data.game.rules.qsoAllowance}`}
                 hint={`${data.counters.remainingAllowance} left`}
+                info={`Your earliest ${data.game.rules.qsoAllowance} counting contacts of the month are your ammunition. This is how many of them you have used. Contacts after that do not count.`}
               />
-              <Counter label="Eligible uploaded" value={data.counters.eligibleQsos} />
-              <Counter label="On-board contacts" value={data.counters.onBoardContacts} />
-              <Counter label="Distinct shots" value={data.counters.uniqueShots} />
-              <Counter label="Hits" value={data.counters.hits} />
-              <Counter label="Repeat squares" value={data.counters.duplicateSquareContacts} />
+              <Counter
+                label="Eligible uploaded"
+                value={data.counters.eligibleQsos}
+                info={`Contacts you have uploaded that count this month: the right month, mode and band${data.game.rules.locatorRequired ? ', with a valid locator' : ''}. Only the earliest ${data.game.rules.qsoAllowance} are used.`}
+              />
+              <Counter
+                label="On-board contacts"
+                value={data.counters.onBoardContacts}
+                info={`Used contacts whose locator is inside the ${data.game.rules.region.cols}×${data.game.rules.region.rows} battlefield, so they can fire at a square.`}
+              />
+              <Counter
+                label="Distinct shots"
+                value={data.counters.uniqueShots}
+                info="Different squares you have fired at. The first contact in a square fires the shot."
+              />
+              <Counter
+                label="Hits"
+                value={data.counters.hits}
+                info={`Shots that landed on a square hiding part of an enemy machine. Each hit scores ${plural(data.game.rules.scoring.hitPoints, 'point')}.`}
+              />
+              <Counter
+                label="Repeat squares"
+                value={data.counters.duplicateSquareContacts}
+                info="Contacts in a square you had already fired at. They use allowance but do not fire a new shot."
+              />
               <Counter
                 label="Missing locator"
                 value={data.counters.missingLocator}
                 hint={data.game.rules.locatorRequired ? 'ignored: no allowance used' : undefined}
+                info={
+                  data.game.rules.locatorRequired
+                    ? 'Contacts with no valid locator (grid square). They are ignored: no shot, and they do not use your allowance. Add the locator in your log and upload again to make them count.'
+                    : 'Used contacts with no valid locator (grid square). They use allowance but cannot fire a shot.'
+                }
               />
-              <Counter label="Outside board" value={data.counters.outOfBoard} />
+              <Counter
+                label="Outside board"
+                value={data.counters.outOfBoard}
+                info="Used contacts whose locator is outside the battlefield. They use allowance but cannot fire a shot."
+              />
               {data.game.rules.hitMode === 'shared' ? (
-                <Counter label="Taken by others" value={data.counters.takenSquares} hint="squares already hit by another player" />
+                <Counter
+                  label="Taken by others"
+                  value={data.counters.takenSquares}
+                  hint="squares already hit by another player"
+                  info="Contacts in a machine square that another player hit first (first come, first served). They use allowance but score nothing."
+                />
               ) : null}
             </dl>
-            <h2 className="h4">Enemy fleet</h2>
+            <h2 className="h4 infotip-host">
+              Enemy fleet
+              <InfoTip label="the enemy fleet">
+                The machines hidden on the battlefield this month. The number is how many squares each one covers. Hit every square of a machine to destroy it.
+                The whole fleet is revealed when the month is finalised.
+              </InfoTip>
+            </h2>
             <ul className="fleet fleet--status">
               {data.fleetStatus.map((m) => (
                 <li key={m.ordinal} className={`fleet__item${m.destroyed ? ' fleet__item--destroyed' : ''}`}>
@@ -184,7 +233,7 @@ export function MyBoard() {
                 </ul>
               </>
             ) : null}
-            <p className="small muted">Last recalculated {utc(data.recalculatedAt)}.</p>
+            <p className="small muted">{data.recalculatedAt ? `Last recalculated ${utc(data.recalculatedAt)}.` : 'No contacts uploaded for this month yet.'}</p>
             {data.game.state !== 'completed' ? (
               <Link className="btn btn--primary" to="/upload">
                 Upload more contacts

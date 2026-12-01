@@ -994,6 +994,127 @@ input[aria-invalid='true'] {
   font: 400 0.75rem var(--font-body);
   color: var(--c-muted);
 }
+
+/* ---- InfoTip: a "?" button with an explanation panel (hover, keyboard focus or tap) ---- */
+.infotip {
+  position: relative;
+  display: inline-block;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+.infotip__btn {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 1px solid var(--c-line);
+  border-radius: 50%;
+  background: var(--c-panel2);
+  color: var(--c-muted);
+  font: 700 0.65rem/1 var(--font-body);
+  letter-spacing: 0;
+  text-transform: none;
+  cursor: help;
+  transition:
+    color 0.12s,
+    border-color 0.12s,
+    background-color 0.12s;
+}
+.infotip__btn:hover,
+.infotip--open .infotip__btn {
+  border-color: var(--c-accent);
+  background: rgba(var(--c-accent-rgb), 0.25);
+  color: var(--c-accent);
+}
+.infotip__btn:focus-visible {
+  outline: 2px solid var(--c-focus);
+  outline-offset: 2px;
+}
+.infotip__pop {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 8px);
+  left: -8px;
+  width: min(260px, 80vw);
+  padding: 8px 10px;
+  border: 1px solid var(--c-accent);
+  border-radius: var(--radius);
+  background: var(--c-panel2);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+  color: var(--c-text);
+  font: 400 0.82rem/1.45 var(--font-body);
+  letter-spacing: 0;
+  text-transform: none;
+  text-align: left;
+  white-space: normal;
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(-3px);
+  transition:
+    opacity 0.12s,
+    transform 0.12s,
+    visibility 0.12s;
+  pointer-events: none;
+}
+.infotip--open .infotip__pop,
+.infotip__btn:focus-visible + .infotip__pop {
+  visibility: visible;
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+@media (hover: hover) {
+  .infotip:hover .infotip__pop {
+    visibility: visible;
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .infotip__btn,
+  .infotip__pop {
+    transition: none;
+  }
+}
+/* In the two-column counters grid the panel hangs from the whole box and spans both columns:
+   left-column boxes open to the right, right-column boxes to the left, so it never leaves the screen. */
+.counter {
+  position: relative;
+}
+.counter .infotip {
+  position: static;
+  flex: none;
+  margin-left: 0;
+}
+/* The "?" sits in the box's top-right corner, so long labels wrap without pushing it around. */
+.counter dt:has(.infotip) {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+}
+.counter .infotip__pop {
+  left: -1px;
+  width: calc(200% + 8px + 2px);
+}
+.counters > .counter:nth-child(even) .infotip__pop {
+  left: auto;
+  right: -1px;
+}
+/* Elsewhere (score card, headings) the panel spans the host element's full width. */
+.infotip-host {
+  position: relative;
+}
+.infotip-host .infotip {
+  position: static;
+}
+.infotip-host .infotip__pop {
+  left: 0;
+  right: 0;
+  width: auto;
+}
 .pagehead {
   display: flex;
   justify-content: space-between;

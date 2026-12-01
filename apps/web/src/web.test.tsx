@@ -7,8 +7,33 @@ import { buildPreview, type ParsedFile } from './features/upload/importer.js';
 import { RulesChangedNotice, RulesSummary, describeRulesChange } from './components/Rules.js';
 import { SquareActivityPanel } from './components/Activity.js';
 import { forgetKey, isRemembered, loadRememberedKey, rememberKey } from './lib/remembered-key.js';
+import { InfoTip } from './components/InfoTip.js';
 
 afterEach(cleanup);
+
+describe('InfoTip', () => {
+  it('describes its button for screen readers, opens on tap and closes on Escape or a tap elsewhere', () => {
+    render(
+      <p>
+        Hits <InfoTip label="Hits">Shots that landed on a machine.</InfoTip>
+        <button type="button">elsewhere</button>
+      </p>,
+    );
+    const btn = screen.getByRole('button', { name: 'About Hits' });
+    const tip = document.getElementById(btn.getAttribute('aria-describedby')!);
+    expect(tip?.getAttribute('role')).toBe('tooltip');
+    expect(tip?.textContent).toBe('Shots that landed on a machine.');
+    const expanded = () => btn.getAttribute('aria-expanded');
+    expect(expanded()).toBe('false');
+    fireEvent.click(btn);
+    expect(expanded()).toBe('true');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(expanded()).toBe('false');
+    fireEvent.click(btn);
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'elsewhere' }));
+    expect(expanded()).toBe('false');
+  });
+});
 
 const game = (id: string): GameDetail => ({
   id,
