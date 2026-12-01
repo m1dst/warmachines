@@ -7,7 +7,7 @@ import { main as adminMain, parseBandsArg, parseCallsignArg, parseGameIdArg, par
 import { dropStatements } from '../restore.js';
 import { manifestPathFor } from '../backup.js';
 import { DEFAULT_RULES } from '@war-machines/game-engine';
-import { waitForVersion } from '../lib/smoke.js';
+import { pollVersion, waitForVersion } from '../lib/smoke.js';
 
 describe('lit / sql escaping', () => {
   it('doubles single quotes and wraps strings', () => {
@@ -190,5 +190,30 @@ describe('waitForVersion', () => {
     const f = fake(['1.0.54']);
     await expect(waitForVersion('https://x', '1.0.55', 10_000, f.opts)).resolves.toBe('1.0.54');
     expect(f.reads()).toBe(5); // 10 s at one read per 2 s
+  });
+});
+
+describe('pollVersion (the Version smoke check)', () => {
+  const site = (answers: string[]) => {
+    let t = 0;
+    let i = 0;
+    const fetchImpl = (async () => {
+      const a = answers[Math.min(i++, answers.length - 1)]!;
+      if (a === 'error') throw new Error('unreachable');
+      return new Response(JSON.stringify({ version: a, build: `b-${a}`, engineVersion: '1.0.0' }), { status: 200 });
+    }) as typeof fetch;
+    return { opts: { fetchImpl, intervalMs: 2000, sleep: async (ms: number) => void (t += ms), now: () => t }, reads: () => i };
+  };
+
+  it('keeps asking until the new version answers (deploy run 46727140810 got the old one once)', async () => {
+    const s = site(['1.0.59', 'error', '1.0.59', '1.0.60']);
+    await expect(pollVersion('https://x', '1.0.60', s.opts)).resolves.toMatchObject({ version: '1.0.60', build: 'b-1.0.60' });
+    expect(s.reads()).toBe(4);
+  });
+
+  it('fails with the last version seen when the new one never appears', async () => {
+    const s = site(['1.0.59']);
+    await expect(pollVersion('https://x', '1.0.60', { ...s.opts, versionWaitMs: 10_000 })).rejects.toThrow('expected 1.0.60, still got 1.0.59 after 10 s');
+    expect(s.reads()).toBe(6); // reads at 0, 2, 4, 6, 8 and 10 s
   });
 });

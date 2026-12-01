@@ -79,7 +79,47 @@ export async function waitForVersion(base: string, version: string, timeoutMs = 
   return lastSeen;
 }
 
-export async function runSmoke(base: string, expect: { clubName?: string; version?: string } = {}): Promise<SmokeResult[]> {
+export interface PollVersionOptions {
+  /** How long the Version check keeps asking for the expected version (default 60 s). */
+  versionWaitMs?: number;
+  /** Delay between version reads in ms (default 2000). */
+  intervalMs?: number;
+  /** For tests. */
+  fetchImpl?: typeof fetch;
+  sleep?: (ms: number) => Promise<void>;
+  now?: () => number;
+}
+
+/**
+ * The Version smoke check: asks for `/api/v1/version` until it reports `version`, for up to
+ * `versionWaitMs`. Right after a deploy Cloudflare can still answer from the old version for a
+ * while, even after several new answers in a row (deploy runs 46706360359 and 46727140810), so a
+ * single read is not enough. Fails only if the expected version never appears.
+ */
+export async function pollVersion(base: string, version: string, opts: PollVersionOptions = {}): Promise<Record<string, any>> {
+  const doFetch = opts.fetchImpl ?? fetch;
+  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const now = opts.now ?? Date.now;
+  const waitMs = opts.versionWaitMs ?? 60_000;
+  const until = now() + waitMs;
+  let last: string;
+  for (;;) {
+    try {
+      const r = await doFetch(`${base}/api/v1/version`, { headers: { 'Cache-Control': 'no-cache' }, redirect: 'manual' });
+      if (r.ok) {
+        const json = (await r.json()) as Record<string, any>;
+        if (json.version === version) return json;
+        last = String(json.version);
+      } else last = `HTTP ${r.status}`;
+    } catch (e) {
+      last = e instanceof Error ? e.message : String(e);
+    }
+    if (now() >= until) throw new Error(`expected ${version}, still got ${last} after ${Math.round(waitMs / 1000)} s`);
+    await sleep(opts.intervalMs ?? 2000);
+  }
+}
+
+export async function runSmoke(base: string, expect: { clubName?: string; version?: string } = {}, opts: PollVersionOptions = {}): Promise<SmokeResult[]> {
   const results: SmokeResult[] = [];
   const check = async (name: string, fn: () => Promise<string>) => {
     try {
@@ -100,8 +140,7 @@ export async function runSmoke(base: string, expect: { clubName?: string; versio
     return `database ${json.database}`;
   });
   await check('Version', async () => {
-    const { json } = await getJson('/api/v1/version');
-    if (expect.version && json.version !== expect.version) throw new Error(`expected ${expect.version}, got ${json.version}`);
+    const json = expect.version ? await pollVersion(base, expect.version, opts) : (await getJson('/api/v1/version')).json;
     return `v${json.version} build ${json.build}, engine ${json.engineVersion}`;
   });
   await check('Public config', async () => {
