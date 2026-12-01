@@ -246,6 +246,35 @@ export function MyBoard() {
   );
 }
 
+/** Inline text with an explanation that opens while the mouse is over the text (or via its "?"). */
+function Explained({ label, info, children }: { label: string; info: ReactNode; children: ReactNode }) {
+  return (
+    <span className="explained">
+      {children}
+      <InfoTip label={label} floating>
+        {info}
+      </InfoTip>
+    </span>
+  );
+}
+
+/** What a game's state means for players, with the grace-period end date where it matters. */
+function stateInfo(g: GameSummary): string {
+  switch (g.state) {
+    case 'scheduled':
+      return 'This month has not started yet. Contacts count from the start of the month (UTC).';
+    case 'active':
+      return 'This month is running. Contacts made during it count, and uploads are open.';
+    case 'closed':
+      return `This month has ended, but uploads are still accepted until ${utc(g.submissionClosesAt)} (grace period), so the standings can still change.`;
+    case 'completed':
+      return 'Finalised: uploads are closed and the standings are final.';
+  }
+}
+
+const FLEET_REVEALED_INFO =
+  'The hidden fleet has been published for this month. Open the month to see where the machines were and to check that the fleet was not moved during the month.';
+
 /** A leaderboard column header with an explanation (floating: the table scrolls sideways on phones). */
 function ColHead({ label, num, info }: { label: string; num?: boolean; info?: ReactNode }) {
   return (
@@ -391,8 +420,18 @@ export function History() {
                 <Link to={`/history/${g.id}`}>{g.name}</Link>
               </h2>
               <p className="small">
-                <span className={`tag${g.state === 'completed' ? '' : ' tag--amber'}`}>{g.state}</span> {plural(g.playerCount, 'operator')}
-                {g.fleetRevealed ? ' · fleet revealed' : ''}
+                <Explained label={`the ${g.state} state`} info={stateInfo(g)}>
+                  <span className={`tag${g.state === 'completed' ? '' : ' tag--amber'}`}>{g.state}</span>
+                </Explained>{' '}
+                {plural(g.playerCount, 'operator')}
+                {g.fleetRevealed ? (
+                  <>
+                    {' · '}
+                    <Explained label="fleet revealed" info={FLEET_REVEALED_INFO}>
+                      fleet revealed
+                    </Explained>
+                  </>
+                ) : null}
               </p>
             </li>
           ))}
@@ -429,8 +468,35 @@ export function HistoryGame({ id }: { id: string }) {
     <section>
       <h1 tabIndex={-1}>{g.name}</h1>
       <p className="muted">
-        {utc(g.startsAt, false)} – {utc(g.endsAt, false)} · state <strong>{g.state}</strong> · rules v{g.rules.rulesVersion}, engine v{g.engineVersion} · fleet{' '}
-        {g.rules.fleet.map((m) => m.length).join('/')} · region {g.rules.region.id}
+        {utc(g.startsAt, false)} – {utc(g.endsAt, false)} ·{' '}
+        <Explained label="the state" info={stateInfo(g)}>
+          state <strong>{g.state}</strong>
+        </Explained>{' '}
+        ·{' '}
+        <Explained
+          label="the rules version"
+          info="The version of the rule set used for this month. Any changes the organiser made while it ran are listed below."
+        >
+          rules v{g.rules.rulesVersion}
+        </Explained>
+        ,{' '}
+        <Explained
+          label="the engine version"
+          info="The version of the scoring engine that computed these results. It is recorded so a finished month can be recomputed exactly the same way later."
+        >
+          engine v{g.engineVersion}
+        </Explained>{' '}
+        ·{' '}
+        <Explained label="the fleet" info="The size of each machine in this month's hidden fleet, in squares.">
+          fleet {g.rules.fleet.map((m) => m.length).join('/')}
+        </Explained>{' '}
+        ·{' '}
+        <Explained
+          label="the region"
+          info={`The battlefield: ${g.rules.region.name}, ${g.rules.region.cols}×${g.rules.region.rows} Maidenhead squares. ${g.rules.region.id} is its map identifier.`}
+        >
+          region {g.rules.region.id}
+        </Explained>
       </p>
       <RulesChangedNotice game={g} />
       <RulesSummary game={g} heading="What counted" />
@@ -443,6 +509,10 @@ export function HistoryGame({ id }: { id: string }) {
               : verified
                 ? 'Fleet verified ✓ - recomputed from the revealed seed and matching the commitment published when the game started.'
                 : 'Fleet verification failed.'}
+            <InfoTip label="fleet verification" floating>
+              When the month started, a fingerprint of the secret fleet (a SHA-256 commitment) was published. Your browser has now rebuilt the fleet from the
+              revealed seed and compared it with that fingerprint. A match proves the fleet was not moved during the month.
+            </InfoTip>
           </p>
         </>
       ) : (

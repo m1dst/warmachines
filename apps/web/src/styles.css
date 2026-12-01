@@ -1077,14 +1077,30 @@ input[aria-invalid='true'] {
   }
   .counter:hover .infotip__btn,
   .infotip-host:hover .infotip__btn,
-  th:hover .infotip__btn {
+  th:hover .infotip__btn,
+  .explained:hover .infotip__btn,
+  .notice:hover > .infotip .infotip__btn {
     border-color: var(--c-accent);
     color: var(--c-accent);
   }
   .counter:has(.infotip),
   .infotip-host,
-  th:has(.infotip) {
+  th:has(.infotip),
+  .explained {
     cursor: help;
+  }
+}
+/* Inline explained text (history pages): keep the "?" with its words and hint at the tooltip. */
+.explained {
+  white-space: nowrap;
+}
+.explained .infotip {
+  margin-left: 4px;
+}
+@media (hover: hover) {
+  .explained:hover {
+    text-decoration: underline dotted;
+    text-underline-offset: 3px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
