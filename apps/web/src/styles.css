@@ -736,8 +736,11 @@ input[aria-invalid='true'] {
 }
 /* Hover or keyboard focus: the locator fills the square, centred, over a faded symbol. The cell
    is a size container so the text scales with the cell (4 mono characters ~ 2.4em wide). */
-.board:not(.board--compact) .cell {
+.cell {
   container-type: inline-size;
+}
+.board--compact .cell__locator {
+  font-size: 0.6rem;
 }
 .cell:hover .cell__locator,
 .cell:focus-visible .cell__locator {
