@@ -654,7 +654,8 @@ input[aria-invalid='true'] {
   stroke-linecap: round;
 }
 /* ---- Live heatmap (ADR-0017): a glow under the cells, plus a station count in each cell so the
-   heat is never shown by colour alone. Radar green keeps it apart from amber hits and red kills. ---- */
+   heat is never shown by colour alone. Green -> yellow -> orange -> red; the middle level is lemon,
+   not amber, so it is not mistaken for an amber hit square. ---- */
 .board__heat {
   position: absolute;
   inset: 0;
