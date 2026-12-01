@@ -36,26 +36,47 @@ export async function waitForHealthy(base: string, timeoutMs = 120_000): Promise
   return false;
 }
 
+export interface WaitForVersionOptions {
+  /** Consecutive reads that must report `version` (default 3). */
+  stableReads?: number;
+  /** Delay between reads in ms (default 2000). */
+  intervalMs?: number;
+  /** For tests. */
+  fetchImpl?: typeof fetch;
+  sleep?: (ms: number) => Promise<void>;
+  now?: () => number;
+}
+
 /**
  * Waits until the site reports `version` (a new deployment takes a few seconds to replace the old
- * one everywhere). Returns the last version seen, so a timeout can be reported precisely.
+ * one everywhere). Cloudflare rolls a version out across its servers over a few seconds, so one
+ * matching answer can still be followed by an old one (deploy run 46706360359): the version must be
+ * seen `stableReads` times in a row, and any other answer starts the count again. Returns the last
+ * version seen, so a timeout can be reported precisely.
  */
-export async function waitForVersion(base: string, version: string, timeoutMs = 90_000): Promise<string | null> {
-  const until = Date.now() + timeoutMs;
-  let seen: string | null = null;
-  while (Date.now() < until) {
+export async function waitForVersion(base: string, version: string, timeoutMs = 90_000, opts: WaitForVersionOptions = {}): Promise<string | null> {
+  const stableReads = opts.stableReads ?? 3;
+  const intervalMs = opts.intervalMs ?? 2000;
+  const doFetch = opts.fetchImpl ?? fetch;
+  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const now = opts.now ?? Date.now;
+  const until = now() + timeoutMs;
+  let lastSeen: string | null = null;
+  let streak = 0;
+  while (now() < until) {
+    let current: string | null = null;
     try {
-      const r = await fetch(`${base}/api/v1/version`, { headers: { 'Cache-Control': 'no-cache' } });
-      if (r.ok) {
-        seen = ((await r.json()) as { version?: string }).version ?? null;
-        if (seen === version) return seen;
-      }
+      const r = await doFetch(`${base}/api/v1/version`, { headers: { 'Cache-Control': 'no-cache' } });
+      if (r.ok) current = ((await r.json()) as { version?: string }).version ?? null;
     } catch {
       /* not yet reachable */
     }
-    await new Promise((r) => setTimeout(r, 3000));
+    if (current !== null) lastSeen = current;
+    streak = current === version ? streak + 1 : 0;
+    if (streak >= stableReads) return current;
+    await sleep(intervalMs);
   }
-  return seen;
+  return lastSeen;
 }
 
 export async function runSmoke(base: string, expect: { clubName?: string; version?: string } = {}): Promise<SmokeResult[]> {

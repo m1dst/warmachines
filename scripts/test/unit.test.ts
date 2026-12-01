@@ -7,6 +7,7 @@ import { main as adminMain, parseBandsArg, parseCallsignArg, parseGameIdArg, par
 import { dropStatements } from '../restore.js';
 import { manifestPathFor } from '../backup.js';
 import { DEFAULT_RULES } from '@war-machines/game-engine';
+import { waitForVersion } from '../lib/smoke.js';
 
 describe('lit / sql escaping', () => {
   it('doubles single quotes and wraps strings', () => {
@@ -151,5 +152,43 @@ describe('restore / backup helpers', () => {
   it('renders tables', () => {
     expect(table([])).toBe('(none)');
     expect(table([{ a: 1, b: null }])).toContain('—');
+  });
+});
+
+describe('waitForVersion', () => {
+  /** Fake site answering `/api/v1/version` from a script of answers (a version, or 'error'), with a fake clock. */
+  const fake = (answers: string[]) => {
+    let t = 0;
+    let i = 0;
+    const fetchImpl = (async () => {
+      const a = answers[Math.min(i++, answers.length - 1)]!;
+      if (a === 'error') throw new Error('unreachable');
+      return new Response(JSON.stringify({ version: a }), { status: 200 });
+    }) as typeof fetch;
+    return {
+      opts: { fetchImpl, intervalMs: 2000, sleep: async (ms: number) => void (t += ms), now: () => t },
+      reads: () => i,
+    };
+  };
+
+  it('needs the new version three times in a row (a rollout can still answer with the old one)', async () => {
+    // Deploy run 46706360359: new, then old again from another server, then new everywhere.
+    const f = fake(['1.0.55', '1.0.54', '1.0.55', '1.0.55', '1.0.55']);
+    await expect(waitForVersion('https://x', '1.0.55', 90_000, f.opts)).resolves.toBe('1.0.55');
+    expect(f.reads()).toBe(5);
+  });
+
+  it('counts errors as breaks in the streak and keeps the last real version for reporting', async () => {
+    const f = fake(['1.0.55', 'error', '1.0.55', '1.0.55', '1.0.55']);
+    await expect(waitForVersion('https://x', '1.0.55', 90_000, f.opts)).resolves.toBe('1.0.55');
+    expect(f.reads()).toBe(5);
+    const stuck = fake(['1.0.54', 'error']);
+    await expect(waitForVersion('https://x', '1.0.55', 10_000, stuck.opts)).resolves.toBe('1.0.54');
+  });
+
+  it('gives up after the timeout with the version still being served', async () => {
+    const f = fake(['1.0.54']);
+    await expect(waitForVersion('https://x', '1.0.55', 10_000, f.opts)).resolves.toBe('1.0.54');
+    expect(f.reads()).toBe(5); // 10 s at one read per 2 s
   });
 });
