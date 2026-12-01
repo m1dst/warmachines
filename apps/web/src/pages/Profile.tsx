@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { ImportStatus, KeyIssuedResponse } from '@war-machines/shared';
 import { errorText, get, post } from '../lib/api.js';
 import { useApp } from '../lib/app-state.js';
@@ -6,6 +6,22 @@ import { utc } from '../lib/format.js';
 import { Link, useRouter } from '../lib/router.js';
 import { KeyDialog } from '../components/KeyDialog.js';
 import { forgetKey, isRemembered } from '../lib/remembered-key.js';
+import { ColumnHeader, InfoTip } from '../components/InfoTip.js';
+
+/** One account detail; hovering anywhere on the row shows its explanation. */
+function Detail({ label, info, children }: { label: string; info: string; children: ReactNode }) {
+  return (
+    <div data-tip-host="">
+      <dt>
+        {label}
+        <InfoTip label={label} floating>
+          {info}
+        </InfoTip>
+      </dt>
+      <dd>{children}</dd>
+    </div>
+  );
+}
 
 export function Profile() {
   const { principal, setPrincipal } = useApp();
@@ -58,18 +74,24 @@ export function Profile() {
     <section className="narrow">
       <h1 tabIndex={-1}>Profile</h1>
       <dl className="details">
-        <div>
-          <dt>Callsign</dt>
-          <dd className="mono">{principal.callsign}</dd>
-        </div>
-        <div>
-          <dt>Approved aliases</dt>
-          <dd>{principal.aliases.length ? principal.aliases.join(', ') : 'None - ask your organiser to link contest or special-event callsigns'}</dd>
-        </div>
-        <div>
-          <dt>This session expires</dt>
-          <dd>{utc(principal.sessionExpiresAt)}</dd>
-        </div>
+        <Detail
+          label="Callsign"
+          info="Your account callsign. Contacts in your log count when STATION_CALLSIGN or OPERATOR is this callsign (portable suffixes such as /P are fine)."
+        >
+          <span className="mono">{principal.callsign}</span>
+        </Detail>
+        <Detail
+          label="Approved aliases"
+          info="Other callsigns the organiser has linked to your account, such as a contest or special-event call you operate alone. Contacts logged under them count for you."
+        >
+          {principal.aliases.length ? principal.aliases.join(', ') : 'None - ask your organiser to link contest or special-event callsigns'}
+        </Detail>
+        <Detail
+          label="This session expires"
+          info="When this browser will ask for your access key again. Sessions last 30 days; if your key is remembered on this device you are signed in again automatically."
+        >
+          {utc(principal.sessionExpiresAt)}
+        </Detail>
       </dl>
       {message ? (
         <p className="notice notice--ok" role="status">
@@ -92,19 +114,22 @@ export function Profile() {
           <table className="table">
             <thead>
               <tr>
-                <th scope="col">When</th>
-                <th scope="col">File</th>
-                <th scope="col">Mode</th>
-                <th scope="col" className="num">
-                  New
-                </th>
-                <th scope="col" className="num">
-                  Duplicates
-                </th>
-                <th scope="col" className="num">
-                  Rejected
-                </th>
-                <th scope="col">Status</th>
+                <ColumnHeader label="When" info="When the upload started (UTC)." />
+                <ColumnHeader
+                  label="File"
+                  info="The name of the log file you uploaded. The file itself never leaves your browser; only the contacts that count are sent."
+                />
+                <ColumnHeader
+                  label="Mode"
+                  info="Add merged the file with your earlier uploads. Correction replaced all your contacts for a month with the file; the number removed is shown."
+                />
+                <ColumnHeader label="New" num info="Contacts the server had not seen before." />
+                <ColumnHeader label="Duplicates" num info="Contacts already received from an earlier upload. They are skipped, so nothing is counted twice." />
+                <ColumnHeader label="Rejected" num info="Records the server refused after its own checks, for example a contact logged by another station." />
+                <ColumnHeader
+                  label="Status"
+                  info="Complete, or incomplete if the upload stopped part-way (the numbers show batches received). Contacts that arrived are kept; upload the file again to send the rest."
+                />
               </tr>
             </thead>
             <tbody>
@@ -124,7 +149,14 @@ export function Profile() {
         </div>
       )}
 
-      <h2 className="h3">Security</h2>
+      <h2 className="h3">
+        Security
+        <InfoTip label="the security options" floating>
+          Issue a new access key if yours may have been seen by someone else: the old key stops working at once and your other devices are signed out. Sign out
+          ends this browser&apos;s session and forgets a remembered key here; Sign out on all devices ends every session, everywhere. Your access key itself
+          stays valid.
+        </InfoTip>
+      </h2>
       <div className="row">
         <button type="button" className="btn" onClick={() => void act(async () => setRotated(await post<KeyIssuedResponse>('/auth/rotate-key', {})))}>
           Issue a new access key
@@ -153,7 +185,14 @@ export function Profile() {
         </p>
       ) : null}
 
-      <h2 className="h3">Your data</h2>
+      <h2 className="h3">
+        Your data
+        <InfoTip label="your data" floating>
+          Download gives you everything this site holds about you as a JSON file: your account, aliases, uploaded contacts, upload history and results (never
+          your access key). Request deletion asks the organiser to remove your contacts and credentials; finished months then show you as &quot;Deleted
+          player&quot;.
+        </InfoTip>
+      </h2>
       <div className="row">
         <a className="btn" href="/api/v1/me/export" download>
           Download my data (JSON)

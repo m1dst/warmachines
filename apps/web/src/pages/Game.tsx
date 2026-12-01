@@ -8,7 +8,7 @@ import { Link, useRouter } from '../lib/router.js';
 import { Board, Legend } from '../components/Board.js';
 import { NextMonthRules, RulesChangedNotice, RulesSummary } from '../components/Rules.js';
 import { MachineIcon } from '../components/Art.js';
-import { Explained, InfoTip } from '../components/InfoTip.js';
+import { ColumnHeader, Explained, InfoTip } from '../components/InfoTip.js';
 import { UploadFlow } from '../features/upload/UploadFlow.js';
 
 function useFetch<T>(path: string | null, deps: unknown[] = []): { data: T | null; error: unknown; loading: boolean; reload: () => void } {
@@ -263,20 +263,6 @@ function stateInfo(g: GameSummary): string {
 const FLEET_REVEALED_INFO =
   'The hidden fleet has been published for this month. Open the month to see where the machines were and to check that the fleet was not moved during the month.';
 
-/** A leaderboard column header with an explanation (floating: the table scrolls sideways on phones). */
-function ColHead({ label, num, info }: { label: string; num?: boolean; info?: ReactNode }) {
-  return (
-    <th scope="col" className={num ? 'num' : undefined}>
-      {label}
-      {info ? (
-        <InfoTip label={label} floating>
-          {info}
-        </InfoTip>
-      ) : null}
-    </th>
-  );
-}
-
 function LeaderboardTable({ lb, scoring }: { lb: LeaderboardResponse; scoring?: GameRules['scoring'] }) {
   if (lb.entries.length === 0) return <p className="muted">No scores yet for {lb.game.name}. Be the first to upload!</p>;
   return (
@@ -288,12 +274,12 @@ function LeaderboardTable({ lb, scoring }: { lb: LeaderboardResponse; scoring?: 
         </caption>
         <thead>
           <tr>
-            <ColHead
+            <ColumnHeader
               label="Rank"
               info="Place this month, by points. Ties are decided by machines destroyed, then hits, then fewer QSOs needed to reach the final score, then the earlier last scoring contact. Exact ties share a rank."
             />
-            <ColHead label="Callsign" />
-            <ColHead
+            <ColumnHeader label="Callsign" />
+            <ColumnHeader
               label="Points"
               num
               info={
@@ -302,11 +288,11 @@ function LeaderboardTable({ lb, scoring }: { lb: LeaderboardResponse; scoring?: 
                   : "Points for each hit, plus a bonus for each machine destroyed. The month's rules give the exact values."
               }
             />
-            <ColHead label="Shots" num info="Different squares the operator has fired at. Each new square is one shot." />
-            <ColHead label="Hits" num info="Shots that landed on a square hiding part of an enemy machine." />
-            <ColHead label="Destroyed" num info="Machines with every one of their squares hit." />
-            <ColHead label="QSOs" num info="Contacts used so far: the operator's earliest counting contacts of the month, up to the month's allowance." />
-            <ColHead
+            <ColumnHeader label="Shots" num info="Different squares the operator has fired at. Each new square is one shot." />
+            <ColumnHeader label="Hits" num info="Shots that landed on a square hiding part of an enemy machine." />
+            <ColumnHeader label="Destroyed" num info="Machines with every one of their squares hit." />
+            <ColumnHeader label="QSOs" num info="Contacts used so far: the operator's earliest counting contacts of the month, up to the month's allowance." />
+            <ColumnHeader
               label="Achievements"
               info="Badges for milestones: the first machine destroyed, three machines destroyed, and the entire fleet destroyed."
             />

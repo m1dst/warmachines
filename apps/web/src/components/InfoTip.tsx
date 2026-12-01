@@ -130,3 +130,17 @@ export function Explained({ label, info, children }: { label: string; info: Reac
     </span>
   );
 }
+
+/** A table column header with an explanation (floating: tables scroll sideways on phones). */
+export function ColumnHeader({ label, num, info }: { label: string; num?: boolean; info?: ReactNode }) {
+  return (
+    <th scope="col" className={num ? 'num' : undefined}>
+      {label}
+      {info ? (
+        <InfoTip label={label} floating>
+          {info}
+        </InfoTip>
+      ) : null}
+    </th>
+  );
+}

@@ -1084,14 +1084,18 @@ input[aria-invalid='true'] {
   .infotip-host:hover .infotip__btn,
   th:hover .infotip__btn,
   .explained:hover .infotip__btn,
-  .notice:hover > .infotip .infotip__btn {
+  .notice:hover > .infotip .infotip__btn,
+  [data-tip-host]:hover .infotip__btn,
+  :is(h2, h3, legend):hover > .infotip .infotip__btn {
     border-color: var(--c-accent);
     color: var(--c-accent);
   }
   .counter:has(.infotip),
   .infotip-host,
   th:has(.infotip),
-  .explained {
+  .explained,
+  [data-tip-host],
+  :is(h2, h3, legend):has(> .infotip) {
     cursor: help;
   }
 }
