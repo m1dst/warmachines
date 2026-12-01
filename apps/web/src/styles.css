@@ -613,8 +613,9 @@ input[aria-invalid='true'] {
   color: var(--c-text);
   cursor: pointer;
 }
+/* A tint over the cell (not a background) so hover keeps the miss/hit/destroyed colour. */
 .cell:hover {
-  background: rgba(var(--c-accent-rgb), 0.14);
+  box-shadow: inset 0 0 0 100vmax rgba(var(--c-accent-rgb), 0.14);
 }
 .cell--blocked {
   background-image: repeating-linear-gradient(45deg, rgba(120, 160, 190, 0.22) 0 2px, transparent 2px 7px);
@@ -662,27 +663,34 @@ input[aria-invalid='true'] {
   grid-template-rows: repeat(var(--rows), 1fr);
   pointer-events: none;
 }
+/* Traffic-light ramp: green (quiet) -> yellow -> orange -> red (busiest). */
 .heat--1 {
-  --heat: 0.24;
+  --heat: 0.3;
+  --heat-rgb: var(--c-radar-rgb);
 }
 .heat--2 {
-  --heat: 0.38;
+  --heat: 0.5;
+  --heat-rgb: var(--c-radar-rgb);
 }
 .heat--3 {
-  --heat: 0.53;
+  /* Lemon rather than amber, so mid-level heat is not mistaken for an amber hit square. */
+  --heat: 0.78;
+  --heat-rgb: 245, 235, 60;
 }
 .heat--4 {
-  --heat: 0.68;
+  --heat: 0.65;
+  --heat-rgb: 242, 120, 40;
 }
 .heat--5 {
-  --heat: 0.86;
+  --heat: 0.75;
+  --heat-rgb: 255, 70, 60;
 }
 .board__heat > [class*='heat--'],
 .heat-legend__swatch {
   background: radial-gradient(
     circle at center,
-    rgba(var(--c-radar-rgb), calc(var(--heat, 0) * 0.95)) 0%,
-    rgba(var(--c-radar-rgb), calc(var(--heat, 0) * 0.5)) 75%
+    rgba(var(--heat-rgb, var(--c-radar-rgb)), calc(var(--heat, 0) * 0.95)) 0%,
+    rgba(var(--heat-rgb, var(--c-radar-rgb)), calc(var(--heat, 0) * 0.5)) 75%
   );
 }
 .board__heat > .heat--0 {
@@ -708,14 +716,15 @@ input[aria-invalid='true'] {
 /* Maidenhead square, bottom-left; quieter than the live count so it reads as a reference label. */
 .cell__locator {
   position: absolute;
-  bottom: 1px;
-  left: 2px;
-  font: 600 0.58rem/1 var(--font-mono);
+  bottom: 2px;
+  left: 3px;
+  font: 700 0.7rem/1 var(--font-mono);
   color: var(--c-radar-ink);
-  opacity: 0.7;
+  opacity: 0.85;
   text-shadow:
     0 0 2px #000,
-    0 0 2px #000;
+    0 0 2px #000,
+    0 0 3px #000;
   pointer-events: none;
 }
 /* Phone-width cells are ~30px: the label would cover the cell's symbol. Tapping still shows it. */
@@ -723,6 +732,28 @@ input[aria-invalid='true'] {
   .cell__locator {
     display: none;
   }
+}
+/* Hover or keyboard focus: the locator fills the square, centred, over a faded symbol. The cell
+   is a size container so the text scales with the cell (4 mono characters ~ 2.4em wide). */
+.board:not(.board--compact) .cell {
+  container-type: inline-size;
+}
+.cell:hover .cell__locator,
+.cell:focus-visible .cell__locator {
+  display: flex;
+  inset: 0;
+  align-items: center;
+  justify-content: center;
+  font-size: 32cqi;
+  opacity: 1;
+  color: #e6ffef;
+  text-shadow:
+    0 0 3px #000,
+    0 0 6px #000;
+}
+.cell:hover > svg,
+.cell:focus-visible > svg {
+  opacity: 0.25;
 }
 .live-status {
   display: flex;
