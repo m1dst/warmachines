@@ -1000,41 +1000,39 @@ input[aria-invalid='true'] {
   color: var(--c-muted);
 }
 
-/* ---- InfoTip: a "?" button with an explanation panel (hover, keyboard focus or tap) ---- */
-.infotip {
+/* ---- InfoTip: an explanation panel for the element it sits in (hover, keyboard focus or tap) ----
+   There is no visible badge: the button is transparent and stretched over the whole element being
+   explained (its host), so tapping anywhere on it opens the panel and keyboard focus outlines it. */
+.counter:has(.infotip),
+.infotip-host,
+th:has(.infotip),
+.explained,
+[data-tip-host],
+:is(h2, h3, legend, p):has(> .infotip) {
   position: relative;
-  display: inline-block;
-  margin-left: 6px;
-  vertical-align: middle;
+}
+.infotip {
+  position: static;
 }
 .infotip__btn {
-  display: inline-grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
   padding: 0;
-  border: 1px solid var(--c-line);
-  border-radius: 50%;
-  background: var(--c-panel2);
-  color: var(--c-muted);
-  font: 700 0.65rem/1 var(--font-body);
-  letter-spacing: 0;
-  text-transform: none;
+  margin: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: transparent;
+  font-size: 0;
   cursor: help;
-  transition:
-    color 0.12s,
-    border-color 0.12s,
-    background-color 0.12s;
 }
-.infotip__btn:hover,
-.infotip--open .infotip__btn {
-  border-color: var(--c-accent);
-  background: rgba(var(--c-accent-rgb), 0.25);
-  color: var(--c-accent);
-}
+/* Drawn just inside the host, so scrolling containers (the leaderboard table) cannot clip it. */
 .infotip__btn:focus-visible {
   outline: 2px solid var(--c-focus);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 .infotip__pop {
   position: absolute;
@@ -1080,31 +1078,18 @@ input[aria-invalid='true'] {
     transform: none;
     pointer-events: auto;
   }
-  .counter:hover .infotip__btn,
-  .infotip-host:hover .infotip__btn,
-  th:hover .infotip__btn,
-  .explained:hover .infotip__btn,
-  .notice:hover > .infotip .infotip__btn,
-  [data-tip-host]:hover .infotip__btn,
-  :is(h2, h3, legend):hover > .infotip .infotip__btn {
-    border-color: var(--c-accent);
-    color: var(--c-accent);
-  }
   .counter:has(.infotip),
   .infotip-host,
   th:has(.infotip),
   .explained,
   [data-tip-host],
-  :is(h2, h3, legend):has(> .infotip) {
+  :is(h2, h3, legend, p):has(> .infotip) {
     cursor: help;
   }
 }
-/* Inline explained text (history pages): keep the "?" with its words and hint at the tooltip. */
+/* Inline explained text: kept on one line and underlined on hover to hint at the tooltip. */
 .explained {
   white-space: nowrap;
-}
-.explained .infotip {
-  margin-left: 4px;
 }
 @media (hover: hover) {
   .explained:hover {
@@ -1113,7 +1098,6 @@ input[aria-invalid='true'] {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .infotip__btn,
   .infotip__pop {
     transition: none;
   }
@@ -1122,18 +1106,6 @@ input[aria-invalid='true'] {
    left-column boxes open to the right, right-column boxes to the left, so it never leaves the screen. */
 .counter {
   position: relative;
-}
-.counter .infotip {
-  position: static;
-  flex: none;
-  margin-left: 0;
-}
-/* The "?" sits in the box's top-right corner, so long labels wrap without pushing it around. */
-.counter dt:has(.infotip) {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 6px;
 }
 .counter .infotip__pop {
   left: -1px;
@@ -1158,12 +1130,6 @@ input[aria-invalid='true'] {
   pointer-events: auto;
 }
 /* Elsewhere (score card, headings) the panel spans the host element's full width. */
-.infotip-host {
-  position: relative;
-}
-.infotip-host .infotip {
-  position: static;
-}
 .infotip-host .infotip__pop {
   left: 0;
   right: 0;

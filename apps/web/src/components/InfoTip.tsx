@@ -13,11 +13,11 @@ function focusVisible(el: Element): boolean {
 }
 
 /**
- * An explanation for the element it sits in, with a small "?" button as the visual cue. It shows
- * while the mouse is over that element (the whole stat box or table header, not just the "?"), on
- * keyboard focus of the button, or by tapping the button (touch); tapping elsewhere or Escape
- * closes it. The text is the button's accessible description, so screen readers read it without
- * opening anything.
+ * An explanation for the element it sits in (its host: the stat box, table header, heading or
+ * words). There is no visible badge: the button is transparent and stretched over the host by CSS,
+ * so the tip shows while the mouse is over the host, on keyboard focus (the host is outlined), or by
+ * tapping the host (touch); tapping elsewhere or Escape closes it. The text is the button's
+ * accessible description, so screen readers read it without opening anything.
  *
  * `floating` positions the panel against the viewport (kept on screen, below the button or above it
  * when there is no room), for places that clip overflow such as the scrollable leaderboard table.
@@ -62,9 +62,8 @@ export function InfoTip({ label, children, floating = false }: { label: string; 
     setStyle({ top, left, width });
   }, []);
 
-  // Floating tips open when the mouse is anywhere over the element they explain, not only over the
-  // "?" button: the nearest ancestor marked `data-tip-host` (e.g. a whole stat box), else the parent
-  // (e.g. a table header).
+  // Floating tips open when the mouse is anywhere over the element they explain: the nearest
+  // ancestor marked `data-tip-host` (e.g. a whole stat box), else the parent (e.g. a table header).
   useEffect(() => {
     const el = ref.current;
     const host = floating && el ? (el.closest<HTMLElement>('[data-tip-host]') ?? el.parentElement) : null;
@@ -109,9 +108,7 @@ export function InfoTip({ label, children, floating = false }: { label: string; 
         onKeyDown={(e) => {
           if (e.key === 'Escape') (e.currentTarget as HTMLButtonElement).blur();
         }}
-      >
-        ?
-      </button>
+      />
       <span role="tooltip" id={id} className="infotip__pop" ref={pop} style={floating ? style : undefined}>
         {children}
       </span>
@@ -119,7 +116,7 @@ export function InfoTip({ label, children, floating = false }: { label: string; 
   );
 }
 
-/** Inline text with an explanation that opens while the mouse is over the text (or via its "?"). */
+/** Inline text with an explanation that opens while the mouse is over the text (or on tap/focus). */
 export function Explained({ label, info, children }: { label: string; info: ReactNode; children: ReactNode }) {
   return (
     <span className="explained">

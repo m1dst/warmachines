@@ -34,7 +34,7 @@ describe('InfoTip', () => {
     expect(expanded()).toBe('false');
   });
 
-  it('floating tips show while the mouse is over the element they explain, not only the "?"', () => {
+  it('floating tips show while the mouse is over the element they explain', () => {
     render(
       <table>
         <thead>
