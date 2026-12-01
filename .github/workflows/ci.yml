@@ -30,7 +30,8 @@ jobs:
       - run: npm run lint
       - run: npm run format:check
       - run: npm run typecheck
-      - run: npm run test:unit
+      # Unit tests except the scripts project, which runs in its own job (scripts-tests) in parallel.
+      - run: npx vitest run --project shared --project game-engine --project adif-parser --project web
       - run: npm run test:integration
       - run: npm run build
       - name: Migrations (naming, forward-only since base, fresh apply, FK check)
@@ -46,8 +47,22 @@ jobs:
           PR_BODY: ${{ github.event.pull_request.body }}
       - run: npm audit --audit-level=high
 
+  # The scripts project (admin CLI against isolated local D1) takes ~4 minutes, mostly wrangler
+  # start-ups; running it beside validate shortens the critical path.
+  scripts-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx vitest run --project scripts
+
+  # Runs beside validate rather than after it; Deploy still waits for the whole CI run to pass.
   e2e:
-    needs: validate
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
