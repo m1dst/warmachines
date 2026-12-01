@@ -2,9 +2,10 @@ import { useEffect, useRef, useState, type DragEvent } from 'react';
 import type { GameDetail, ImportMode, PlayerIdentity } from '@war-machines/shared';
 import { errorText, get } from '../../lib/api.js';
 import { useApp } from '../../lib/app-state.js';
-import { REJECTION_LABELS, pct, plural } from '../../lib/format.js';
+import { REJECTION_INFO, REJECTION_LABELS, pct, plural } from '../../lib/format.js';
 import { Link } from '../../lib/router.js';
 import { RulesChangedNotice, locatorText, modesText } from '../../components/Rules.js';
+import { Explained, InfoTip } from '../../components/InfoTip.js';
 import {
   buildPreview,
   newImportToken,
@@ -17,6 +18,34 @@ import {
 } from './importer.js';
 
 type Phase = 'idle' | 'parsing' | 'preview' | 'sending' | 'done' | 'failed';
+
+/** One preview number; hovering anywhere on the box shows its explanation. */
+function PreviewStat({ label, value, info }: { label: string; value: number; info: string }) {
+  return (
+    <div data-tip-host="">
+      <dt>
+        {label}
+        <InfoTip label={label} floating>
+          {info}
+        </InfoTip>
+      </dt>
+      <dd>{value.toLocaleString('en-GB')}</dd>
+    </div>
+  );
+}
+
+/** A rejection reason's short label, with its longer explanation on hover. */
+function RejectionReason({ code }: { code: string }) {
+  const label = REJECTION_LABELS[code] ?? code;
+  const info = REJECTION_INFO[code];
+  return info ? (
+    <Explained label={label} info={info}>
+      {label}
+    </Explained>
+  ) : (
+    <>{label}</>
+  );
+}
 
 export interface UploadFlowProps {
   /** Identity used for the local preview (callsign + approved aliases). */
@@ -161,22 +190,26 @@ export function UploadFlow({ identity, submitLabel, beforeSend, onComplete, disa
           {preview ? (
             <>
               <dl className="stats">
-                <div>
-                  <dt>Records in file</dt>
-                  <dd>{preview.totalRecords.toLocaleString('en-GB')}</dd>
-                </div>
-                <div>
-                  <dt>Mode or band not counted</dt>
-                  <dd>{preview.wrongModeRecords.toLocaleString('en-GB')}</dd>
-                </div>
-                <div>
-                  <dt>Eligible in open month(s)</dt>
-                  <dd>{preview.acceptedInOpenGames.toLocaleString('en-GB')}</dd>
-                </div>
-                <div>
-                  <dt>Outside open months</dt>
-                  <dd>{preview.outsideOpenGames.toLocaleString('en-GB')}</dd>
-                </div>
+                <PreviewStat
+                  label="Records in file"
+                  value={preview.totalRecords}
+                  info="Every contact record found in the file, before any checks. The whole file stays in your browser."
+                />
+                <PreviewStat
+                  label="Mode or band not counted"
+                  value={preview.wrongModeRecords}
+                  info="Contacts in an open month whose mode or band that month's rules do not count. They are not uploaded."
+                />
+                <PreviewStat
+                  label="Eligible in open month(s)"
+                  value={preview.acceptedInOpenGames}
+                  info="Contacts that count for a month currently accepting uploads: right month, mode, band and station. Only the earliest ones up to the month's allowance are used."
+                />
+                <PreviewStat
+                  label="Outside open months"
+                  value={preview.outsideOpenGames}
+                  info="Valid contacts from other months (older logs, for example). They are ignored, so you can upload your whole log without trimming it."
+                />
               </dl>
               {preview.games.map((g) => (
                 <div key={g.gameId} className="preview__game">
@@ -199,7 +232,16 @@ export function UploadFlow({ identity, submitLabel, beforeSend, onComplete, disa
                       ? `${plural(g.ignoredNoLocator, 'contact')} without a valid locator ${g.ignoredNoLocator === 1 ? "doesn't" : "don't"} count and use no allowance.`
                       : `Locators present on ${pct(g.withLocator, g.eligible)}.`}{' '}
                     In this file: <strong>{plural(g.shots, 'distinct square')}</strong> on the board from {plural(g.onBoard, 'on-board contact')}.{' '}
-                    {plural(g.toSend, 'record')} will be uploaded.
+                    <Explained
+                      label="which records are uploaded"
+                      info={
+                        g.ignoredNoLocator || games.find((d) => d.id === g.gameId)?.rules.locatorRequired
+                          ? `Only contacts that can count are sent: your earliest ${g.allowance} with a valid locator. Up to ${g.allowance} without one are sent as well, only so your board can show how many were missing a locator. Contacts already uploaded are recognised and not counted twice.`
+                          : `Only contacts that can count are sent: your earliest ${g.allowance} for the month. Contacts already uploaded are recognised and not counted twice.`
+                      }
+                    >
+                      {plural(g.toSend, 'record')} will be uploaded.
+                    </Explained>
                   </p>
                 </div>
               ))}
@@ -209,7 +251,7 @@ export function UploadFlow({ identity, submitLabel, beforeSend, onComplete, disa
                   <ul>
                     {Object.entries(preview.rejected).map(([k, n]) => (
                       <li key={k}>
-                        {REJECTION_LABELS[k] ?? k}: {n}
+                        <RejectionReason code={k} />: {n}
                       </li>
                     ))}
                   </ul>
@@ -217,7 +259,13 @@ export function UploadFlow({ identity, submitLabel, beforeSend, onComplete, disa
               ) : null}
               {preview.records.length === 0 ? <p className="notice notice--warn">Nothing in this file counts for the open competition month(s).</p> : null}
               <fieldset className="mode">
-                <legend>Upload mode</legend>
+                <legend>
+                  Upload mode
+                  <InfoTip label="the upload modes" floating>
+                    Add keeps everything you uploaded before and adds new contacts from this file; contacts you already sent are recognised and skipped. Correct
+                    deletes your contacts for the chosen month first and keeps only this file&apos;s, so use it after fixing mistakes in your log.
+                  </InfoTip>
+                </legend>
                 <label>
                   <input type="radio" name="mode" value="merge" checked={mode === 'merge'} onChange={() => setMode('merge')} /> <strong>Add</strong> - merge
                   with what you uploaded before (duplicates are ignored)
@@ -271,15 +319,27 @@ export function UploadFlow({ identity, submitLabel, beforeSend, onComplete, disa
         <div className="notice notice--ok" role="status">
           <h3 className="h4">Upload complete</h3>
           <p>
-            {plural(outcome.status.recordsAccepted, 'new contact')}, {plural(outcome.status.recordsDuplicate, 'duplicate')} ignored,{' '}
-            {plural(outcome.status.recordsRejected, 'record')} rejected
+            <Explained label="new contacts" info="Contacts the server had not seen before. They now count towards your board, up to the month's allowance.">
+              {plural(outcome.status.recordsAccepted, 'new contact')}
+            </Explained>
+            ,{' '}
+            <Explained
+              label="duplicates"
+              info="Contacts the server already had from an earlier upload (same station, worked callsign, time, band and mode). They are skipped, so uploading your whole log again never counts anything twice."
+            >
+              {plural(outcome.status.recordsDuplicate, 'duplicate')} ignored
+            </Explained>
+            ,{' '}
+            <Explained label="rejected records" info="Records the server refused after its own checks. The reasons are listed below.">
+              {plural(outcome.status.recordsRejected, 'record')} rejected
+            </Explained>
             {outcome.status.recordsRemoved ? `, ${plural(outcome.status.recordsRemoved, 'old contact')} removed by correction` : ''}.
           </p>
           {Object.keys(outcome.rejections).length ? (
             <ul className="small">
               {Object.entries(outcome.rejections).map(([k, n]) => (
                 <li key={k}>
-                  {REJECTION_LABELS[k] ?? k}: {n}
+                  <RejectionReason code={k} />: {n}
                 </li>
               ))}
             </ul>

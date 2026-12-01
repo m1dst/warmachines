@@ -37,3 +37,18 @@ export const REJECTION_LABELS: Record<string, string> = {
   OUTSIDE_OPEN_GAMES: 'Outside the open competition month(s)',
   MALFORMED_RECORD: 'Malformed record',
 };
+
+/** Longer explanations of the rejection reasons, for tooltips. */
+export const REJECTION_INFO: Record<string, string> = {
+  INVALID_MODE: 'The record has no MODE, or one that cannot be read. Check the MODE (and SUBMODE) fields in your logger.',
+  MODE_NOT_ALLOWED: "This month only counts certain modes. See 'What counts' for the month.",
+  BAND_NOT_ALLOWED: "This month only counts certain bands. See 'What counts' for the month.",
+  INVALID_CALLSIGN: 'The CALL field (the station you worked) is missing or is not a valid callsign.',
+  INVALID_DATETIME: 'QSO_DATE or TIME_ON is missing or is not a valid date and time.',
+  UNSUPPORTED_BAND: 'Neither BAND nor FREQ gives an amateur band the game recognises.',
+  INVALID_STATION_CALLSIGN: 'STATION_CALLSIGN is filled in but is not a valid callsign.',
+  STATION_MISMATCH:
+    'Both STATION_CALLSIGN and OPERATOR name someone else. A contact counts when either one is your callsign, or a callsign the organiser has linked to your account. Club or contest logs work if OPERATOR is you.',
+  OUTSIDE_OPEN_GAMES: 'Dated outside the month(s) currently accepting uploads.',
+  MALFORMED_RECORD: 'The record could not be read as a contact.',
+};

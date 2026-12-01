@@ -128,6 +128,10 @@ function Shell() {
           </a>
           . Times in UTC. Map data: Natural Earth (public domain). <Link to="/help">Rules &amp; privacy</Link> · <Link to="/options">Game options</Link>
         </p>
+        <p className="footer__club">
+          Would your club like to play War Machines? Email M1DST at{' '}
+          <a href="mailto:james@m1dst.co.uk?subject=War%20Machines%20for%20our%20club">james@m1dst.co.uk</a>.
+        </p>
         {version ? <VersionLine version={version} /> : null}
       </footer>
     </>

@@ -291,6 +291,11 @@ a.brand__plate:focus-visible {
   text-align: center;
 }
 
+.footer__club {
+  margin: 4px 0 0;
+  color: var(--c-text);
+}
+
 .footer__version {
   margin: 4px 0 0;
   font-size: 0.78rem;

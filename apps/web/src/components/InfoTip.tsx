@@ -62,10 +62,12 @@ export function InfoTip({ label, children, floating = false }: { label: string; 
     setStyle({ top, left, width });
   }, []);
 
-  // Floating tips open when the mouse is anywhere over the element they explain (their parent, e.g.
-  // a table header), not only over the "?" button.
+  // Floating tips open when the mouse is anywhere over the element they explain, not only over the
+  // "?" button: the nearest ancestor marked `data-tip-host` (e.g. a whole stat box), else the parent
+  // (e.g. a table header).
   useEffect(() => {
-    const host = floating ? ref.current?.parentElement : null;
+    const el = ref.current;
+    const host = floating && el ? (el.closest<HTMLElement>('[data-tip-host]') ?? el.parentElement) : null;
     if (!host) return;
     const enter = () => setHover(true);
     const leave = () => setHover(false);
@@ -113,6 +115,18 @@ export function InfoTip({ label, children, floating = false }: { label: string; 
       <span role="tooltip" id={id} className="infotip__pop" ref={pop} style={floating ? style : undefined}>
         {children}
       </span>
+    </span>
+  );
+}
+
+/** Inline text with an explanation that opens while the mouse is over the text (or via its "?"). */
+export function Explained({ label, info, children }: { label: string; info: ReactNode; children: ReactNode }) {
+  return (
+    <span className="explained">
+      {children}
+      <InfoTip label={label} floating>
+        {info}
+      </InfoTip>
     </span>
   );
 }

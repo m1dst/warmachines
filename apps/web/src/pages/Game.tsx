@@ -8,7 +8,7 @@ import { Link, useRouter } from '../lib/router.js';
 import { Board, Legend } from '../components/Board.js';
 import { NextMonthRules, RulesChangedNotice, RulesSummary } from '../components/Rules.js';
 import { MachineIcon } from '../components/Art.js';
-import { InfoTip } from '../components/InfoTip.js';
+import { Explained, InfoTip } from '../components/InfoTip.js';
 import { UploadFlow } from '../features/upload/UploadFlow.js';
 
 function useFetch<T>(path: string | null, deps: unknown[] = []): { data: T | null; error: unknown; loading: boolean; reload: () => void } {
@@ -243,18 +243,6 @@ export function MyBoard() {
         </div>
       ) : null}
     </section>
-  );
-}
-
-/** Inline text with an explanation that opens while the mouse is over the text (or via its "?"). */
-function Explained({ label, info, children }: { label: string; info: ReactNode; children: ReactNode }) {
-  return (
-    <span className="explained">
-      {children}
-      <InfoTip label={label} floating>
-        {info}
-      </InfoTip>
-    </span>
   );
 }
 
