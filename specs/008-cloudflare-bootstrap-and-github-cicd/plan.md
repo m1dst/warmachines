@@ -115,7 +115,7 @@ docs/
 ├── CI_SETUP.md
 └── FREE_TIER_BUDGET.md
 tests/
-├── unit/scripts/deploy/        # *.test.ts (also run on windows-latest in CI job `scripts-windows`)
+├── unit/scripts/deploy/        # *.test.ts (CI is Linux-only since ADR-0019; run `npm run ci:local` on Windows/macOS)
 ├── integration/deploy/         # setup/deploy/doctor/dev end-to-end with fake wrangler
 └── fixtures/fake-wrangler/     # wrangler shim (node script + state JSON)
 ```

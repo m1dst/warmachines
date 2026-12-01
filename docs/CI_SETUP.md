@@ -15,11 +15,15 @@ never deploys by accident.
 
 | Job | Checks |
 |---|---|
-| `validate` | `npm ci`, lint, format, typecheck, unit + integration tests, production build, migrations (naming, forward-only since the base commit, fresh apply, foreign keys), portability scan, rollback note (PRs only), `npm audit --audit-level=high` |
+| `validate` | `npm ci`, lint, format, typecheck, unit tests (except scripts) + integration tests, production build, migrations (naming, forward-only since the base commit, fresh apply, foreign keys), portability scan, rollback note (PRs only), `npm audit --audit-level=high` |
+| `scripts-tests` | the scripts tests (admin CLI on a local database, and the cross-platform guard), then `npm run dev -- --setup-only` |
 | `e2e` | Playwright browser tests against a fresh local stack; the report is uploaded if they fail |
 | `secret-scan` | gitleaks over the full history ([`.gitleaks.toml`](../.gitleaks.toml)) |
 | `actionlint` | the workflow files themselves |
-| `scripts-windows` | script tests and `npm run dev -- --setup-only` on Windows |
+
+The jobs run in parallel, all on Linux (the cheapest GitHub runner). There is no Windows or
+macOS job ([ADR-0019](decisions/0019-linux-only-ci.md)): run `npm run ci:local` on Windows or
+macOS before a release to check the scripts there.
 
 All of these can be run locally with the matching `npm run` command (see `package.json`).
 

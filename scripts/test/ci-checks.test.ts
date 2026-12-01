@@ -277,24 +277,19 @@ describe('CI workflow (ci.yml)', () => {
     for (const line of ci.split('\n').filter((l) => /^\s*run:/.test(l))) expect(line).not.toMatch(/\$\{\{/);
   });
 
-  it('has the scripts-tests, e2e, secret-scan, actionlint and scripts-windows jobs', () => {
-    expect(job(ci, 'scripts-tests')).toMatch(/runs-on: ubuntu-latest[\s\S]*npm ci[\s\S]*npm run test:scripts$/m);
+  it('has the scripts-tests, e2e, secret-scan and actionlint jobs', () => {
+    expect(job(ci, 'scripts-tests')).toMatch(/runs-on: ubuntu-latest[\s\S]*npm ci[\s\S]*npm run test:scripts\n\s+- run: npm run dev -- --setup-only$/m);
     // e2e runs beside validate (shorter critical path); Deploy still needs the whole run to pass.
     expect(job(ci, 'e2e')).not.toMatch(/needs:/);
     expect(job(ci, 'e2e')).toMatch(/playwright install --with-deps chromium[\s\S]*npm run test:e2e[\s\S]*if: failure\(\)/);
     expect(job(ci, 'secret-scan')).toMatch(/fetch-depth: 0[\s\S]*ghcr\.io\/gitleaks\/gitleaks:v\d+\.\d+\.\d+[\s\S]*--config \.gitleaks\.toml/);
     expect(job(ci, 'actionlint')).toMatch(/rhysd\/actionlint:\d+\.\d+\.\d+/);
-    expect(job(ci, 'scripts-windows')).toMatch(
-      /needs: validate\n\s+if: needs\.validate\.outputs\.windows == 'true'\n\s+runs-on: windows-latest[\s\S]*npm run test:scripts:fast[\s\S]*npm run dev -- --setup-only/,
-    );
   });
 
-  it('runs the Windows job only for Windows-relevant changes, and always when the base is unknown', () => {
-    const v = job(ci, 'validate');
-    expect(v).toContain('windows: ${{ steps.changes.outputs.windows }}');
-    expect(v).toMatch(/id: changes\n\s+env:\n\s+BASE_SHA: \$\{\{ github\.event\.pull_request\.base\.sha \|\| github\.event\.before \}\}/);
-    expect(v).toContain(`if [ -z "$BASE_SHA" ] || ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then`);
-    for (const p of ['scripts/', 'migrations/', 'package(-lock)?\\.json$', '\\.nvmrc$', '\\.github/workflows/ci\\.yml$']) expect(v).toContain(p);
+  it('runs on Linux only (ADR-0019: no paid Windows/macOS runners)', () => {
+    const runners = [...ci.matchAll(/runs-on: (\S+)/g)].map((m) => m[1]);
+    expect(runners.length).toBeGreaterThan(0);
+    for (const r of runners) expect(r).toBe('ubuntu-latest');
   });
 
   it('pins third-party actions to full commit SHAs', () => expectActionsPinned(ci));
@@ -343,9 +338,8 @@ describe('Deploy workflow (deploy.yml)', () => {
 });
 
 describe('npm run ci:local stays in sync with ci.yml', () => {
-  // Commands ci.yml runs that ci:local deliberately leaves out (it reuses the local install, and
-  // scripts-tests' test:scripts already covers the Windows job's test:scripts:fast).
-  const NOT_LOCAL = ['npm ci', 'npx playwright install --with-deps chromium', 'npm run test:scripts:fast'];
+  // Commands ci.yml runs that ci:local deliberately leaves out (it reuses the local install).
+  const NOT_LOCAL = ['npm ci', 'npx playwright install --with-deps chromium'];
   const ciCommands = ci
     .split('\n')
     .map((l) => /^\s*(?:- )?run: ((?:npm|npx) .+)$/.exec(l)?.[1])

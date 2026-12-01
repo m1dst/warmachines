@@ -25,6 +25,7 @@ the old ADR's status line to `Superseded by ADR-MMMM` (the only permitted edit t
 | [0016](0016-shared-hit-mode.md) | Shared hits ("first come, first served") as a per-month rule | Accepted |
 | [0017](0017-live-activity-heatmap.md) | Live activity heatmap from the PSKReporter MQTT feed, in the browser | Accepted |
 | [0018](0018-operator-credit-for-other-stations.md) | Credit the operator for QSOs logged under another station's callsign | Accepted |
+| [0019](0019-linux-only-ci.md) | Linux-only CI, with a cross-platform guard instead of a Windows job | Accepted |
 
 Template for new ADRs: copy any ADR, keep the headings
 (Status, Date, Features, Context, Decision, Alternatives, Consequences).

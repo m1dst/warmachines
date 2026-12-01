@@ -3,7 +3,7 @@
  * and prints a summary table. Reuses the existing node_modules and Playwright browsers.
  *
  * Flags:
- *   --only <jobs>         comma-separated jobs: validate,e2e,secret-scan,actionlint,scripts-windows
+ *   --only <jobs>         comma-separated jobs: validate,scripts-tests,e2e,secret-scan,actionlint
  *   --skip-e2e            skip the browser tests
  *   --skip-docker         skip secret-scan and actionlint (they need Docker)
  *   --keep-going          run every step even after a failure
@@ -13,9 +13,9 @@
  *   --pr-body-file <path> also run the PR-only rollback-note check with this PR description
  *
  * Differences from GitHub: gitleaks scans committed history only (commit before running to
- * include new files); the scripts-windows job runs on this machine's OS; the PR-only rollback
- * note check runs only with --pr-body-file. scripts/test/ci-checks.test.ts keeps the step list
- * in sync with ci.yml.
+ * include new files); everything runs on this machine's OS, which is how Windows and macOS are
+ * checked (GitHub runs Linux only, ADR-0019); the PR-only rollback note check runs only with
+ * --pr-body-file. scripts/test/ci-checks.test.ts keeps the step list in sync with ci.yml.
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -25,7 +25,7 @@ import { resolveBase } from './lib/git.js';
 
 export const GITLEAKS_IMAGE = 'ghcr.io/gitleaks/gitleaks:v8.30.0';
 export const ACTIONLINT_IMAGE = 'rhysd/actionlint:1.7.11';
-export const JOBS = ['validate', 'scripts-tests', 'e2e', 'secret-scan', 'actionlint', 'scripts-windows'] as const;
+export const JOBS = ['validate', 'scripts-tests', 'e2e', 'secret-scan', 'actionlint'] as const;
 export type Job = (typeof JOBS)[number];
 
 export interface Step {
@@ -80,6 +80,7 @@ export function steps(ctx: Context): Step[] {
     },
     { job: 'validate', workflow: 'npm audit --audit-level=high', cmd: 'npm', args: ['audit', '--audit-level=high'] },
     npmRun('scripts-tests', 'test:scripts'),
+    { ...npmRun('scripts-tests', 'dev', ['--setup-only']), workflow: 'npm run dev -- --setup-only' },
     npmRun('e2e', 'test:e2e', [], { CI: '1' }),
     docker('secret-scan', 'ghcr.io/gitleaks/gitleaks', GITLEAKS_IMAGE, [
       'git',
@@ -92,8 +93,6 @@ export function steps(ctx: Context): Step[] {
       '.',
     ]),
     docker('actionlint', 'rhysd/actionlint', ACTIONLINT_IMAGE, []),
-    // ci.yml also runs `npm run test:scripts:fast` here; scripts-tests above already covers it.
-    { ...npmRun('scripts-windows', 'dev', ['--setup-only']), workflow: 'npm run dev -- --setup-only' },
   ];
 }
 

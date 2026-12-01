@@ -25,7 +25,7 @@ aggregate export live in the CLI.
 
 **Storage**: Files only — inputs in gitignored `data/private/` or committed `tests/fixtures/synthetic/`; outputs in gitignored `simulation-output/<runId>/`; optional pseudonym map in `data/private/simulation/`.
 
-**Testing**: Vitest 4.1 — unit tests in `packages/game-engine/test/simulation/` (CSV parsing, synthetic generator determinism and statistics, seeds, shot sequences, fast-scorer parity vs engine, metrics/percentiles, pseudonymisation, rendering); CLI tests in `tests/unit/scripts/simulate/` (path guards, export guard, byte-identical double run, CSV≡ADIF equivalence); CI runs the reproducibility test on Linux and Windows (008 `scripts-windows` job) comparing digests with a committed golden digest file.
+**Testing**: Vitest 4.1 — unit tests in `packages/game-engine/test/simulation/` (CSV parsing, synthetic generator determinism and statistics, seeds, shot sequences, fast-scorer parity vs engine, metrics/percentiles, pseudonymisation, rendering); CLI tests in `tests/unit/scripts/simulate/` (path guards, export guard, byte-identical double run, CSV≡ADIF equivalence); CI runs the reproducibility test on Linux comparing digests with a committed golden digest file (the Windows CI job was removed by ADR-0019; `npm run ci:local` covers Windows/macOS locally).
 
 **Target Platform**: Organiser/developer workstation; CI runners.
 
