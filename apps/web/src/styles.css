@@ -383,11 +383,71 @@ input[aria-invalid='true'] {
   align-items: center;
   margin: 12px 0;
 }
+.check input[type='checkbox'] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--c-accent);
+}
 .toggle {
   display: inline-flex;
-  gap: 6px;
+  gap: 8px;
   align-items: center;
   font-size: 0.9rem;
+  cursor: pointer;
+  user-select: none;
+}
+/* View toggles are drawn as switches: a gunmetal track with a khaki knob that turns olive when on.
+   Still a real checkbox, so keyboard, screen readers and forms behave as before. */
+.toggle input[type='checkbox'] {
+  appearance: none;
+  flex: none;
+  position: relative;
+  width: 34px;
+  height: 18px;
+  margin: 0;
+  border: 1px solid var(--c-line);
+  border-radius: 9px;
+  background: var(--c-input);
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s;
+}
+.toggle input[type='checkbox']::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--c-muted);
+  transition:
+    transform 0.15s,
+    background-color 0.15s;
+}
+.toggle input[type='checkbox']:checked {
+  border-color: var(--c-accent);
+  background: rgba(var(--c-accent-rgb), 0.35);
+}
+.toggle input[type='checkbox']:checked::before {
+  transform: translateX(16px);
+  background: var(--c-accent);
+}
+.toggle:hover input[type='checkbox'] {
+  border-color: var(--c-accent-hover);
+}
+.toggle input[type='checkbox']:focus-visible {
+  outline: 2px solid var(--c-focus);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .toggle input[type='checkbox'],
+  .toggle input[type='checkbox']::before {
+    transition: none;
+  }
 }
 
 /* ---- Notices ---- */
@@ -665,26 +725,29 @@ input[aria-invalid='true'] {
   pointer-events: none;
 }
 /* Traffic-light ramp: green (quiet) -> yellow -> orange -> red (busiest). */
+/* Level 1 is a faint green and level 2 a solid one, so the two read as different steps. */
 .heat--1 {
-  --heat: 0.3;
+  --heat: 0.2;
   --heat-rgb: var(--c-radar-rgb);
 }
 .heat--2 {
-  --heat: 0.5;
+  --heat: 0.55;
   --heat-rgb: var(--c-radar-rgb);
 }
 .heat--3 {
-  /* Lemon rather than amber, so mid-level heat is not mistaken for an amber hit square. */
-  --heat: 0.78;
+  /* Lemon rather than amber, so mid-level heat is not mistaken for an amber hit square; light
+     enough that the map still shows through on busy evenings. */
+  --heat: 0.6;
   --heat-rgb: 245, 235, 60;
 }
 .heat--4 {
-  --heat: 0.65;
-  --heat-rgb: 242, 120, 40;
+  /* Saturated orange: darker oranges read as brown over the olive land. */
+  --heat: 0.75;
+  --heat-rgb: 255, 140, 0;
 }
 .heat--5 {
-  --heat: 0.75;
-  --heat-rgb: 255, 70, 60;
+  --heat: 0.8;
+  --heat-rgb: 255, 55, 55;
 }
 .board__heat > [class*='heat--'],
 .heat-legend__swatch {

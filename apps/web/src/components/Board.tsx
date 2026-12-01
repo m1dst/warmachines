@@ -183,7 +183,10 @@ export function Board({ rules, cells, caption, initialGeo = true, compact = fals
           {snap ? (
             <div className="board__heat" aria-hidden="true">
               {cells.map((c) => (
-                <span key={c.index} className={`heat--${heatLevel(heardIn(c.square) ?? 0)}`} />
+                // Glow only behind squares not yet targeted: on a miss, hit, destroyed or claimed square
+                // the state matters more than the activity, and the glow would muddy its colour. The
+                // station count stays in the cell either way.
+                <span key={c.index} className={`heat--${c.state === 'unplayed' && !c.claimedBy ? heatLevel(heardIn(c.square) ?? 0) : 0}`} />
               ))}
             </div>
           ) : null}
