@@ -25,7 +25,7 @@ import { resolveBase } from './lib/git.js';
 
 export const GITLEAKS_IMAGE = 'ghcr.io/gitleaks/gitleaks:v8.30.0';
 export const ACTIONLINT_IMAGE = 'rhysd/actionlint:1.7.11';
-export const JOBS = ['validate', 'e2e', 'secret-scan', 'actionlint', 'scripts-windows'] as const;
+export const JOBS = ['validate', 'scripts-tests', 'e2e', 'secret-scan', 'actionlint', 'scripts-windows'] as const;
 export type Job = (typeof JOBS)[number];
 
 export interface Step {
@@ -68,7 +68,7 @@ export function steps(ctx: Context): Step[] {
     npmRun('validate', 'lint'),
     npmRun('validate', 'format:check'),
     npmRun('validate', 'typecheck'),
-    npmRun('validate', 'test:unit'),
+    npmRun('validate', 'test:unit:core'),
     npmRun('validate', 'test:integration'),
     npmRun('validate', 'build'),
     { ...npmRun('validate', 'migrations:check', baseArgs), workflow: 'npm run migrations:check --' },
@@ -79,6 +79,7 @@ export function steps(ctx: Context): Step[] {
       skip: () => (ctx.prBody === null ? 'PR-only; pass --pr-body-file to run' : ctx.base ? null : 'no base revision (pass --base)'),
     },
     { job: 'validate', workflow: 'npm audit --audit-level=high', cmd: 'npm', args: ['audit', '--audit-level=high'] },
+    npmRun('scripts-tests', 'test:scripts'),
     npmRun('e2e', 'test:e2e', [], { CI: '1' }),
     docker('secret-scan', 'ghcr.io/gitleaks/gitleaks', GITLEAKS_IMAGE, [
       'git',
@@ -91,7 +92,7 @@ export function steps(ctx: Context): Step[] {
       '.',
     ]),
     docker('actionlint', 'rhysd/actionlint', ACTIONLINT_IMAGE, []),
-    // ci.yml also runs `npm run test:unit -- --project scripts` here; validate's test:unit already covers it.
+    // ci.yml also runs `npm run test:scripts:fast` here; scripts-tests above already covers it.
     { ...npmRun('scripts-windows', 'dev', ['--setup-only']), workflow: 'npm run dev -- --setup-only' },
   ];
 }

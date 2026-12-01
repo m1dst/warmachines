@@ -9,12 +9,12 @@
 
 | Job | Steps (each fails the job) |
 |---|---|
-| `validate` | checkout (`fetch-depth: 0`) → `npm ci` → `npm run lint` → `npm run format:check` → `npm run typecheck` → unit tests for shared, game-engine, adif-parser and web (`npx vitest run --project …`) → `npm run test:integration` → `npm run build` → `npm run check:migrations -- --base <PR base sha \| event.before>` → `npm run check:portability` → (PRs only) `npm run check:rollback-note` with `PR_BODY` = PR body → `npm audit --audit-level=high` |
-| `scripts-tests` | `npm ci` → `npx vitest run --project scripts` (admin CLI on isolated local D1; ~4 min, so it runs beside `validate`) |
+| `validate` | checkout (`fetch-depth: 0`) → `npm ci` → `npm run lint` → `npm run format:check` → `npm run typecheck` → `npm run test:unit:core` (shared, game-engine, adif-parser, web) → `npm run test:integration` → `npm run build` → `npm run check:migrations -- --base <PR base sha \| event.before>` → `npm run check:portability` → (PRs only) `npm run check:rollback-note` with `PR_BODY` = PR body → `npm audit --audit-level=high` |
+| `scripts-tests` | `npm ci` → `npm run test:scripts` (admin CLI on isolated local D1; ~4 min, so it runs beside `validate`) |
 | `e2e` (parallel with validate) | `npm ci` → `npx playwright install --with-deps chromium` → `npm run test:e2e` (starts `npm run dev -- --no-vite --seed-demo` on a fresh local D1) → upload `playwright-report/` on failure |
 | `secret-scan` | checkout (`fetch-depth: 0`) → `docker run ghcr.io/gitleaks/gitleaks:<pinned> git --redact --config .gitleaks.toml --exit-code 1` |
 | `actionlint` | lint `.github/workflows/*.yml` |
-| `scripts-windows` | `runs-on: windows-latest`: `npm ci` → `npm run test:unit -- tests/unit/scripts` → `npm run dev -- --no-serve` (FR-801 cross-platform) |
+| `scripts-windows` | `needs: validate`, runs only when `validate` reports Windows-relevant changes (`scripts/`, `migrations/`, `package.json`, `package-lock.json`, `.nvmrc`, `ci.yml`; always when the base commit is unknown). `runs-on: windows-latest`: `npm ci` → `npm run test:scripts:fast` (scripts tests without the slow admin-CLI integration file) → `npm run dev -- --setup-only` (renders config, starts wrangler, applies migrations; FR-801 cross-platform). Windows runners cost 2x, so pure-logic packages are tested on Linux only. |
 
 ## `.github/workflows/deploy.yml` — name `Deploy`
 
