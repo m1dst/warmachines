@@ -26,6 +26,7 @@ the old ADR's status line to `Superseded by ADR-MMMM` (the only permitted edit t
 | [0017](0017-live-activity-heatmap.md) | Live activity heatmap from the PSKReporter MQTT feed, in the browser | Accepted |
 | [0018](0018-operator-credit-for-other-stations.md) | Credit the operator for QSOs logged under another station's callsign | Accepted |
 | [0019](0019-linux-only-ci.md) | Linux-only CI, with a cross-platform guard instead of a Windows job | Accepted |
+| [0020](0020-adopt-radio-kit.md) | Adopt radio-kit for the shared foundations (supersedes ADR-0011's wire format) | Accepted |
 
 Template for new ADRs: copy any ADR, keep the headings
 (Status, Date, Features, Context, Decision, Alternatives, Consequences).

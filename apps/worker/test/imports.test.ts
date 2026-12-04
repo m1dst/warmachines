@@ -36,10 +36,14 @@ describe('import batches', () => {
     const body = await client.json(res);
     expect(body.batch).toMatchObject({ accepted: 5, duplicate: 0, rejected: 0, alreadyReceived: false });
     expect(body.import.status).toBe('completed');
+    // The batch names the month it touched; the score is read from the game (D4: no results[]).
+    expect(body.import.affectedScopes).toEqual(['2026-11']);
+    expect(body).not.toHaveProperty('results');
     // The day-5 contact has no locator: reported as missing, but it uses no allowance.
-    expect(body.results).toEqual([{ gameId: '2026-11', score: 7, consumedQsos: 4, uniqueShots: 3, hits: 2, machinesDestroyed: 1 }]);
     const state = await client.json(await client.get('/me/games/2026-11'));
     expect(state.counters).toMatchObject({
+      hits: 2,
+      machinesDestroyed: 1,
       consumedQsos: 4,
       remainingAllowance: 246,
       missingLocator: 1,
@@ -60,7 +64,7 @@ describe('import batches', () => {
     expect(res.status).toBe(200);
     const recordWithExtras = { ...qso(), score: 1000 };
     const r2 = await client.json(await client.post('/imports', importBody([recordWithExtras as never])));
-    expect(r2.rejections).toEqual([{ index: 0, reason: 'MALFORMED_RECORD' }]);
+    expect(r2.rejections).toEqual([{ index: 0, code: 'MALFORMED_RECORD' }]);
     const lb = await client.json(await client.get('/games/2026-11/leaderboard'));
     expect(lb.entries[0].score).toBe(0);
   });
@@ -72,10 +76,11 @@ describe('import batches', () => {
       qso({ day: 2, time: '100000', call: 'DL1AA', grid: squareOf(tank.cells[0]!, rules) }),
       qso({ day: 2, time: '110000', call: 'DL2BB', grid: squareOf(tank.cells[1]!, rules) }),
     ];
-    const first = await client.json(await client.post('/imports', importBody(records)));
+    await client.post('/imports', importBody(records));
+    const first = (await client.json(await client.get('/me/games/2026-11'))).counters;
     const second = await client.json(await client.post('/imports', importBody(records)));
     expect(second.batch).toMatchObject({ accepted: 0, duplicate: 2 });
-    expect(second.results[0]).toEqual(first.results[0]);
+    expect((await client.json(await client.get('/me/games/2026-11'))).counters).toEqual(first);
     const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM qsos').first<{ n: number }>();
     expect(n!.n).toBe(2);
   });
@@ -110,10 +115,9 @@ describe('import batches', () => {
     let state = await client.json(await client.get('/me/games/2026-11'));
     expect(state.counters.score).toBe(7);
     // An earlier miss arrives later: it now consumes allowance first.
-    const r = await client.json(await client.post('/imports', importBody([qso({ day: 1, grid: squareOf(miss, rules) })])));
-    expect(r.results[0]).toMatchObject({ score: 1, consumedQsos: 2, machinesDestroyed: 0 });
+    await client.post('/imports', importBody([qso({ day: 1, grid: squareOf(miss, rules) })]));
     state = await client.json(await client.get('/me/games/2026-11'));
-    expect(state.counters).toMatchObject({ eligibleQsos: 3, consumedQsos: 2, score: 1 });
+    expect(state.counters).toMatchObject({ eligibleQsos: 3, consumedQsos: 2, score: 1, machinesDestroyed: 0 });
   });
 
   it('replace mode removes contacts absent from the corrected log', async () => {
@@ -121,8 +125,8 @@ describe('import batches', () => {
     const keep = qso({ day: 2, call: 'DL1KEEP', grid: 'JO40' });
     const drop = qso({ day: 3, call: 'DL1DROP', grid: 'JO31' });
     await client.post('/imports', importBody([keep, drop]));
-    const res = await client.json(await client.post('/imports', importBody([keep], { mode: 'replace', replaceGames: ['2026-11'] })));
-    expect(res.import).toMatchObject({ status: 'completed', recordsRemoved: 1 });
+    const res = await client.json(await client.post('/imports', importBody([keep], { mode: 'replace', scopes: ['2026-11'] })));
+    expect(res.import).toMatchObject({ status: 'completed', recordsRemoved: 1, scopes: ['2026-11'] });
     const qsos = await client.json(await client.get('/me/qsos?game=2026-11'));
     expect(qsos.qsos.map((q: { workedCallsign: string }) => q.workedCallsign)).toEqual(['DL1KEEP']);
     expect((await client.post('/imports', importBody([keep], { mode: 'replace' }))).status).toBe(400);
@@ -136,12 +140,12 @@ describe('import batches', () => {
     const future = qso({ month: '202612', day: 20 });
     const res = await client.json(await client.post('/imports', importBody([lastSecondNov, firstSecondDec, october, future])));
     expect(res.batch).toMatchObject({ accepted: 2, rejected: 2 });
-    expect(res.rejections.map((r: { reason: string }) => r.reason).sort()).toEqual(['INVALID_DATETIME', 'OUTSIDE_OPEN_GAMES']);
-    expect(res.results.map((r: { gameId: string }) => r.gameId)).toEqual(['2026-11', '2026-12']);
+    expect(res.rejections.map((r: { code: string }) => r.code).sort()).toEqual(['INVALID_DATETIME', 'OUTSIDE_OPEN_GAMES']);
+    expect(res.import.affectedScopes).toEqual(['2026-11', '2026-12']);
     // After the grace period November is closed for imports.
     client.now = Date.UTC(2026, 11, 4, 0, 0, 1) / 1000;
     const late = await client.json(await client.post('/imports', importBody([qso({ month: '202611', day: 29 })])));
-    expect(late.rejections).toEqual([{ index: -1, reason: 'OUTSIDE_OPEN_GAMES' }]);
+    expect(late.rejections).toEqual([{ index: -1, code: 'OUTSIDE_OPEN_GAMES' }]);
   });
 
   it('accepts any mode by default, rejects other stations and accepts approved aliases', async () => {
@@ -157,7 +161,7 @@ describe('import batches', () => {
     ];
     const res = await client.json(await client.post('/imports', importBody(records)));
     expect(res.batch).toMatchObject({ accepted: 4, rejected: 1 });
-    expect(res.rejections).toEqual([{ index: 2, reason: 'STATION_MISMATCH' }]);
+    expect(res.rejections).toEqual([{ index: 2, code: 'STATION_MISMATCH' }]);
     const modes = await env.DB.prepare('SELECT mode FROM qsos WHERE player_id = ?1 ORDER BY mode').bind(me.principal.playerId).all<{ mode: string }>();
     expect(modes.results.map((r) => r.mode)).toEqual(['FT4', 'FT8', 'FT8', 'FT8']);
   });
@@ -170,7 +174,7 @@ describe('import batches', () => {
     const { client } = await setup('M0BND');
     const res = await client.json(await client.post('/imports', importBody([qso({ band: '20m' }), qso({ band: '40m' })])));
     expect(res.batch).toMatchObject({ accepted: 1, rejected: 1 });
-    expect(res.rejections).toEqual([{ index: -1, reason: 'BAND_NOT_ALLOWED' }]);
+    expect(res.rejections).toEqual([{ index: -1, code: 'BAND_NOT_ALLOWED' }]);
     clearSettingsCache();
   });
 
@@ -182,7 +186,7 @@ describe('import batches', () => {
     const { client } = await setup('M0MOD');
     const res = await client.json(await client.post('/imports', importBody([qso(), { ...qso(), mode: 'SSB' }])));
     expect(res.batch).toMatchObject({ accepted: 1, rejected: 1 });
-    expect(res.rejections).toEqual([{ index: -1, reason: 'MODE_NOT_ALLOWED' }]);
+    expect(res.rejections).toEqual([{ index: -1, code: 'MODE_NOT_ALLOWED' }]);
     clearSettingsCache();
   });
 
@@ -226,5 +230,44 @@ describe('import batches', () => {
     const lb = await client.json(await client.get('/games/2026-11/leaderboard'));
     expect(lb.entries[0].score).toBe(r.score);
     expect(r.score).not.toBe(999);
+  });
+
+  it('a replace names 1–3 month ids as scopes; a merge names none (spec 011, D4)', async () => {
+    const { client } = await setup('M0SCO');
+    const bad = async (extra: Record<string, unknown>) => client.json(await client.post('/imports', { ...importBody([qso()]), ...extra }));
+    for (const extra of [
+      { mode: 'replace', scopes: ['November'] },
+      { mode: 'replace', scopes: ['2026-08', '2026-09', '2026-10', '2026-11'] },
+      { mode: 'merge', scopes: ['2026-11'] },
+    ]) {
+      const r = await bad(extra);
+      expect(r.error.code, JSON.stringify(extra)).toBe('VALIDATION_FAILED');
+      expect(r.error.details.field).toBe('scopes');
+    }
+  });
+
+  it('a replace naming a month that is not open is refused before anything is stored', async () => {
+    const { client } = await setup('M0SHUT');
+    const res = await client.post('/imports', importBody([qso()], { importToken: 'shut-month-1', mode: 'replace', scopes: ['2026-01'] }));
+    expect(res.status).toBe(409);
+    expect((await client.json(res)).error.code).toBe('GAME_NOT_OPEN');
+    const history = await client.json(await client.get('/me/imports'));
+    expect(history.imports).toEqual([]);
+  });
+
+  it('accepts the optional fields of the shared record format and ignores them (D8)', async () => {
+    const { client } = await setup('M0EXT');
+    const res = await client.json(await client.post('/imports', importBody([{ ...qso({ grid: 'JO20' }), potaRef: 'GB-0001', satName: 'QO-100' } as never])));
+    expect(res.batch).toMatchObject({ accepted: 1, rejected: 0 });
+  });
+
+  it('concurrent first batches of one upload both count (D7)', async () => {
+    const { client } = await setup('M0RACE');
+    const body = importBody([qso()], { importToken: 'race-token-1', batchCount: 2 });
+    const [a, b] = await Promise.all([client.post('/imports', body), client.post('/imports', { ...body, batchIndex: 1, records: [qso()] })]);
+    expect([a.status, b.status]).toEqual([200, 200]);
+    const history = await client.json(await client.get('/me/imports'));
+    expect(history.imports).toHaveLength(1);
+    expect(history.imports[0]).toMatchObject({ status: 'completed', batchesReceived: [0, 1], recordsAccepted: 2 });
   });
 });

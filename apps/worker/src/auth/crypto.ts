@@ -1,53 +1,21 @@
 /**
- * Credential primitives (ADR-0004). Keys/codes: 130 bits from crypto.getRandomValues, Crockford
- * base32. Verifiers: SHA-256 with domain separation — safe for uniformly random high-entropy
- * secrets and cheap enough for the 10 ms CPU budget.
+ * Credential primitives (ADR-0004; spec 011-adopt-radio-kit: radio-kit's, under War Machines'
+ * frozen identity, so every existing key, recovery code and session still verifies).
  */
-import { encodeCrockford, formatAccessKey, normalizeAccessKey, sha256Hex, toHex } from '@war-machines/shared';
+import { credentialCrypto } from '@sdarc/radio-kit/auth';
+import { randomHex } from '@war-machines/shared';
+import { IDENTITY } from '../identity.js';
 
-const KEY_DOMAIN = 'war-machines/access-key/v1\u0000';
-const RECOVERY_DOMAIN = 'war-machines/recovery-code/v1\u0000';
-const SESSION_DOMAIN = 'war-machines/session/v1\u0000';
+const cc = credentialCrypto(IDENTITY);
 
-export function generateSecretRaw(): string {
-  const bytes = new Uint8Array(17); // 136 bits; 26 chars × 5 bits = 130 bits used
-  crypto.getRandomValues(bytes);
-  return encodeCrockford(bytes);
-}
-
-export function generateAccessKey(): { display: string; raw: string } {
-  const raw = generateSecretRaw();
-  return { raw, display: formatAccessKey(raw) };
-}
-
-export async function accessKeyVerifier(input: string): Promise<string | null> {
-  const raw = normalizeAccessKey(input);
-  if (!raw) return null;
-  return `sha256:${await sha256Hex(KEY_DOMAIN + raw)}`;
-}
-
-export async function recoveryCodeVerifier(input: string): Promise<string | null> {
-  const raw = normalizeAccessKey(input);
-  if (!raw) return null;
-  return `sha256:${await sha256Hex(RECOVERY_DOMAIN + raw)}`;
-}
-
-export function generateSessionToken(): string {
-  const bytes = new Uint8Array(32);
-  crypto.getRandomValues(bytes);
-  return toHex(bytes);
-}
-
-export async function sessionTokenHash(token: string): Promise<string> {
-  return sha256Hex(SESSION_DOMAIN + token);
-}
-
-export async function hashIp(ip: string, salt: string): Promise<string> {
-  return (await sha256Hex(`ip\u0000${salt}\u0000${ip}`)).slice(0, 32);
-}
+export const generateSecretRaw = (): string => cc.generateSecretRaw();
+export const generateAccessKey = (): { display: string; raw: string } => cc.generateAccessKey();
+export const accessKeyVerifier = (input: string): Promise<string | null> => cc.accessKeyVerifier(input);
+export const recoveryCodeVerifier = (input: string): Promise<string | null> => cc.recoveryCodeVerifier(input);
+export const generateSessionToken = (): string => cc.generateSessionToken();
+export const sessionTokenHash = (token: string): Promise<string> => cc.sessionTokenHash(token);
+export const hashIp = (ip: string, salt: string): Promise<string> => cc.hashClientAddress(ip, salt);
 
 export function randomId(): string {
-  const b = new Uint8Array(16);
-  crypto.getRandomValues(b);
-  return toHex(b);
+  return randomHex(16);
 }

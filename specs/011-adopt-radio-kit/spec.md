@@ -64,7 +64,12 @@ Restated from Worked All 017 (FR numbers kept):
 | D4 | The kit's import protocol: `scopes`, `{ index, code }`, no per-game `results[]` | the upload page reads the new scores from `GET /me/games/:id` afterwards; players see the same results |
 | D5 | The kit's generic hints for `QUOTA_EXCEEDED` and `PAYLOAD_TOO_LARGE` | two messages are slightly less specific |
 | D6 | Import tokens start `imp-` | none |
-| D7 | The kit claims the import row first | concurrent first batches no longer risk a foreign-key failure |
+| D7 | The kit claims the import row first, and counts a batch only once | concurrent first batches no longer risk a foreign-key failure or a double count |
+| D8 | Upload records may carry Worked All's optional fields (each at most 32 characters) | the page never sends them and they're ignored; a hand-made request with them is accepted instead of refused as `MALFORMED_RECORD` (since stage 1) |
+| D9 | The kit's wording for `IMPORT_CONFLICT` and the batch-field `VALIDATION_FAILED` messages | codes and statuses unchanged; rarely seen |
+| D10 | A Worked All key's refusal (`INVALID_CREDENTIALS`) carries `details: { wrongProduct: true }` | the page ignores it |
+| D11 | The kit's key dialog: two phrases change; focus moves in on open and back on close | an accessibility improvement |
+| D12 | Upload retries after 2, 4 and 8 s with no retry notice | slightly longer waits during a connection problem |
 
 ## Rollback
 

@@ -1,6 +1,6 @@
 # ADR-0011: Idempotent JSON batch import protocol using json_each
 
-- **Status:** Accepted
+- **Status:** Accepted; wire format superseded by [ADR-0020](0020-adopt-radio-kit.md) (radio-kit's import protocol: `scopes`, refusal `code`, no per-game results). The semantics below stand.
 - **Date:** 2026-11-27
 - **Features:** [003-adif-parsing-and-chronological-imports](../../specs/003-adif-parsing-and-chronological-imports/spec.md)
 
