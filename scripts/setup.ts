@@ -162,6 +162,7 @@ async function main(): Promise<void> {
   // 9. Organiser capability
   log.step(9, TOTAL, 'Organiser access');
   const players = await remote.first<{ n: number }>('SELECT COUNT(*) AS n FROM players');
+  await remote.close();
   log.ok(
     `Organiser tools work through your Cloudflare login (npm run admin -- … --env remote). ${players?.n ?? 0} players registered. No admin web endpoint exists.`,
   );

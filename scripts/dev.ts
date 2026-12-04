@@ -24,6 +24,7 @@ async function main(): Promise<void> {
   await db.exec([
     sql`INSERT OR IGNORE INTO settings (key, value_json, updated_at) VALUES ('club.name', ${JSON.stringify('War Machines (local development)')}, ${Math.floor(Date.now() / 1000)})`,
   ]);
+  await db.close();
   console.log('• Local database ready.');
   const dist = join('apps', 'web', 'dist');
   if (!existsSync(join(dist, 'index.html'))) {

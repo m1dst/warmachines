@@ -4,7 +4,7 @@
   "name": "wm-example-club",
   "main": "apps/worker/src/index.ts",
   "compatibility_date": "2026-11-20",
-  "account_id": "example-account-id",
+  "account_id": "{{ACCOUNT_ID}}",
   "workers_dev": true,
   "routes": [{ "pattern": "warmachines.example.org", "custom_domain": true }],
   "preview_urls": false,

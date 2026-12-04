@@ -114,8 +114,9 @@ To move an installation to another club account or repository:
 
 Migrations are **forward-only**: CI fails if a migration that already exists on the base branch is
 modified, renamed or deleted. A pull request that changes `migrations/`, `scripts/`,
-`wrangler.jsonc.example` or `.github/` must have a non-empty **`## Rollback`** section in its
-description (enforced by `npm run check:rollback-note`; the PR template has the section).
+`wrangler.jsonc.example` or `.github/` must have a non-empty **`## Rollback`** section (or a
+`Rollback: …` line) in its description (enforced by `npm run check:rollback-note`, radio-kit's rule
+since spec 011; the PR template has the section).
 
 A rollback is one of:
 

@@ -38,8 +38,12 @@ async function main(): Promise<void> {
   else warn('wrangler.dev.jsonc missing — created by `npm run dev`');
   try {
     const local = new D1({ target: 'local' });
-    const m = await local.query<{ name: string }>('SELECT name FROM d1_migrations ORDER BY id');
-    ok(`Local D1 migrations: ${m.map((r) => r.name).join(', ') || 'none'}`);
+    try {
+      const m = await local.query<{ name: string }>('SELECT name FROM d1_migrations ORDER BY id');
+      ok(`Local D1 migrations: ${m.map((r) => r.name).join(', ') || 'none'}`);
+    } finally {
+      await local.close();
+    }
   } catch {
     warn('Local D1 not initialised — run `npm run dev -- --setup-only`');
   }
@@ -64,9 +68,11 @@ async function main(): Promise<void> {
   ok(`wrangler.jsonc → Worker ${cfg.name}, D1 ${cfg.d1_databases?.[0]?.database_name}`);
   try {
     const remote = new D1({ target: 'remote', config: PROD_CONFIG });
-    const counts = await remote.first<{ players: number; games: number; qsos: number }>(
-      'SELECT (SELECT COUNT(*) FROM players) AS players, (SELECT COUNT(*) FROM games) AS games, (SELECT COUNT(*) FROM qsos) AS qsos',
-    );
+    const counts = await remote
+      .first<{ players: number; games: number; qsos: number }>(
+        'SELECT (SELECT COUNT(*) FROM players) AS players, (SELECT COUNT(*) FROM games) AS games, (SELECT COUNT(*) FROM qsos) AS qsos',
+      )
+      .finally(() => remote.close());
     ok(`D1 reachable: ${counts?.players} players, ${counts?.games} games, ${counts?.qsos} QSOs`);
     const list = await wrangler(['d1', 'migrations', 'list', 'DB', '-c', PROD_CONFIG, '--remote'], { allowFailure: true });
     if (/No migrations to apply/i.test(list.stdout + list.stderr)) ok('No pending migrations');

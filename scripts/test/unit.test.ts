@@ -1,74 +1,64 @@
 import { describe, expect, it, vi } from 'vitest';
-import { lit, sql, SqlLiteral } from '../lib/d1.js';
-import { decryptBackup, encryptBackup, DecryptError, MAGIC, readHeader } from '../lib/backup-crypto.js';
+import { decryptBackup, DecryptError, encryptBackup, isEncrypted } from '@sdarc/radio-kit/ops';
+import { bindValue, sql, SqlLiteral, Statement } from '../lib/d1.js';
+import { backupProduct } from '../lib/product.js';
 import { parseArgs } from '../lib/args.js';
 import { CliError, EXIT, describeError, table } from '../lib/cli.js';
 import { main as adminMain, parseBandsArg, parseCallsignArg, parseGameIdArg, parseSettingValue, validateSetting } from '../admin.js';
-import { dropStatements } from '../restore.js';
 import { manifestPathFor } from '../backup.js';
 import { DEFAULT_RULES } from '@war-machines/game-engine';
 import { pollVersion, waitForVersion } from '../lib/smoke.js';
 
-describe('lit / sql escaping', () => {
-  it('doubles single quotes and wraps strings', () => {
-    expect(lit("O'Brien")).toBe("'O''Brien'");
-    expect(lit("'; DROP TABLE players; --")).toBe("'''; DROP TABLE players; --'");
-    expect(lit('')).toBe("''");
+// Spec 011 (adopt radio-kit): statements are bound, never rendered into SQL text.
+describe('sql builds bound statements', () => {
+  it('binds every value as a parameter, including hostile text', () => {
+    const call = "'; DROP TABLE players; --";
+    const st = sql`SELECT * FROM players WHERE callsign = ${call} AND id = ${7}`;
+    expect(st.text).toBe('SELECT * FROM players WHERE callsign = ? AND id = ?');
+    expect(st.params).toEqual([call, 7]);
   });
-  it('rejects NUL bytes', () => {
-    expect(() => lit('a\u0000b')).toThrow(/NUL/);
+  it('binds numbers, booleans as 1/0, null and undefined as NULL, objects as JSON', () => {
+    expect([42, -1.5, true, false, null, undefined, { a: "it's" }].map(bindValue)).toEqual([42, -1.5, 1, 0, null, null, '{"a":"it\'s"}']);
   });
-  it('renders numbers, booleans and null', () => {
-    expect(lit(42)).toBe('42');
-    expect(lit(-1.5)).toBe('-1.5');
-    expect(lit(true)).toBe('1');
-    expect(lit(false)).toBe('0');
-    expect(lit(null)).toBe('NULL');
-    expect(lit(undefined)).toBe('NULL');
-    expect(() => lit(Number.NaN)).toThrow(/Non-finite/);
-    expect(() => lit(Number.POSITIVE_INFINITY)).toThrow(/Non-finite/);
+  it('rejects NUL bytes and non-finite numbers', () => {
+    expect(() => bindValue('a\u0000b')).toThrow(/NUL/);
+    expect(() => bindValue(Number.NaN)).toThrow(/Non-finite/);
+    expect(() => bindValue(Number.POSITIVE_INFINITY)).toThrow(/Non-finite/);
   });
-  it('JSON-encodes objects as escaped strings', () => {
-    expect(lit({ a: "it's" })).toBe(`'{"a":"it''s"}'`);
+  it('inlines SqlLiteral and nested statements, and binds arrays as one JSON list', () => {
+    const open = sql`finalised_at IS NULL AND id = ${'2026-11'}`;
+    const st = sql`${new SqlLiteral('INSERT OR IGNORE')} INTO t SELECT 1 WHERE ${open} AND x IN (${['a', 'b']})`;
+    expect(st.text).toBe('INSERT OR IGNORE INTO t SELECT 1 WHERE finalised_at IS NULL AND id = ? AND x IN (SELECT value FROM json_each(?))');
+    expect(st.params).toEqual(['2026-11', '["a","b"]']);
   });
-  it('passes SqlLiteral through verbatim', () => {
-    expect(lit(new SqlLiteral('CURRENT_TIMESTAMP'))).toBe('CURRENT_TIMESTAMP');
-  });
-  it('interpolates every value through lit', () => {
-    const call = "X'Y";
-    expect(sql`SELECT * FROM players WHERE callsign = ${call} AND id = ${7}`).toBe("SELECT * FROM players WHERE callsign = 'X''Y' AND id = 7");
+  it('refuses to be used as text', () => {
+    expect(() => `${sql`SELECT ${1}`}`).toThrow(/used as text/);
+    expect(sql`SELECT 1`).toBeInstanceOf(Statement);
   });
 });
 
+// Spec 011, D3: backups use radio-kit's layout with War Machines' magic.
 describe('.wmbak encryption', () => {
   const pass = 'correct horse battery staple';
-  it('round-trips', () => {
-    const plain = Buffer.from('CREATE TABLE players (id INTEGER);\nINSERT INTO players VALUES (1);\n');
-    const enc = encryptBackup(plain, pass);
-    expect(enc.subarray(0, MAGIC.length).equals(MAGIC)).toBe(true);
-    expect(enc.includes(Buffer.from('CREATE TABLE'))).toBe(false);
-    const { header } = readHeader(enc);
-    expect(header.kdf).toMatchObject({ name: 'scrypt', N: 32768, r: 8, p: 1 });
-    expect(Buffer.from(header.kdf.salt, 'base64')).toHaveLength(16);
-    expect(decryptBackup(enc, pass).equals(plain)).toBe(true);
+  const magic = backupProduct().magic!;
+  it("round-trips, starting with War Machines' magic", () => {
+    const plain = new TextEncoder().encode('CREATE TABLE players (id INTEGER);\nINSERT INTO players VALUES (1);\n');
+    const enc = encryptBackup(plain, pass, magic);
+    expect(Buffer.from(enc.subarray(0, 6)).toString('ascii')).toBe('WMBAK2');
+    expect(Buffer.from(enc).includes(Buffer.from('CREATE TABLE'))).toBe(false);
+    expect(Buffer.from(decryptBackup(enc, pass, magic)).equals(Buffer.from(plain))).toBe(true);
   });
-  it('fails with a wrong passphrase', () => {
-    const enc = encryptBackup(Buffer.from('secret'), pass);
-    expect(() => decryptBackup(enc, 'wrong passphrase!!')).toThrow(DecryptError);
+  it('fails with a wrong passphrase, or when tampered with', () => {
+    const enc = encryptBackup(new TextEncoder().encode('some sql text here'), pass, magic);
+    expect(() => decryptBackup(enc, 'wrong passphrase!!', magic)).toThrow(DecryptError);
+    const flipped = new Uint8Array(enc);
+    flipped[flipped.length - 1]! ^= 1;
+    expect(() => decryptBackup(flipped, pass, magic)).toThrow(DecryptError);
   });
-  it('detects tampering of ciphertext and header', () => {
-    const enc = encryptBackup(Buffer.from('some sql text here'), pass);
-    const flipped = Buffer.from(enc);
-    flipped[flipped.length - 20]! ^= 1;
-    expect(() => decryptBackup(flipped, pass)).toThrow(DecryptError);
-    const hdr = Buffer.from(enc);
-    const at = hdr.indexOf(Buffer.from('"createdAt":"')) + 14;
-    hdr[at] = hdr[at] === 0x31 ? 0x32 : 0x31;
-    expect(() => decryptBackup(hdr, pass)).toThrow(DecryptError);
-  });
-  it('rejects short passphrases and non-wmbak input', () => {
-    expect(() => encryptBackup(Buffer.from('x'), 'short')).toThrow(/at least 12/);
-    expect(() => decryptBackup(Buffer.from('PRAGMA defer_foreign_keys=TRUE;'), pass)).toThrow(DecryptError);
+  it("refuses short passphrases, and doesn't take an old WMBAK1 file or a Worked All one for a War Machines backup", () => {
+    expect(() => encryptBackup(new TextEncoder().encode('x'), 'short', magic)).toThrow();
+    expect(isEncrypted(new TextEncoder().encode('WMBAK1\n' + 'x'.repeat(80)), magic)).toBe(false);
+    expect(isEncrypted(encryptBackup(new TextEncoder().encode('x'), pass, 'WABAK1'), magic)).toBe(false);
   });
 });
 
@@ -140,11 +130,6 @@ describe('argument validation', () => {
 });
 
 describe('restore / backup helpers', () => {
-  it('drops children before parents, unknown tables first', () => {
-    const stmts = dropStatements(['players', 'qsos', 'games', 'd1_migrations', 'custom', 'game_results']);
-    const order = stmts.map((s) => /"(.+)"/.exec(s)![1]);
-    expect(order).toEqual(['custom', 'game_results', 'qsos', 'games', 'players', 'd1_migrations']);
-  });
   it('derives manifest paths', () => {
     expect(manifestPathFor('backups/wm-x.sql')).toBe('backups/wm-x.manifest.json');
     expect(manifestPathFor('backups/wm-x.wmbak')).toBe('backups/wm-x.manifest.json');

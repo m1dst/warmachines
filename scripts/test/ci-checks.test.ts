@@ -114,8 +114,9 @@ describe('check-portability', () => {
     expect(rules).toEqual([
       [1, 'account_id with a value'],
       [2, 'Cloudflare account id assignment'],
-      [3, 'database_id with a real UUID'],
-      [4, 'workers.dev URL of a specific installation'],
+      // Spec 011 (adopt radio-kit), D19: radio-kit's rule names.
+      [3, 'database_id with a real id'],
+      [4, 'workers.dev address of an installation'],
       [5, 'Cloudflare API token assignment'],
       [6, 'GitHub token'],
     ]);
@@ -173,7 +174,9 @@ describe('check-rollback-note', () => {
 
   it('requires a non-empty section only for infrastructure changes', () => {
     expect(rollbackNoteProblem(['apps/web/src/App.tsx'], '')).toBeNull();
-    expect(rollbackNoteProblem(['migrations/0002_x.sql'], '## Summary\nx')).toMatch(/no "## Rollback" section/);
+    // Spec 011 (adopt radio-kit), D18: radio-kit's wording, and a "Rollback: …" line also counts.
+    expect(rollbackNoteProblem(['migrations/0002_x.sql'], '## Summary\nx')).toMatch(/no "Rollback" note/);
+    expect(rollbackNoteProblem(['migrations/0002_x.sql'], 'Rollback: revert this PR.')).toBeNull();
     expect(rollbackNoteProblem(['scripts/deploy.ts'], '## Rollback\n<!-- fill me -->')).toMatch(/is empty/);
     expect(rollbackNoteProblem(['.github/workflows/ci.yml'], '## Rollback\nRevert this PR.')).toBeNull();
   });

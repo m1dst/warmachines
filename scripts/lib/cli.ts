@@ -36,7 +36,8 @@ export function refuse(code: string, message: string): never {
 export function describeError(e: unknown): { code: string; message: string; exitCode: number } {
   if (e instanceof CliError) return { code: e.code, message: e.message, exitCode: e.exitCode };
   const message = e instanceof Error ? e.message : String(e);
-  if (/wrangler .* failed/.test(message)) {
+  // radio-kit's Cloudflare helpers say "<step> failed (wrangler exit N)" (spec 011-adopt-radio-kit).
+  if (/wrangler .* failed|\(wrangler exit \d+\)|^(?:Creating D1 database|Setting secret) .* failed/.test(message)) {
     const notAuth = /not authenticated|login|CLOUDFLARE_API_TOKEN/i.test(message);
     return { code: notAuth ? 'NOT_AUTHENTICATED' : 'WRANGLER_FAILED', message, exitCode: EXIT.WRANGLER };
   }

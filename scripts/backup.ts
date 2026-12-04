@@ -1,24 +1,23 @@
 /**
  * npm run backup -- [--env local|remote] [--out backups/] [--encrypt] [--suffix text] [--json]
  *
- * Exports the War Machines D1 database with `wrangler d1 export` and writes a manifest
- * (`<name>.manifest.json`: sha256 of the SQL, sizes, row counts, migrations, versions).
- * `--encrypt` produces a `.wmbak` (AES-256-GCM, scrypt key; see lib/backup-crypto.ts) and
- * removes the plaintext. See docs/BACKUP_RESTORE.md.
+ * Backs up the War Machines D1 database with radio-kit (spec 011-adopt-radio-kit): a SQL export
+ * and a manifest (`<name>.manifest.json`: sha256, size, row counts, migrations, versions).
+ * `--encrypt` produces a `.wmbak` (the kit's AES-256-GCM layout with War Machines' magic) and
+ * keeps no plaintext. See docs/BACKUP_RESTORE.md.
  */
-import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { basename, isAbsolute, join, relative, resolve } from 'node:path';
+import { statSync } from 'node:fs';
+import { isAbsolute, join, relative, resolve } from 'node:path';
+import { createBackup as kitCreateBackup, validatePassphrase, type BackupManifest } from '@sdarc/radio-kit/ops';
 import { parseArgs } from './lib/args.js';
-import { encryptBackup, validatePassphrase } from './lib/backup-crypto.js';
 import { CliError, EXIT, askHidden, describeError, isMain, resolveTarget, targetLine, usage, type TargetInfo } from './lib/cli.js';
 import type { D1 } from './lib/d1.js';
-import { packageVersion } from './lib/manifest.js';
-import { wrangler } from './lib/wrangler.js';
+import { backupProduct } from './lib/product.js';
 
-/** Tables whose row counts are recorded in the manifest and verified after restore. */
+export { manifestPathFor, type BackupManifest } from '@sdarc/radio-kit/ops';
+
+/** Tables whose row counts are compared by the tests (the kit's manifest counts every table). */
 export const COUNTED_TABLES = [
   'players',
   'player_aliases',
@@ -35,32 +34,6 @@ export const COUNTED_TABLES = [
   'audit_log',
 ] as const;
 
-export interface BackupManifest {
-  format: 'war-machines-backup/1';
-  installationId: string | null;
-  env: 'local' | 'remote';
-  databaseName: string;
-  createdAt: string;
-  file: string;
-  encrypted: boolean;
-  sqlSha256: string;
-  sqlBytes: number;
-  fileSha256: string;
-  fileBytes: number;
-  rowCounts: Record<string, number>;
-  migrations: string[];
-  wranglerVersion: string;
-  appVersion: string;
-}
-
-export function sha256(buf: Buffer): string {
-  return createHash('sha256').update(buf).digest('hex');
-}
-
-export function manifestPathFor(file: string): string {
-  return file.replace(/\.(sql|wmbak)$/i, '') + '.manifest.json';
-}
-
 /** Row counts for the counted tables that exist in the database. */
 export async function rowCounts(db: D1): Promise<Record<string, number>> {
   const existing = new Set((await db.query<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'")).map((r) => r.name));
@@ -68,14 +41,6 @@ export async function rowCounts(db: D1): Promise<Record<string, number>> {
   if (tables.length === 0) return {};
   const row = await db.first<Record<string, number>>(`SELECT ${tables.map((t) => `(SELECT COUNT(*) FROM "${t}") AS "${t}"`).join(', ')}`);
   return Object.fromEntries(tables.map((t) => [t, row?.[t] ?? 0]));
-}
-
-export async function migrationsList(db: D1): Promise<string[]> {
-  try {
-    return (await db.query<{ name: string }>('SELECT name FROM d1_migrations ORDER BY id')).map((r) => r.name);
-  } catch {
-    return [];
-  }
 }
 
 /** Refuses an output directory inside the repository unless git ignores it. */
@@ -106,13 +71,6 @@ export async function obtainPassphrase(confirm: boolean): Promise<string> {
   return first;
 }
 
-function stamp(d = new Date()): string {
-  return d
-    .toISOString()
-    .replace(/[-:]/g, '')
-    .replace(/\.\d+Z$/, 'Z');
-}
-
 export interface BackupOptions {
   db: D1;
   target: TargetInfo;
@@ -123,54 +81,26 @@ export interface BackupOptions {
   log?: (msg: string) => void;
 }
 
+/** A backup of the target with radio-kit, in War Machines' format (`wm-<env>-<database>-<time>`). */
 export async function createBackup(o: BackupOptions): Promise<{ file: string; manifestPath: string; manifest: BackupManifest }> {
   const log = o.log ?? ((m: string) => console.error(m));
   assertSafeOutDir(o.outDir);
-  mkdirSync(o.outDir, { recursive: true });
-  const createdAt = new Date();
-  const suffix = o.suffix ? `-${o.suffix.replace(/[^\w-]/g, '')}` : '';
-  const base = `wm-${o.target.installationId ?? 'unknown'}-${o.target.env}-${stamp(createdAt)}${suffix}`;
-  const tmp = o.encrypt ? mkdtempSync(join(tmpdir(), 'wm-backup-')) : null;
-  const sqlFile = tmp ? join(tmp, `${base}.sql`) : resolve(o.outDir, `${base}.sql`);
-  try {
-    log(`• Exporting ${o.target.databaseName} (${o.target.env})…`);
-    await o.db.exportTo(sqlFile);
-    const plain = readFileSync(sqlFile);
-    const [counts, migrations, version] = await Promise.all([
-      rowCounts(o.db),
-      migrationsList(o.db),
-      wrangler(['--version']).then((r) => r.stdout.trim().split(/\s+/).pop() ?? 'unknown'),
-    ]);
-    let file = sqlFile;
-    if (o.encrypt) {
-      if (!o.passphrase) throw new CliError('PASSPHRASE_REQUIRED', 'A passphrase is required for --encrypt.', EXIT.USAGE);
-      file = resolve(o.outDir, `${base}.wmbak`);
-      writeFileSync(file, encryptBackup(plain, o.passphrase));
-    }
-    const fileBuf = readFileSync(file);
-    const manifest: BackupManifest = {
-      format: 'war-machines-backup/1',
-      installationId: o.target.installationId,
-      env: o.target.env,
-      databaseName: o.target.databaseName,
-      createdAt: createdAt.toISOString(),
-      file: basename(file),
-      encrypted: o.encrypt,
-      sqlSha256: sha256(plain),
-      sqlBytes: plain.length,
-      fileSha256: sha256(fileBuf),
-      fileBytes: fileBuf.length,
-      rowCounts: counts,
-      migrations,
-      wranglerVersion: version,
-      appVersion: packageVersion(),
-    };
-    const manifestPath = manifestPathFor(file);
-    writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
-    return { file, manifestPath, manifest };
-  } finally {
-    if (tmp) rmSync(tmp, { recursive: true, force: true });
-  }
+  if (o.encrypt && !o.passphrase) throw new CliError('PASSPHRASE_REQUIRED', 'A passphrase is required for --encrypt.', EXIT.USAGE);
+  log(`• Exporting ${o.target.databaseName} (${o.target.env})…`);
+  // The kit opens its own binding on the same database; close ours first.
+  await o.db.close();
+  const r = await kitCreateBackup({
+    product: backupProduct(),
+    configPath: o.target.config,
+    binding: 'DB',
+    remote: o.target.env === 'remote',
+    ...(o.db.persistTo ? { persistTo: join(o.db.persistTo, 'v3') } : {}),
+    outDir: o.outDir,
+    database: o.target.databaseName,
+    ...(o.encrypt && o.passphrase ? { passphrase: o.passphrase } : {}),
+    ...(o.suffix ? { suffix: o.suffix } : {}),
+  });
+  return { file: r.file, manifestPath: r.manifestFile, manifest: r.manifest };
 }
 
 export const PLAINTEXT_WARNING =
@@ -180,6 +110,7 @@ export const PLAINTEXT_WARNING =
 export async function main(argv: string[]): Promise<number> {
   const args = parseArgs(argv);
   const json = args.flags.json === true;
+  let db: D1 | null = null;
   try {
     if (args.flags.help === true) {
       console.log('Usage: npm run backup -- [--env local|remote] [--out backups/] [--encrypt] [--suffix text] [--json]');
@@ -187,7 +118,9 @@ export async function main(argv: string[]): Promise<number> {
     }
     const outFlag = args.flags.out ?? args.flags['out-dir'];
     if (outFlag !== undefined && typeof outFlag !== 'string') usage('--out needs a directory');
-    const { db, target } = resolveTarget(args);
+    const resolved = resolveTarget(args);
+    db = resolved.db;
+    const { target } = resolved;
     console.error(targetLine(target));
     const encrypt = args.flags.encrypt === true;
     const passphrase = encrypt ? await obtainPassphrase(true) : undefined;
@@ -204,7 +137,7 @@ export async function main(argv: string[]): Promise<number> {
     else {
       console.log(`✔ Backup written: ${file} (${statSync(file).size} bytes)`);
       console.log(`  Manifest:  ${manifestPath}`);
-      console.log(`  SQL sha256 ${manifest.sqlSha256}`);
+      console.log(`  SQL sha256 ${manifest.sha256}`);
       console.log(
         `  Rows:      ${Object.entries(manifest.rowCounts)
           .map(([k, v]) => `${k}=${v}`)
@@ -220,6 +153,8 @@ export async function main(argv: string[]): Promise<number> {
     if (json) console.log(JSON.stringify({ ok: false, error: { code: err.code, message: err.message } }));
     else console.error(`✖ ${err.code}: ${err.message}`);
     return err.exitCode;
+  } finally {
+    await db?.close();
   }
 }
 

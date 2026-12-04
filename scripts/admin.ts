@@ -67,7 +67,7 @@ import {
   usage,
   type TargetInfo,
 } from './lib/cli.js';
-import { sql, type D1 } from './lib/d1.js';
+import { sql, type D1, type Statement } from './lib/d1.js';
 import { loadHistorical } from './lib/qso-sources.js';
 
 export const ACTOR = 'organiser';
@@ -115,7 +115,7 @@ interface PlayerRow {
   updated_at: number;
 }
 
-export function audit(now: number, action: string, subject: string | null, details: Record<string, unknown> = {}): string {
+export function audit(now: number, action: string, subject: string | null, details: Record<string, unknown> = {}): Statement {
   return sql`INSERT INTO audit_log (at, actor, action, subject, details_json) VALUES (${now}, ${ACTOR}, ${action}, ${subject}, ${JSON.stringify(details)})`;
 }
 
@@ -269,7 +269,7 @@ async function computeMonth(
     return out;
   }
   const active = all.length
-    ? new Set((await ctx.db.query<{ id: number }>(`SELECT id FROM players WHERE status = 'active' AND id IN (${all.map(Number).join(',')})`)).map((r) => r.id))
+    ? new Set((await ctx.db.query<{ id: number }>(sql`SELECT id FROM players WHERE status = 'active' AND id IN (${all.map(Number)})`)).map((r) => r.id))
     : new Set<number>();
   const window = { start: g.starts_at, end: g.ends_at };
   const month = computeGameResults({
@@ -284,7 +284,7 @@ async function computeMonth(
 }
 
 /** Mirrors results.ts `upsertResultStatement` (without the concurrency basis guard). */
-export function upsertResultSql(gameId: string, playerId: number, r: PlayerResult, now: number): string {
+export function upsertResultSql(gameId: string, playerId: number, r: PlayerResult, now: number): Statement {
   return sql`INSERT INTO game_results (game_id, player_id, eligible_qsos, consumed_qsos, on_board_contacts, unique_shots, duplicate_square_contacts,
        missing_locator, out_of_board, hits, machines_destroyed, score, qsos_to_final_score, last_scoring_at, achievements_json, recalculated_at)
      VALUES (${gameId}, ${playerId}, ${r.eligibleQsos}, ${r.consumedQsos}, ${r.onBoardContacts}, ${r.uniqueShots}, ${r.duplicateSquareContacts},
@@ -417,7 +417,7 @@ async function effectiveRetentionMonths(ctx: Ctx): Promise<number> {
   return Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 240 ? (v as number) : 24;
 }
 
-function setSettingSql(key: string, value: unknown, now: number): string {
+function setSettingSql(key: string, value: unknown, now: number): Statement {
   return sql`INSERT INTO settings (key, value_json, updated_at) VALUES (${key}, ${JSON.stringify(value)}, ${now})
              ON CONFLICT (key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`;
 }
@@ -845,7 +845,7 @@ export async function buildGameCreationSql(
   monthId: string,
   rulesTemplate: GameRules,
   now: number,
-): Promise<{ statements: string[]; seed: string; commitment: string; hash: string }> {
+): Promise<{ statements: Statement[]; seed: string; commitment: string; hash: string }> {
   const window = monthWindow(monthId);
   if (!window) throw new Error(`Invalid month ${monthId}`);
   // A template seeded before these rules existed gets the current defaults: every mode counts, and
@@ -875,7 +875,7 @@ export async function buildGameCreationSql(
   };
 }
 
-function machineInserts(gameId: string, fleet: FleetMachine[], seed: string): string[] {
+function machineInserts(gameId: string, fleet: FleetMachine[], seed: string): Statement[] {
   return fleet.map(
     (m) =>
       sql`INSERT INTO machines (game_id, ordinal, type, name, length, cells_json)
@@ -943,7 +943,7 @@ export async function verifyGame(ctx: Ctx, g: GameRow): Promise<VerifyReport> {
   const missing = [...qsos.keys()].filter((id) => !players.has(id));
   if (missing.length > 0) {
     const rows = await ctx.db.query<{ id: number; callsign: string; status: string }>(
-      `SELECT id, callsign, status FROM players WHERE id IN (${missing.map(Number).join(',')})`,
+      sql`SELECT id, callsign, status FROM players WHERE id IN (${missing.map(Number)})`,
     );
     for (const r of rows) players.set(r.id, { callsign: r.callsign, status: r.status });
   }
@@ -1229,7 +1229,7 @@ async function cmdGame(ctx: Ctx, sub: string | undefined, rest: string[]): Promi
  * result is recomputed.
  */
 /** Recomputes and stores every result of a game from its stored QSOs (`game rebuild`, `game load`). */
-async function recomputeResults(ctx: Ctx, g: GameRow, extra: (players: number) => string[]): Promise<{ players: number; qsos: number }> {
+async function recomputeResults(ctx: Ctx, g: GameRow, extra: (players: number) => Statement[]): Promise<{ players: number; qsos: number }> {
   const id = g.id;
   const rules = JSON.parse(g.rules_json) as GameRules;
   const [fleetRows, qsoRows, existing] = await ctx.db.queryMany([fleetSql(id), qsosSql(id), sql`SELECT player_id FROM game_results WHERE game_id = ${id}`]);
@@ -1316,10 +1316,9 @@ async function loadLog(ctx: Ctx, id: string, file: string | undefined): Promise<
   if (byOp.size === 0) refuse('NOTHING_TO_LOAD', `No contacts dated in ${id} with a valid operator callsign in ${basename(file)}.`);
 
   const calls = [...byOp.keys()].sort();
-  const inList = calls.map((c) => sql`${c}`).join(', ');
   const [playerRows, aliasRows] = await ctx.db.queryMany([
-    `SELECT id, callsign, status FROM players WHERE callsign IN (${inList})`,
-    `SELECT a.callsign, p.callsign AS owner FROM player_aliases a JOIN players p ON p.id = a.player_id WHERE a.status = 'approved' AND a.callsign IN (${inList})`,
+    sql`SELECT id, callsign, status FROM players WHERE callsign IN (${calls})`,
+    sql`SELECT a.callsign, p.callsign AS owner FROM player_aliases a JOIN players p ON p.id = a.player_id WHERE a.status = 'approved' AND a.callsign IN (${calls})`,
   ]);
   const players = new Map(playerRows!.map((r) => [r.callsign as string, { id: r.id as number, status: r.status as string }]));
   const aliases = new Map(aliasRows!.map((r) => [r.callsign as string, r.owner as string]));
@@ -1372,7 +1371,7 @@ async function loadLog(ctx: Ctx, id: string, file: string | undefined): Promise<
     existingIds.length
       ? (
           await ctx.db.query<{ player_id: number; fingerprint: string }>(
-            `SELECT player_id, fingerprint FROM qsos WHERE game_id = ${sql`${id}`} AND player_id IN (${existingIds.map(Number).join(',')})`,
+            sql`SELECT player_id, fingerprint FROM qsos WHERE game_id = ${id} AND player_id IN (${existingIds.map(Number)})`,
           )
         ).map((r) => `${r.player_id}|${r.fingerprint}`)
       : [],
@@ -1432,14 +1431,12 @@ async function loadLog(ctx: Ctx, id: string, file: string | undefined): Promise<
       ),
     );
   const ids = new Map(
-    (
-      await ctx.db.query<{ id: number; callsign: string }>(
-        `SELECT id, callsign FROM players WHERE callsign IN (${loadable.map((o) => sql`${o.callsign}`).join(', ')})`,
-      )
-    ).map((r) => [r.callsign, r.id]),
+    (await ctx.db.query<{ id: number; callsign: string }>(sql`SELECT id, callsign FROM players WHERE callsign IN (${loadable.map((o) => o.callsign)})`)).map(
+      (r) => [r.callsign, r.id],
+    ),
   );
   const source = `organiser load: ${basename(file)}`.slice(0, 100);
-  const statements: string[] = [];
+  const statements: Statement[] = [];
   for (const o of loadable) {
     const pid = ids.get(o.callsign);
     if (pid === undefined) return refuse('PLAYER_MISSING', `Could not create player ${o.callsign}.`);
@@ -1499,8 +1496,8 @@ async function loadLog(ctx: Ctx, id: string, file: string | undefined): Promise<
     unique_shots: number;
     consumed_qsos: number;
   }>(
-    `SELECT p.callsign, r.score, r.hits, r.machines_destroyed, r.unique_shots, r.consumed_qsos FROM game_results r JOIN players p ON p.id = r.player_id
-      WHERE r.game_id = ${sql`${id}`} AND p.status = 'active' ORDER BY r.score DESC, r.hits DESC, p.callsign`,
+    sql`SELECT p.callsign, r.score, r.hits, r.machines_destroyed, r.unique_shots, r.consumed_qsos FROM game_results r JOIN players p ON p.id = r.player_id
+      WHERE r.game_id = ${id} AND p.status = 'active' ORDER BY r.score DESC, r.hits DESC, p.callsign`,
   );
   ctx.print(`✔ Loaded ${total} contact(s). Recomputed ${recomputed} player result(s). Standings for ${id}:`);
   ctx.print(
@@ -1567,7 +1564,7 @@ async function amendCountingRules(
   const fleet = fleetFromRows(fleetRows!);
   const qsos = groupQsos(qsoRows!);
   const ids = new Set<number>([...qsos.keys(), ...existing!.map((r) => r.player_id as number)]);
-  const statements: string[] = [
+  const statements: Statement[] = [
     sql`UPDATE games SET rules_json = ${JSON.stringify(next)}, rules_hash = ${hash} WHERE id = ${id} AND finalised_at IS NULL AND rules_hash = ${g.rules_hash}`,
   ];
   if (modes !== undefined && modes !== 'all')
@@ -1635,9 +1632,8 @@ async function finaliseGame(ctx: Ctx, id: string): Promise<unknown> {
   const rules = JSON.parse(g.rules_json) as GameRules;
   const open = sql`(SELECT finalised_at FROM games WHERE id = ${id}) IS NULL`;
   await ctx.db.exec([
-    sql`UPDATE game_results SET final_rank = NULL, display_callsign = (SELECT callsign FROM players WHERE players.id = game_results.player_id) WHERE game_id = ${id} AND ` +
-      open,
-    ...ranked.map((r) => sql`UPDATE game_results SET final_rank = ${r.rank} WHERE game_id = ${id} AND player_id = ${r.player_id} AND ` + open),
+    sql`UPDATE game_results SET final_rank = NULL, display_callsign = (SELECT callsign FROM players WHERE players.id = game_results.player_id) WHERE game_id = ${id} AND ${open}`,
+    ...ranked.map((r) => sql`UPDATE game_results SET final_rank = ${r.rank} WHERE game_id = ${id} AND player_id = ${r.player_id} AND ${open}`),
     sql`UPDATE games SET finalised_at = ${ctx.now}, fleet_revealed = ${rules.revealFleetOnCompletion ? 1 : 0} WHERE id = ${id} AND finalised_at IS NULL`,
     audit(ctx.now, 'game.finalise', id, { players: ranked.length, early, ...note(ctx) }),
   ]);
@@ -1798,8 +1794,10 @@ export async function main(argv: string[]): Promise<AdminResult> {
     return { exitCode: group ? EXIT.OK : EXIT.USAGE };
   }
   let target: TargetInfo | undefined;
+  let db: D1 | undefined;
   try {
     const resolved = resolveTarget(args);
+    db = resolved.db;
     target = resolved.target;
     const ctx: Ctx = {
       db: resolved.db,
@@ -1865,6 +1863,9 @@ export async function main(argv: string[]): Promise<AdminResult> {
     if (json) console.log(JSON.stringify({ ok: false, command, target: target ?? null, error: { code: err.code, message: err.message } }, null, 2));
     else console.error(`✖ ${err.code}: ${err.message}`);
     return { exitCode: err.exitCode, error: { code: err.code, message: err.message } };
+  } finally {
+    // The local database stays open through Wrangler's platform proxy until closed (spec 011).
+    await db?.close();
   }
 }
 

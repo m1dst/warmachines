@@ -48,27 +48,32 @@ npm run backup -- --env local --out backups/             # local development dat
 npm run backup -- --env remote --encrypt --suffix pre-upgrade --json
 ```
 
-What happens:
+What happens (radio-kit's backup, spec 011-adopt-radio-kit):
 
-1. `wrangler d1 export DB --remote|--local --output <file>.sql` exports schema and data.
-2. Row counts of every War Machines table and the applied migrations are read from the database.
-3. With `--encrypt`, the SQL is encrypted into `<name>.wmbak` and the plaintext temporary file is
-   deleted.
+1. The database is dumped (schema and data) to SQL.
+2. Row counts of every table and the applied migrations are read from the database.
+3. With `--encrypt`, the SQL is encrypted into `<name>.wmbak`; no plaintext copy is left on disk.
 4. `<name>.manifest.json` is written next to it:
 
    ```json
    {
-     "format": "war-machines-backup/1",
-     "installationId": "sdarc", "env": "remote", "databaseName": "war-machines-sdarc-db",
-     "createdAt": "2026-12-05T10:00:00.000Z", "file": "wm-sdarc-remote-20261205T100000Z.wmbak",
-     "encrypted": true, "sqlSha256": "…", "sqlBytes": 123456, "fileSha256": "…", "fileBytes": 123600,
+     "format": "war-machines-backup/2", "product": "war-machines", "productVersion": "1.0.69",
+     "kitVersion": "0.1.0", "environment": "remote", "database": "war-machines-sdarc-db",
+     "createdAt": "2026-12-05T10:00:00.000Z", "file": "wm-remote-war-machines-sdarc-db-20261205T100000Z.wmbak",
+     "encrypted": true, "sizeBytes": 123456, "sha256": "…",
      "rowCounts": { "players": 31, "credentials": 33, "sessions": 40, "games": 6, "machines": 30,
                     "qsos": 18234, "game_results": 150, "settings": 4, "…": 0 },
-     "migrations": ["0001_initial.sql"], "wranglerVersion": "4.168.0", "appVersion": "1.0.0"
+     "migrations": ["0001_initial.sql"]
    }
    ```
 
-File names: `wm-<installation>-<env>-<UTC timestamp>[-suffix].sql|.wmbak`.
+   `sha256` and `sizeBytes` are of the plaintext SQL, so the same check works for `.sql` and
+   `.wmbak` files.
+
+File names: `wm-<env>-<database>-<UTC timestamp>[-suffix].sql|.wmbak`.
+
+Backups made before spec 011 (`war-machines-backup/1`, `WMBAK1` files) can't be restored by this
+version; War Machines was not in production then (owner decision, spec 011 D3).
 
 ### 3.1 Encryption
 
@@ -77,8 +82,8 @@ File names: `wm-<installation>-<env>-<UTC timestamp>[-suffix].sql|.wmbak`.
 * Key derivation: scrypt, N = 2^15, r = 8, p = 1, 16-byte random salt, 32-byte key.
 * Cipher: AES-256-GCM with a random 96-bit IV; the 16-byte authentication tag detects any
   modification or a wrong passphrase.
-* Container: `WMBAK1\n` + 4-byte header length + JSON header (`format`, `cipher`, `kdf` parameters
-  and salt, `iv`, `createdAt`; authenticated as GCM additional data) + ciphertext + tag.
+* Container (radio-kit's layout): `WMBAK2` (6 bytes, authenticated as GCM additional data) +
+  16-byte salt + 12-byte IV + 16-byte tag + ciphertext.
 * The passphrase is never printed, logged or written to disk.
 
 In CI or scripts, set `WM_BACKUP_PASSPHRASE` from a secret store; do not put it on the command line
@@ -87,14 +92,15 @@ In CI or scripts, set `WM_BACKUP_PASSPHRASE` from a secret store; do not put it 
 ## 4. Restoring from a backup file
 
 ```text
-npm run restore -- --file backups/wm-sdarc-remote-20261205T100000Z.wmbak --env remote
+npm run restore -- --file backups/wm-remote-war-machines-sdarc-db-20261205T100000Z.wmbak --env remote
 ```
 
 Sequence (nothing is changed before step 4):
 
-1. **Checks the file.** If a manifest is present, the file's sha256 is compared; `.wmbak` files are
-   decrypted (passphrase from `WM_BACKUP_PASSPHRASE` or prompt) and the SQL sha256 is compared with
-   the manifest. A wrong passphrase or any corruption stops here (exit 3).
+1. **Checks the file.** The manifest next to it is required. `.wmbak` files are decrypted
+   (passphrase from `WM_BACKUP_PASSPHRASE` or prompt) and the SQL sha256 is compared with the
+   manifest. A backup made by a newer War Machines (migrations this version doesn't have) is
+   refused. A wrong passphrase or any corruption stops here (exit 3).
 2. **Classifies the target**: `empty` (no tables), `schema-only` (tables but no players, games or
    QSOs, e.g. right after `npm run setup`) or `has-data`.
 3. **Confirms.**
@@ -104,17 +110,17 @@ Sequence (nothing is changed before step 4):
    * Remote: the current Time Travel bookmark is printed as an undo handle.
    * `has-data` targets get an automatic **pre-restore backup** first (encrypted with the same
      passphrase if the source was encrypted; written to `backups/` or `--backup-dir`).
-4. **Replaces the contents**: drops every War Machines table and `d1_migrations` in foreign-key-safe
-   order and executes the dump, in one `wrangler d1 execute --file` run.
+4. **Replaces the contents**: drops every table and `d1_migrations` in foreign-key-safe order,
+   loads the dump, then applies any migrations newer than the backup.
 5. **Verifies**: row counts of every table and the migrations list must equal the manifest.
    A `restore.completed` audit entry is added. Exit 0 on success, 1 if verification failed (the
    report names the pre-restore backup to fall back to).
 
-Other options: `--dry-run` (check the file and classify the target only), `--json`,
+Other options: `--dry-run` (check the file and classify the target only), `--json` (radio-kit's
+restore report),
 `--persist-to <dir>` (alternative local state directory).
 
-After restoring, run `npm run deploy` (remote) or `npm run dev` (local): any migrations newer than
-the backup are applied automatically.
+After restoring, run `npm run deploy` (remote) or `npm run dev` (local).
 
 ### 4.1 Restore into the same environment
 

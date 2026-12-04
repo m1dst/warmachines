@@ -39,7 +39,11 @@ D4 the kit's import wire format; D5 the kit's generic hints for `QUOTA_EXCEEDED`
 batch once; D8 records may carry the shared format's optional fields (ignored); D9 the kit's wording
 for `IMPORT_CONFLICT` and batch-field validation; D10 a Worked All key's refusal says so in its
 details; D11 the kit's key dialog (wording; focus in and back); D12 the kit's upload retries
-(2, 4 and 8 s; no retry notice).
+(2, 4 and 8 s; no retry notice); D13 the kit's backup naming and manifest; D14 a restore refuses a
+newer backup and applies later migrations; D15 a Cloudflare account id is 32 hex characters; D16 a
+restore needs the manifest, and `--json` gives the kit's report; D17 the kit's Cloudflare error
+wording and `local` build-id fallback; D18 the kit's rollback-note rule; D19 the kit's portability
+and migration check rules.
 
 ## Alternatives
 - **Keep War Machines' copies.** Two copies drift, and every fix is made twice.

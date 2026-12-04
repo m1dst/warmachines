@@ -26,9 +26,15 @@ describe('tool outputs at 048f1ea (spec 011 FR-009)', () => {
     await expect(renderWranglerConfig({ ...BASE, environment: 'production' })).toMatchFileSnapshot(SNAP('wrangler.production.jsonc'));
   });
 
+  // Recaptured for spec 011 D15: the account id must be 32 hex characters; the snapshot shows it as a
+  // placeholder so the portability check passes on this tracked file.
   it('production configuration with an account and a custom domain', async () => {
+    const account = '0123456789abcdef0123456789abcdef';
     await expect(
-      renderWranglerConfig({ ...BASE, environment: 'production', accountId: 'example-account-id', customDomain: 'warmachines.example.org' }),
+      renderWranglerConfig({ ...BASE, environment: 'production', accountId: account, customDomain: 'warmachines.example.org' }).replace(
+        account,
+        '{{ACCOUNT_ID}}',
+      ),
     ).toMatchFileSnapshot(SNAP('wrangler.production-domain.jsonc'));
   });
 

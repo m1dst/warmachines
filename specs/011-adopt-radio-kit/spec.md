@@ -70,6 +70,13 @@ Restated from Worked All 017 (FR numbers kept):
 | D10 | A Worked All key's refusal (`INVALID_CREDENTIALS`) carries `details: { wrongProduct: true }` | the page ignores it |
 | D11 | The kit's key dialog: two phrases change; focus moves in on open and back on close | an accessibility improvement |
 | D12 | Upload retries after 2, 4 and 8 s with no retry notice | slightly longer waits during a connection problem |
+| D13 | Backup files are named `wm-<env>-<database>-<time>`; the manifest is the kit's (`war-machines-backup/2`) with row counts for every table | scripts that pick backups by the old name pattern need the new one |
+| D14 | A restore refuses a backup made by a newer version, and applies later migrations itself | no half-restored database from a newer backup; no separate deploy needed to migrate |
+| D15 | A Cloudflare account id must be 32 hexadecimal characters | a mistyped id fails at render time instead of at deploy |
+| D16 | A restore needs the manifest next to the backup; `--json` prints the kit's restore report | a backup copied without its manifest can't be restored; scripts reading `--json` see new fields |
+| D17 | Cloudflare failures read "<step> failed (wrangler exit N)"; a build id without a git commit is `local-<minute>` (was `nogit-…`) | still reported as `WRANGLER_FAILED`/`NOT_AUTHENTICATED` with the same exit code; CI build ids unchanged |
+| D18 | The rollback-note rule also accepts a "Rollback: …" line or a Rollback heading at any level, with the kit's message | a pull request passes with either form |
+| D19 | Portability and migration checks use the kit's rules: renamed rules, any workers.dev host flagged, `github_pat_` tokens caught; with a base, the destructive rule checks only new migrations | stricter on hosts and tokens; this repository still passes |
 
 ## Rollback
 

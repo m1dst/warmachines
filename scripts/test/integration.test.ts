@@ -51,7 +51,9 @@ beforeAll(async () => {
   ids = { del: 1, keep: 2 };
 }, 60_000);
 
-afterAll(() => {
+afterAll(async () => {
+  // Each D1 keeps a local database open through Wrangler's platform proxy until closed (spec 011).
+  await Promise.all([dbA.close(), dbB.close()]);
   vi.restoreAllMocks();
   rmSync(root, { recursive: true, force: true });
 });
@@ -281,6 +283,7 @@ describe("game load: organiser uploads a club log export on members' behalf", ()
   // Contact times in the current month, a few seconds apart and never in the future.
   const at = (n: number) => new Date((start + n) * 1000).toISOString().slice(0, 19) + 'Z';
   const csvFile = join(root, 'club.csv');
+  afterAll(() => dbD.close());
 
   beforeAll(async () => {
     await dbD.applyMigrations();

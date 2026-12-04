@@ -1,10 +1,10 @@
 /** Provisioning steps shared by `npm run setup` (interactive) and `npm run deploy` (CI). */
-import { execFileSync } from 'node:child_process';
+import { buildId as kitBuildId } from '@sdarc/radio-kit/ops';
 import { join } from 'node:path';
 import type { GameRules } from '@war-machines/shared';
 import { randomHex } from '@war-machines/shared';
 import { DEFAULT_RULES, FLEET_PRESETS, generateFleet, validateRules } from '@war-machines/game-engine';
-import { D1, SqlLiteral, sql } from './d1.js';
+import { D1, SqlLiteral, sql, type Statement } from './d1.js';
 import { deployWorker, secretNames } from './cloudflare.js';
 import { PROD_CONFIG, buildTime, packageVersion, renderWranglerConfig, writeConfig } from './manifest.js';
 import { run } from './wrangler.js';
@@ -17,18 +17,9 @@ export interface ClubChoices {
   fleetPreset: string;
 }
 
+/** `<short commit>-<build minute>` (radio-kit's; `WM_BUILD_ID` overrides the commit). */
 export function buildId(): string {
-  const sha =
-    (process.env.WM_BUILD_ID || undefined)?.slice(0, 7) ??
-    process.env.GITHUB_SHA?.slice(0, 7) ??
-    (() => {
-      try {
-        return execFileSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim();
-      } catch {
-        return 'nogit';
-      }
-    })();
-  return `${sha}-${buildTime().slice(0, 16).replace(/[-:T]/g, '')}`;
+  return kitBuildId({ env: { GITHUB_SHA: process.env.WM_BUILD_ID || process.env.GITHUB_SHA }, now: new Date(buildTime()) });
 }
 
 export function rulesFromChoices(c: Pick<ClubChoices, 'qsoAllowance' | 'fleetPreset'>): GameRules {
@@ -44,7 +35,7 @@ export function rulesFromChoices(c: Pick<ClubChoices, 'qsoAllowance' | 'fleetPre
  * Settings seed. `INSERT OR IGNORE` keeps existing club settings on re-runs; `update` switches
  * to upserts for an explicit reconfiguration. Rules only affect games created afterwards.
  */
-export function settingsSeedSql(c: ClubChoices, now: number, update: boolean): string[] {
+export function settingsSeedSql(c: ClubChoices, now: number, update: boolean): Statement[] {
   const verb = update ? 'INSERT OR REPLACE' : 'INSERT OR IGNORE';
   const rows: [string, unknown][] = [
     ['club.name', c.clubName],
