@@ -85,11 +85,21 @@ checks pass after each (recorded below once proven). There is no data migration:
 or index changes in any stage. After reverting stage 3, backups taken with the kit's layout don't
 restore with the old tools, so take a fresh backup after reverting too.
 
-**Rollback proof:** (recorded by Worked All 017 T025)
+**Rollback proof** (Worked All 017 T025, 2026-12-04, in a throwaway worktree from `20d0e82`):
+
+| Reverted | `npm run ci:local -- --skip-docker` |
+|---|---|
+| stage 3 (`20d0e82`) | all steps pass (the rollback-note step is PR-only and skipped) |
+| stages 3 and 2 (`7bcc063`) | all steps pass |
+| stages 3, 2 and 1 (`ad3a9c6`; `npm ci` again, the kit no longer installed) | all steps pass |
+
+The rollback-note check was also run with a draft PR description containing this Rollback
+section: it passes for the branch's 40 infrastructure changes, and fails without the section.
 
 ## Owner steps
 
-Nothing below has been done; each needs the owner.
+Nothing below has been done; each needs the owner. Checked 2026-12-04 (Worked All 017 T026): the
+branch's commits are local only, nothing is tagged, and no deploy ran except `npm run deploy:dry-run`.
 
 1. Release the kit: in `radio-kit`, `npm run release:check`, then tag `v0.1.0` and push the tag.
 2. Point War Machines at the release: `"@sdarc/radio-kit": "github:m1dst/radio-kit#v0.1.0"`,

@@ -46,10 +46,9 @@ flowchart LR
 
 | Path | Contents |
 |---|---|
-| `packages/shared` | Types, API contracts, error codes, callsign/band/time normalisation, validators |
-| `packages/game-engine` | Pure engine: Maidenhead, region, mask, PRNG, fleet placement, QSO selection, scoring, ranking, replay |
-| `packages/adif-parser` | Streaming-capable ADIF (.adi) tokenizer/parser and FT8 record extraction |
-| `apps/worker` | Cloudflare Worker: router, auth, imports, lifecycle, D1 repositories, cron |
+| `packages/shared` | Types, API contracts, error codes, validators; re-exports radio-kit's callsign/band/mode/time/locator rules |
+| `packages/game-engine` | Pure engine: Maidenhead, region, mask, fleet placement, QSO selection, scoring, ranking, replay (PRNG from radio-kit) |
+| `apps/worker` | Cloudflare Worker: router, auth, imports, lifecycle, D1 repositories, cron (plumbing from radio-kit) |
 | `apps/web` | React + Vite SPA: views, SVG board, upload flow |
 | `migrations/` | Forward-only numbered D1 SQL migrations |
 | `config/` | Committed defaults: rules presets, regions, eligibility masks (+ review metadata) |
@@ -59,6 +58,21 @@ flowchart LR
 
 Workspace packages export TypeScript source (`"main": "src/index.ts"`); Vite, Wrangler (esbuild),
 Vitest and `tsx` compile it directly — no package build step.
+
+**Shared foundations from radio-kit** (spec 011-adopt-radio-kit; ADR-0020). War Machines depends
+on `@sdarc/radio-kit` (a sibling folder until the kit is released) instead of carrying its own
+copies:
+
+| Kit part | Used for |
+|---|---|
+| `adif`, `ham` | ADIF parsing; callsign, band, mode, time and locator rules; QSO normalisation and fingerprints |
+| `random` | the seeded PRNG behind fleet placement |
+| `http`, `auth`, `imports` | the Worker's router, errors and headers; access keys, sessions, recovery and rate limits under War Machines' identity (`apps/worker/src/identity.ts`); the upload batch protocol |
+| `web` | the API client, remembered key, key dialog and upload sender (unstyled; War Machines styles them) |
+| `ops` | D1 access for the tools, backup and restore (`WMBAK2`), the Wrangler runner and Cloudflare helpers, config rendering, versions, smoke waiting, and the migration, portability and rollback-note checks |
+
+The game engine, board, scoring, game lifecycle, smoke checks and organiser confirmations stay War
+Machines'.
 
 ## 3. Game model (engine)
 
@@ -217,7 +231,7 @@ the 100-bound-parameter limit; each import batch is one `db.batch()` transaction
 
 ## 7. Imports
 
-1. Browser parses the ADIF (`packages/adif-parser`), normalises records with `packages/shared`,
+1. Browser parses the ADIF (radio-kit's `adif`), normalises records with radio-kit's `ham` rules,
    and keeps only FT8 QSOs whose UTC month is an *open* game (current month, or previous month
    within grace). It previews counts: records, FT8 this month, locator coverage, potential
    shots, errors.
