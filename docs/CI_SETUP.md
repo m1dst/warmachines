@@ -87,6 +87,25 @@ Create an environment under **Settings → Environments** (e.g. `production`) wi
 reviewers*, move the secret into it, and add `environment: production` to the `deploy` job in
 `deploy.yml`.
 
+### radio-kit
+
+War Machines uses the private `radio-kit` (spec 011). Until the owner releases it, `package.json`
+links it as `file:../radio-kit`, and every CI and Deploy job checks it out beside this repository
+before `npm ci`. That needs one more secret and one optional variable:
+
+```bash
+gh secret set RADIO_KIT_TOKEN   # a fine-grained token with "Contents: read" on m1dst/radio-kit only
+gh variable set RADIO_KIT_REF --body main   # optional: the kit branch or tag to check out (default main)
+```
+
+Without `RADIO_KIT_TOKEN` the jobs stop at the "radio-kit token" step with a pointer here. A fork's
+pull request gets no secrets, so it can be checked only once radio-kit is public.
+
+After the owner tags the kit and switches `package.json` to `github:m1dst/radio-kit#vX.Y.Z`,
+replace the three radio-kit steps in each job with one that points git at the token (the comment
+above them shows it), and run `npm run check:kit-pin -- --strict` in place of
+`npm run check:kit-pin` (Worked All 018).
+
 ## 4. Forks
 
 1. Fork the repository. GitHub disables Actions in forks: open the fork's **Actions** tab and

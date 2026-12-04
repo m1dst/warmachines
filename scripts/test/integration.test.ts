@@ -357,3 +357,30 @@ describe("game load: organiser uploads a club log export on members' behalf", ()
     expect((await runD('game', 'load', gameId, join(root, 'missing.csv'))).exitCode).toBe(3);
   });
 });
+
+// Worked All 018 (FR-011, FR-012; SC-004): a database holding another product's data is refused
+// before any migration, and nothing changes in it.
+describe("another product's database", () => {
+  const stateW = join(root, 'other-product');
+  const other = new D1({ target: 'local', persistTo: stateW });
+  afterAll(() => other.close());
+
+  it('applyMigrations refuses it and changes nothing', async () => {
+    await other.exec([
+      'CREATE TABLE d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL)',
+      "INSERT INTO d1_migrations (name) VALUES ('0001_refdata.sql')",
+      'CREATE TABLE synthetic (id INTEGER PRIMARY KEY)',
+      'INSERT INTO synthetic (id) VALUES (1), (2)',
+    ]);
+    await expect(other.applyMigrations()).rejects.toThrow(
+      /holds another product's data \(its first migration is 0001_refdata\.sql; this product's first migration is 0001_initial\.sql\)/,
+    );
+    const tables = await other.query<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name");
+    expect(tables.map((t) => t.name).filter((n) => n !== 'sqlite_sequence' && !n.startsWith('_cf_'))).toEqual(['d1_migrations', 'synthetic']);
+    expect(await other.query('SELECT name FROM d1_migrations')).toEqual([{ name: '0001_refdata.sql' }]);
+  });
+
+  it("War Machines' own database passes (dbA is migrated)", async () => {
+    expect(await dbA.ownerProblem()).toBeNull();
+  });
+});

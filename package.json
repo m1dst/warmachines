@@ -41,6 +41,8 @@
     "smoke": "tsx scripts/smoke.ts",
     "deploy:dry-run": "tsx scripts/deploy.ts --dry-run --installation-id ci-dry-run",
     "check:portability": "tsx scripts/check-portability.ts",
+    "check:kit-pin": "tsx node_modules/@sdarc/radio-kit/src/ops/check-kit-pin.ts",
+    "check:no-duplicates": "tsx node_modules/@sdarc/radio-kit/src/ops/check-no-duplicates.ts",
     "check:rollback-note": "tsx scripts/check-rollback-note.ts",
     "ci:local": "tsx scripts/ci-local.ts"
   },

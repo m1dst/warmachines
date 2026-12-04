@@ -241,12 +241,13 @@ function expectActionsPinned(yaml: string): void {
 }
 
 describe('CI workflow (ci.yml)', () => {
-  it('runs on pull requests and pushes to main with read-only permissions and no secrets', () => {
+  it('runs on pull requests and pushes to main with read-only permissions and only the radio-kit secret', () => {
     expect(ci).toMatch(/^name: CI$/m);
     expect(ci).toMatch(/^ {2}pull_request:/m);
     expect(ci).toMatch(/push:\n\s+branches: \[main\]/);
     expect(ci).toMatch(/^permissions:\n {2}contents: read$/m);
-    expect(ci).not.toMatch(/secrets\.\w/);
+    // Worked All 018: the private kit's checkout reads RADIO_KIT_TOKEN, and nothing else.
+    for (const m of ci.matchAll(/secrets\.(\w+)/g)) expect(m[1]).toBe('RADIO_KIT_TOKEN');
     expect(ci).toMatch(/group: ci-\$\{\{ github\.ref \}\}/);
   });
 
@@ -263,6 +264,8 @@ describe('CI workflow (ci.yml)', () => {
       'npm run build',
       'npm run migrations:check -- --base',
       'npm run check:portability',
+      'npm run check:kit-pin',
+      'npm run check:no-duplicates',
       'npm run check:rollback-note -- --base',
       'npm audit --audit-level=high',
     ];

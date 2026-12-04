@@ -4,10 +4,15 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { isValidCustomDomain, productVersion, renderWranglerConfig as kitRender } from '@sdarc/radio-kit/ops';
+import { assertInstallation, isValidCustomDomain, productVersion, renderWranglerConfig as kitRender } from '@sdarc/radio-kit/ops';
+
+/** Which product an installation record belongs to (Worked All 018: one product's tools refuse the other's record). */
+export const PRODUCT = { productId: 'war-machines', manifestDir: '.wm' } as const;
 
 export interface InstallationManifest {
   schemaVersion: 1;
+  /** `war-machines`; written from Worked All 018 on. A record without it is War Machines' by its folder. */
+  product?: string;
   installationId: string;
   workerName: string;
   databaseName: string;
@@ -31,12 +36,14 @@ export const LOCAL_DB_ID = '00000000-0000-4000-8000-000000000000';
 
 export function readManifest(): InstallationManifest | null {
   if (!existsSync(MANIFEST_PATH)) return null;
-  return JSON.parse(readFileSync(MANIFEST_PATH, 'utf8')) as InstallationManifest;
+  const m = JSON.parse(readFileSync(MANIFEST_PATH, 'utf8')) as InstallationManifest;
+  assertInstallation(m, PRODUCT);
+  return m;
 }
 
 export function writeManifest(m: InstallationManifest): void {
   mkdirSync(dirname(MANIFEST_PATH), { recursive: true });
-  writeFileSync(MANIFEST_PATH, JSON.stringify({ ...m, updatedAt: new Date().toISOString() }, null, 2) + '\n');
+  writeFileSync(MANIFEST_PATH, JSON.stringify({ ...m, product: PRODUCT.productId, updatedAt: new Date().toISOString() }, null, 2) + '\n');
 }
 
 export function isValidInstallationId(id: string): boolean {

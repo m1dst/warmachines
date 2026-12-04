@@ -57,7 +57,12 @@ async function main(): Promise<void> {
     return finish();
   }
   ok(`Authenticated${who.email ? ` as ${who.email}` : ''}; accounts: ${who.accounts.map((a) => a.name).join(', ')}`);
-  const manifest = readManifest();
+  let manifest: ReturnType<typeof readManifest> = null;
+  try {
+    manifest = readManifest();
+  } catch (e) {
+    fail((e as Error).message); // Worked All 018: another product's installation record
+  }
   if (manifest) ok(`Installation ${manifest.installationId} (manifest)`);
   else warn('No .wm/installation.json — run `npm run setup` (or `npm run deploy` with WM_INSTALLATION_ID)');
   if (!existsSync(PROD_CONFIG)) {
@@ -68,15 +73,25 @@ async function main(): Promise<void> {
   ok(`wrangler.jsonc → Worker ${cfg.name}, D1 ${cfg.d1_databases?.[0]?.database_name}`);
   try {
     const remote = new D1({ target: 'remote', config: PROD_CONFIG });
-    const counts = await remote
-      .first<{ players: number; games: number; qsos: number }>(
-        'SELECT (SELECT COUNT(*) FROM players) AS players, (SELECT COUNT(*) FROM games) AS games, (SELECT COUNT(*) FROM qsos) AS qsos',
-      )
-      .finally(() => remote.close());
-    ok(`D1 reachable: ${counts?.players} players, ${counts?.games} games, ${counts?.qsos} QSOs`);
-    const list = await wrangler(['d1', 'migrations', 'list', 'DB', '-c', PROD_CONFIG, '--remote'], { allowFailure: true });
-    if (/No migrations to apply/i.test(list.stdout + list.stderr)) ok('No pending migrations');
-    else warn('Pending migrations — run `npm run deploy`');
+    let owner: string | null;
+    let counts: { players: number; games: number; qsos: number } | null = null;
+    try {
+      // Worked All 018: a database that starts with another product's migration isn't War Machines'.
+      owner = await remote.ownerProblem();
+      if (!owner)
+        counts = await remote.first<{ players: number; games: number; qsos: number }>(
+          'SELECT (SELECT COUNT(*) FROM players) AS players, (SELECT COUNT(*) FROM games) AS games, (SELECT COUNT(*) FROM qsos) AS qsos',
+        );
+    } finally {
+      await remote.close();
+    }
+    if (owner) fail(owner);
+    else {
+      ok(`D1 reachable: ${counts?.players} players, ${counts?.games} games, ${counts?.qsos} QSOs`);
+      const list = await wrangler(['d1', 'migrations', 'list', 'DB', '-c', PROD_CONFIG, '--remote'], { allowFailure: true });
+      if (/No migrations to apply/i.test(list.stdout + list.stderr)) ok('No pending migrations');
+      else warn('Pending migrations — run `npm run deploy`');
+    }
   } catch (e) {
     fail(`D1 query failed: ${(e as Error).message.split('\n')[0]}`);
   }

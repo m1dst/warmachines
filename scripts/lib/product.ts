@@ -7,6 +7,8 @@ import type { BackupProduct } from '@sdarc/radio-kit/ops';
 import { packageVersion } from './manifest.js';
 
 export const MIGRATIONS_DIR = 'migrations';
+/** War Machines' first migration: a database that starts with another holds another product's data (Worked All 018). */
+export const FIRST_MIGRATION = '0001_initial.sql';
 
 export function backupProduct(): BackupProduct {
   return {

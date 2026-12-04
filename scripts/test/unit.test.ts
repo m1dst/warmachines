@@ -202,3 +202,27 @@ describe('pollVersion (the Version smoke check)', () => {
     expect(s.reads()).toBe(6); // reads at 0, 2, 4, 6, 8 and 10 s
   });
 });
+
+// Worked All 018 (FR-011, C1): War Machines' tools refuse another product's installation.
+describe('installation guards', () => {
+  it('the record: War Machines’ own or unnamed passes; another product’s is refused, as OTHER_PRODUCT (exit 3)', async () => {
+    const { InstallationRefused, installationProblem } = await import('@sdarc/radio-kit/ops');
+    const { PRODUCT } = await import('../lib/manifest.js');
+    const { IDENTITY } = await import('../../apps/worker/src/identity.js');
+    expect(PRODUCT).toEqual({ productId: IDENTITY.productId, manifestDir: IDENTITY.manifestDir });
+    expect(installationProblem({ product: 'war-machines' }, PRODUCT)).toBeNull();
+    expect(installationProblem({}, PRODUCT)).toBeNull();
+    const p = installationProblem({ product: 'worked-all' }, PRODUCT);
+    expect(p).toMatch(/\.wm\/installation\.json\) belongs to worked-all, not war-machines/);
+    expect(describeError(new InstallationRefused(p!))).toEqual({ code: 'OTHER_PRODUCT', message: p, exitCode: EXIT.REFUSED });
+  });
+
+  it('setup and deploy name the Worker and the database from one installation id (so guarding the database guards the Worker)', async () => {
+    const { readFileSync } = await import('node:fs');
+    for (const f of ['scripts/setup.ts', 'scripts/deploy.ts']) {
+      const src = readFileSync(f, 'utf8');
+      expect(src, f).toContain('const databaseName = `${installationId}-db`;');
+      expect(src, f).toMatch(/writeProductionConfig\(\{ workerName: installationId, databaseName,/);
+    }
+  });
+});

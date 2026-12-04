@@ -9,3 +9,7 @@ three repositories. Progress in this repository, by stage:
 - [X] Stage 3: the organiser's tools (017 T020–T024)
 - [X] Rollback proof and owner steps (017 T025–T026)
 - [X] Documentation (017 T027)
+- [X] Release readiness (Worked All 018 T009, T009b, T012, T015): `check:kit-pin` (local mode) and
+      `check:no-duplicates` in `ci:local` and CI; the private kit's checkout in CI and Deploy
+      (`RADIO_KIT_TOKEN`); setup, deploy and doctor refuse another product's installation record
+      or database

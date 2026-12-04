@@ -6,8 +6,9 @@
  */
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { openD1, type OpenD1Result } from '@sdarc/radio-kit/ops';
+import { databaseOwnerProblem, InstallationRefused, openD1, type OpenD1Result } from '@sdarc/radio-kit/ops';
 import { DEV_CONFIG, PROD_CONFIG, ensureDevConfig } from './manifest.js';
+import { FIRST_MIGRATION } from './product.js';
 import { wrangler } from './wrangler.js';
 
 export type Target = 'local' | 'remote';
@@ -165,8 +166,19 @@ export class D1 {
     await db.batch(await Promise.all(statements.map((s) => this.prepared(s))));
   }
 
-  /** Applies migrations with Wrangler (`d1 migrations apply`), on the same state. */
+  /** Null, or why this database holds another product's data (Worked All 018). */
+  async ownerProblem(): Promise<string | null> {
+    return databaseOwnerProblem(await this.binding(), FIRST_MIGRATION, this.databaseName());
+  }
+
+  /**
+   * Applies migrations with Wrangler (`d1 migrations apply`), on the same state. Refuses first,
+   * changing nothing, when the database holds another product's data (Worked All 018).
+   */
   async applyMigrations(): Promise<string> {
+    const problem = await this.ownerProblem();
+    await this.close();
+    if (problem) throw new InstallationRefused(problem);
     const where = [this.target === 'local' ? '--local' : '--remote', ...(this.persistTo ? ['--persist-to', this.persistTo] : [])];
     const res = await wrangler(['d1', 'migrations', 'apply', 'DB', '-c', this.config, ...where], { env: { CI: 'true' } });
     return res.stdout;

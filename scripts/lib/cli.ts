@@ -35,6 +35,8 @@ export function refuse(code: string, message: string): never {
 /** Maps any thrown value to an exit code and printable message. */
 export function describeError(e: unknown): { code: string; message: string; exitCode: number } {
   if (e instanceof CliError) return { code: e.code, message: e.message, exitCode: e.exitCode };
+  // Worked All 018: another product's installation record or database; nothing was changed.
+  if (e instanceof Error && e.name === 'InstallationRefused') return { code: 'OTHER_PRODUCT', message: e.message, exitCode: EXIT.REFUSED };
   const message = e instanceof Error ? e.message : String(e);
   // radio-kit's Cloudflare helpers say "<step> failed (wrangler exit N)" (spec 011-adopt-radio-kit).
   if (/wrangler .* failed|\(wrangler exit \d+\)|^(?:Creating D1 database|Setting secret) .* failed/.test(message)) {
