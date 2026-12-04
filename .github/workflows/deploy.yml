@@ -61,11 +61,9 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      # radio-kit (private; spec 011, Worked All 018): while package.json links it with
-      # file:../radio-kit, check it out beside this repository. After the owner adopts a tag
-      # (github:m1dst/radio-kit#vX.Y.Z), replace these three steps with one that runs
-      #   git config --global url."https://x-access-token:${RADIO_KIT_TOKEN}@github.com/m1dst/radio-kit".insteadOf "https://github.com/m1dst/radio-kit"
-      # with the token in env (docs/CI_SETUP.md#radio-kit).
+      # radio-kit (private; spec 011): npm ci installs it from its release tag (package.json:
+      # github:m1dst/radio-kit#vX.Y.Z); git gets the read-only token through the runner's global
+      # settings, never a file in the repository (docs/CI_SETUP.md#radio-kit).
       - name: radio-kit token
         env:
           HAS_KIT_TOKEN: ${{ secrets.RADIO_KIT_TOKEN != '' }}
@@ -74,18 +72,10 @@ jobs:
             echo "::error::RADIO_KIT_TOKEN is not set: see docs/CI_SETUP.md#radio-kit. A fork's pull request gets no secrets, so it can be checked only once radio-kit is public, or from a branch in the main repository."
             exit 1
           fi
-      - name: radio-kit checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: m1dst/radio-kit
-          ref: ${{ vars.RADIO_KIT_REF || 'main' }}
-          token: ${{ secrets.RADIO_KIT_TOKEN }}
-          path: radio-kit-src
-          persist-credentials: false
-      - name: radio-kit install
-        run: |
-          mv radio-kit-src ../radio-kit
-          npm ci --prefix ../radio-kit
+      - name: radio-kit access
+        env:
+          RADIO_KIT_TOKEN: ${{ secrets.RADIO_KIT_TOKEN }}
+        run: git config --global url."https://x-access-token:${RADIO_KIT_TOKEN}@github.com/m1dst/radio-kit".insteadOf "https://github.com/m1dst/radio-kit"
       - run: npm ci
       # Writes URL, version, build id and the D1 rollback bookmark to the run summary.
       - name: Deploy

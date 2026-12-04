@@ -89,22 +89,22 @@ reviewers*, move the secret into it, and add `environment: production` to the `d
 
 ### radio-kit
 
-War Machines uses the private `radio-kit` (spec 011). Until the owner releases it, `package.json`
-links it as `file:../radio-kit`, and every CI and Deploy job checks it out beside this repository
-before `npm ci`. That needs one more secret and one optional variable:
+War Machines uses the private `radio-kit` (spec 011) from its release tag
+(`github:m1dst/radio-kit#v0.1.0` in `package.json`); `npm ci` installs it. Every CI and Deploy job
+first gives git a read-only token, through the runner's global settings and never a file in the
+repository. That needs one secret:
 
 ```bash
 gh secret set RADIO_KIT_TOKEN   # a fine-grained token with "Contents: read" on m1dst/radio-kit only
-gh variable set RADIO_KIT_REF --body main   # optional: the kit branch or tag to check out (default main)
 ```
 
-Without `RADIO_KIT_TOKEN` the jobs stop at the "radio-kit token" step with a pointer here. A fork's
-pull request gets no secrets, so it can be checked only once radio-kit is public.
+Without it the jobs stop at the "radio-kit token" step with a pointer here. A fork's pull request
+gets no secrets, so it can be checked only once radio-kit is public. CI runs
+`npm run check:kit-pin -- --strict`: only a release tag pinned in the lock file passes.
 
-After the owner tags the kit and switches `package.json` to `github:m1dst/radio-kit#vX.Y.Z`,
-replace the three radio-kit steps in each job with one that points git at the token (the comment
-above them shows it), and run `npm run check:kit-pin -- --strict` in place of
-`npm run check:kit-pin` (Worked All 018).
+To work on War Machines locally, git needs the same access: be signed in to GitHub with an account
+that can read radio-kit, or run
+`git config --global url."https://x-access-token:<token>@github.com/m1dst/radio-kit".insteadOf "https://github.com/m1dst/radio-kit"`.
 
 ## 4. Forks
 

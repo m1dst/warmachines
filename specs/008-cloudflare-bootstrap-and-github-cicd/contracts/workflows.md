@@ -4,14 +4,14 @@
 
 - **Triggers**: `pull_request` (all branches), `push` to `main`.
 - **Permissions**: `contents: read`. **Secrets used**: none until spec 011; since then only
-  `RADIO_KIT_TOKEN`, to check out the private radio-kit before `npm ci` in every job (Worked All
-  018; docs/CI_SETUP.md#radio-kit).
+  `RADIO_KIT_TOKEN`, so `npm ci` can install the private radio-kit's release tag in every job
+  (Worked All 018; docs/CI_SETUP.md#radio-kit).
 - **Concurrency**: `ci-${{ github.ref }}`, cancel in progress for PRs.
 - **Node**: `actions/setup-node` with `node-version-file: .nvmrc` (22.x) and npm cache.
 
 | Job | Steps (each fails the job) |
 |---|---|
-| `validate` | checkout (`fetch-depth: 0`) → `npm ci` → `npm run lint` → `npm run format:check` → `npm run typecheck` → `npm run test:unit:core` (shared, game-engine, adif-parser, web) → `npm run test:integration` → `npm run build` → `npm run check:migrations -- --base <PR base sha \| event.before>` → `npm run check:portability` → `npm run check:kit-pin` (local mode until the kit's tag) → `npm run check:no-duplicates` → (PRs only) `npm run check:rollback-note` with `PR_BODY` = PR body → `npm audit --audit-level=high` |
+| `validate` | checkout (`fetch-depth: 0`) → `npm ci` → `npm run lint` → `npm run format:check` → `npm run typecheck` → `npm run test:unit:core` (shared, game-engine, adif-parser, web) → `npm run test:integration` → `npm run build` → `npm run check:migrations -- --base <PR base sha \| event.before>` → `npm run check:portability` → `npm run check:kit-pin -- --strict` → `npm run check:no-duplicates` → (PRs only) `npm run check:rollback-note` with `PR_BODY` = PR body → `npm audit --audit-level=high` |
 | `scripts-tests` | `npm ci` → `npm run test:scripts` (admin CLI on isolated local D1, plus the cross-platform guard `scripts/test/cross-platform.test.ts`; ~4 min, so it runs beside `validate`) → `npm run dev -- --setup-only` (renders config, starts wrangler, applies migrations) |
 | `e2e` (parallel with validate) | `npm ci` → `npx playwright install --with-deps chromium` → `npm run test:e2e` (starts `npm run dev -- --no-vite --seed-demo` on a fresh local D1) → upload `playwright-report/` on failure |
 | `secret-scan` | checkout (`fetch-depth: 0`) → `docker run ghcr.io/gitleaks/gitleaks:<pinned> git --redact --config .gitleaks.toml --exit-code 1` |

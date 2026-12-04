@@ -98,17 +98,19 @@ section: it passes for the branch's 40 infrastructure changes, and fails without
 
 ## Owner steps
 
-Nothing below has been done; each needs the owner. Checked 2026-12-04 (Worked All 017 T026): the
-branch's commits are local only, nothing is tagged, and no deploy ran except `npm run deploy:dry-run`.
+Status on 2026-12-04, at the owner's request ("do the release", "finish war machines and push it"):
 
-1. Release the kit: in `radio-kit`, `npm run release:check`, then tag `v0.1.0` and push the tag
-   (0.1.0 includes Worked All 016–020's kit work: owner decision, 2026-12-04).
-2. Point War Machines at the release: `"@sdarc/radio-kit": "github:m1dst/radio-kit#v0.1.0"`,
-   `npm install`, with a read token for the private repository in CI's secrets.
-3. Make the kit-pin check strict in War Machines' hosted CI: `npm run check:kit-pin -- --strict`
-   (it runs in local mode since Worked All 018), and replace the radio-kit checkout steps
-   (docs/CI_SETUP.md#radio-kit).
-4. Push `011-adopt-radio-kit`, open the PR with this Rollback section, and merge when green.
+1. ~~Release the kit~~: done. `v0.1.0` tagged and pushed (it includes Worked All 016–020's kit work,
+   owner decision).
+2. ~~Point War Machines at the release~~: done. `"@sdarc/radio-kit": "github:m1dst/radio-kit#v0.1.0"`,
+   with `.npmrc` `allow-git=root`. The kit's wrangler peer range (`^4.170.0`) lifted wrangler from
+   4.168.0 to 4.171.0, within War Machines' own `^4.168.0`; workerd 1.20261201.1 is in
+   `allowScripts`. Still the owner's: the read token in CI's secrets (`gh secret set
+   RADIO_KIT_TOKEN --repo m1dst/warmachines`).
+3. ~~Make the kit-pin check strict and replace the checkout steps~~: done (CI, Deploy and
+   `ci:local`).
+4. Push `011-adopt-radio-kit`: done. Still the owner's: open the PR with this Rollback section, and
+   merge when green.
 5. Deploy in a quiet week, not near a month's end or its grace period.
 6. Take a fresh backup straight after the deploy (D3).
 7. Compare players, scores and leaderboards before and after the deploy (Worked All 001 T090).
