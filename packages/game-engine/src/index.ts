@@ -1,6 +1,7 @@
 export * from './version.js';
 export * from './region.js';
-export * from './prng.js';
+// Seeded random numbers (cyrb128 into xoshiro128**) come from radio-kit (spec 011-adopt-radio-kit).
+export * from '@sdarc/radio-kit/random';
 export * from './rules.js';
 export * from './fleet.js';
 export * from './scoring.js';

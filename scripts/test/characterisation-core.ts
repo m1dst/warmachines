@@ -4,7 +4,7 @@
  * the code only through War Machines' package names, so after stage 1 it proves the re-exports
  * from the kit give what War Machines' own code gave. Synthetic inputs only.
  */
-import { parseAdif, recordToQsoInput } from '@war-machines/adif-parser';
+import { parseAdif, recordToQsoInput } from '@sdarc/radio-kit/adif';
 import { DEFAULT_RULES, generateFleet, Prng } from '@war-machines/game-engine';
 import { baseCallsign, isValidCallsign, normalizeCallsign, normalizeQso, qsoFingerprint, resolveStation, type QsoInput } from '@war-machines/shared';
 

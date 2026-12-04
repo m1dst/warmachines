@@ -10,7 +10,7 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, extname, join } from 'node:path';
 import { baseCallsign, type QsoInput } from '@war-machines/shared';
-import { parseAdif, recordToQsoInput } from '@war-machines/adif-parser';
+import { parseAdif, recordToQsoInput } from '@sdarc/radio-kit/adif';
 
 export interface HistoricalQso {
   player: string;

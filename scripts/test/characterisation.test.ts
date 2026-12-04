@@ -14,8 +14,40 @@ import { characterise, INPUTS, OUT_DIR } from './characterisation-core.js';
 
 type Override = { file: string; path: (string | number)[]; expected: unknown; because: 'D1' | 'D2' };
 
-/** Accepted differences: the snapshot value at `path` becomes `expected`. Empty until stage 1. */
-export const ACCEPTED: Override[] = [];
+const located = (worked: string, locator: string | null, locatorStatus: string) => ({
+  workedCallsign: worked,
+  stationCallsign: 'M0TEST',
+  operator: null,
+  qsoAt: 1803902400,
+  band: '20m',
+  mode: 'FT8',
+  locator,
+  locatorStatus,
+});
+const viaStation = { ok: true, source: 'station_callsign', stationBase: 'M0TEST', stationCallsign: 'M0TEST' };
+const accepted = (index: number, worked: string, locator: string | null, locatorStatus: string) => ({
+  index,
+  ok: true,
+  qso: located(worked, locator, locatorStatus),
+  station: viaStation,
+  fingerprint: `M0TEST|${worked}|20270301T120000|20m|FT8`,
+});
+
+/**
+ * Accepted differences: the snapshot value at `path` becomes `expected` (stage 1, 2026-12-04).
+ * Found by comparing every input; nothing else differs.
+ */
+export const ACCEPTED: Override[] = [
+  // D2: a logged "RR73" (an FT8 sign-off) is no locator, not an off-board square.
+  { file: 'normalise-synthetic', path: ['results', 2], expected: accepted(2, 'DL1ABC', null, 'missing'), because: 'D2' },
+  { file: 'normalise-synthetic', path: ['results', 3], expected: accepted(3, 'DL1ABC', null, 'missing'), because: 'D2' },
+  // D1: special-event callsigns with longer suffixes are accepted.
+  { file: 'normalise-synthetic', path: ['results', 42], expected: accepted(42, 'LY100RADIO', 'JO31', 'valid'), because: 'D1' },
+  { file: 'normalise-synthetic', path: ['results', 43], expected: accepted(43, '4UNR', 'JO31', 'valid'), because: 'D1' },
+  { file: 'callsigns', path: ['results', 17], expected: { call: 'LY100RADIO', normal: 'LY100RADIO', valid: true, base: 'LY100RADIO' }, because: 'D1' },
+  { file: 'callsigns', path: ['results', 18], expected: { call: '4UNR', normal: '4UNR', valid: true, base: '4UNR' }, because: 'D1' },
+  { file: 'callsigns', path: ['results', 38], expected: { call: 'GB100ABCDEFG', normal: 'GB100ABCDEFG', valid: true, base: 'GB100ABCDEFG' }, because: 'D1' },
+];
 
 function setAt(target: unknown, path: (string | number)[], value: unknown): void {
   let cur = target as Record<string | number, unknown>;

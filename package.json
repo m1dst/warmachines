@@ -25,8 +25,8 @@
     "mask:generate": "tsx scripts/mask-generate.ts",
     "geo:build": "tsx scripts/geo-build.ts",
     "test": "vitest run",
-    "test:unit": "vitest run --project shared --project game-engine --project adif-parser --project scripts --project web",
-    "test:unit:core": "vitest run --project shared --project game-engine --project adif-parser --project web",
+    "test:unit": "vitest run --project shared --project game-engine --project scripts --project web",
+    "test:unit:core": "vitest run --project shared --project game-engine --project web",
     "test:scripts": "vitest run --project scripts",
     "test:integration": "vitest run --project worker",
     "test:e2e": "playwright test",
@@ -43,6 +43,9 @@
     "check:portability": "tsx scripts/check-portability.ts",
     "check:rollback-note": "tsx scripts/check-rollback-note.ts",
     "ci:local": "tsx scripts/ci-local.ts"
+  },
+  "dependencies": {
+    "@sdarc/radio-kit": "file:../radio-kit"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

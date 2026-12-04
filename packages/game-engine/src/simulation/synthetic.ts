@@ -6,7 +6,7 @@
  * (≈190 FT8 QSOs per player-month, ≈22% without locator) and are documented, not authoritative.
  */
 import type { QsoInput } from '@war-machines/shared';
-import { Prng } from '../prng.js';
+import { Prng } from '@sdarc/radio-kit/random';
 
 export interface SyntheticOptions {
   seed: string;

@@ -3,8 +3,8 @@
  * server uses → keep QSOs in open games whose mode counts → cap to the earliest `qsoAllowance` per month →
  * send bounded, idempotent batches with retry and resumption. The server re-validates all of it.
  */
-import type { AdifError } from '@war-machines/adif-parser';
-import { parseAdif, recordToQsoInput } from '@war-machines/adif-parser';
+import type { AdifError } from '@sdarc/radio-kit/adif';
+import { parseAdif, recordToQsoInput } from '@sdarc/radio-kit/adif';
 import type { GameDetail, ImportBatchResponse, ImportMode, ImportStatus, PlayerIdentity, QsoInput, QsoRejectReason } from '@war-machines/shared';
 import { MAX_IMPORT_RECORDS_PER_BATCH, isBandAllowed, isModeAllowed, monthWindow, parseLocator } from '@war-machines/shared';
 import { computePlayerResult, earliestPerMonth, prepareQsos } from '@war-machines/game-engine';
@@ -34,7 +34,13 @@ export function parseFile(file: File, onProgress?: (records: number, fraction: n
         if (typeof Worker === 'undefined') {
           try {
             const r = parseAdif(new Uint8Array(buffer));
-            finish({ records: r.records.map(recordToQsoInput), errors: r.errors, errorCount: r.errors.length, headerText: r.headerText, bytes: r.bytes });
+            finish({
+              records: r.records.map((rec) => recordToQsoInput(rec)),
+              errors: r.errors,
+              errorCount: r.errors.length,
+              headerText: r.headerText,
+              bytes: r.bytes,
+            });
           } catch (e) {
             reject(e);
           }

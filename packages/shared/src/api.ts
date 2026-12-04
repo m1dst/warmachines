@@ -2,7 +2,7 @@
  * Typed contracts for /api/v1. The authoritative human-readable contract is
  * specs/006-leaderboards-history-and-game-lifecycle/contracts/api-v1.md; keep both in sync.
  */
-import type { QsoInput, QsoRejectReason } from './qso.js';
+import type { QsoInput, QsoRejectReason } from '@sdarc/radio-kit/ham';
 
 export const API_PREFIX = '/api/v1';
 export const MAX_IMPORT_RECORDS_PER_BATCH = 500;
