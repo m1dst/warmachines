@@ -101,9 +101,8 @@ section: it passes for the branch's 40 infrastructure changes, and fails without
 Nothing below has been done; each needs the owner. Checked 2026-12-04 (Worked All 017 T026): the
 branch's commits are local only, nothing is tagged, and no deploy ran except `npm run deploy:dry-run`.
 
-1. Release the kit: in `radio-kit`, `npm run release:check`, decide whether 0.1.0 includes the
-   changelog's "Unreleased" entries (or tag 0.1.0 at its prepared commit and release the rest as
-   0.2.0), then tag and push the tag.
+1. Release the kit: in `radio-kit`, `npm run release:check`, then tag `v0.1.0` and push the tag
+   (0.1.0 includes Worked All 016–020's kit work: owner decision, 2026-12-04).
 2. Point War Machines at the release: `"@sdarc/radio-kit": "github:m1dst/radio-kit#v0.1.0"`,
    `npm install`, with a read token for the private repository in CI's secrets.
 3. Make the kit-pin check strict in War Machines' hosted CI: `npm run check:kit-pin -- --strict`
