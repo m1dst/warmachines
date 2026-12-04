@@ -14,7 +14,7 @@ const SNAP = (name: string) => `./__characterisation__/ops/${name}`;
 const BASE = {
   workerName: 'wm-example-club',
   databaseName: 'wm-example-club-db',
-  databaseId: '11111111-2222-4333-8444-555555555555',
+  databaseId: '00000000-0000-0000-0000-000000000000', // the portability check's placeholder UUID
   installationId: 'wm-example-club',
   appVersion: '1.0.0',
   buildId: '42-abcdef0',
@@ -28,7 +28,7 @@ describe('tool outputs at 048f1ea (spec 011 FR-009)', () => {
 
   it('production configuration with an account and a custom domain', async () => {
     await expect(
-      renderWranglerConfig({ ...BASE, environment: 'production', accountId: '0123456789abcdef0123456789abcdef', customDomain: 'warmachines.example.org' }),
+      renderWranglerConfig({ ...BASE, environment: 'production', accountId: 'example-account-id', customDomain: 'warmachines.example.org' }),
     ).toMatchFileSnapshot(SNAP('wrangler.production-domain.jsonc'));
   });
 

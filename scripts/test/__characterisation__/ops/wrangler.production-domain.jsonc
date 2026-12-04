@@ -4,7 +4,7 @@
   "name": "wm-example-club",
   "main": "apps/worker/src/index.ts",
   "compatibility_date": "2026-11-20",
-  "account_id": "0123456789abcdef0123456789abcdef",
+  "account_id": "example-account-id",
   "workers_dev": true,
   "routes": [{ "pattern": "warmachines.example.org", "custom_domain": true }],
   "preview_urls": false,
@@ -18,7 +18,7 @@
     {
       "binding": "DB",
       "database_name": "wm-example-club-db",
-      "database_id": "11111111-2222-4333-8444-555555555555",
+      "database_id": "00000000-0000-0000-0000-000000000000",
       "migrations_dir": "migrations"
     }
   ],
