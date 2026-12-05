@@ -219,11 +219,7 @@ export function Board({ rules, cells, caption, initialGeo = true, compact = fals
                         onKeyDown={(e) => move(e, index)}
                       >
                         <CellSymbol cell={cell} />
-                        {isDamaged(cell) ? (
-                          <span className="cell__damage" aria-hidden="true">
-                            {cell.damage!.hits}/{cell.damage!.needed}
-                          </span>
-                        ) : null}
+                        {isDamaged(cell) ? <DamagePips hits={cell.damage!.hits} needed={cell.damage!.needed} /> : null}
                         <span className="cell__locator" aria-hidden="true">
                           {cell.square}
                         </span>
@@ -311,6 +307,21 @@ export function Board({ rules, cells, caption, initialGeo = true, compact = fals
   );
 }
 
+/**
+ * Damage on an armoured square: one dot per hit needed, filled for each hit taken (e.g. ●○ is 1 of
+ * 2). Dots rather than "1/2" text: they stay readable in phone-sized squares without covering the
+ * hit symbol. Screen readers get the numbers from the cell's description instead.
+ */
+function DamagePips({ hits, needed }: { hits: number; needed: number }) {
+  return (
+    <span className="cell__damage" aria-hidden="true">
+      {Array.from({ length: needed }, (_, i) => (
+        <i key={i} className={`cell__pip${i < hits ? ' cell__pip--on' : ''}`} />
+      ))}
+    </span>
+  );
+}
+
 /** An armoured machine square that has been hit but still needs more hits. */
 function isDamaged(c: BoardCell): boolean {
   return c.state === 'hit' && c.damage !== undefined && c.damage.hits < c.damage.needed;
@@ -359,7 +370,7 @@ export function Legend({ shared = false, armour = 1 }: { shared?: boolean; armou
         <li>
           <span className="cell cell--hit cell--damaged legend__swatch" aria-hidden="true">
             <CellSymbol cell={{ index: 0, label: '', square: '', state: 'hit', blocked: false }} />
-            <span className="cell__damage">1/{armour}</span>
+            <DamagePips hits={1} needed={armour} />
           </span>{' '}
           Damaged: needs {armour} hits
         </li>
