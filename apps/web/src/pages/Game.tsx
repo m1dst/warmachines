@@ -305,7 +305,7 @@ function LeaderboardTable({ lb, scoring }: { lb: LeaderboardResponse; scoring?: 
   if (lb.entries.length === 0) return <p className="muted">No scores yet for {lb.game.name}. Be the first to upload!</p>;
   return (
     <div className="tablewrap" tabIndex={0} role="region" aria-label={`Leaderboard table for ${lb.game.name}`}>
-      <table className="table">
+      <table className="table table--leaderboard">
         <caption className="visually-hidden">
           Leaderboard for {lb.game.name}
           {lb.provisional ? ' (provisional)' : ' (final)'}
@@ -360,7 +360,9 @@ function LeaderboardTable({ lb, scoring }: { lb: LeaderboardResponse; scoring?: 
               <td>
                 {e.achievements.map((a) => (
                   <span key={a} className="badge badge--sm" title={ACHIEVEMENT_LABELS[a]}>
-                    ★ {ACHIEVEMENT_LABELS[a]}
+                    <span aria-hidden="true">★</span>
+                    {/* On phones only the star shows; the name stays for screen readers and the tooltip. */}
+                    <span className="badge__text"> {ACHIEVEMENT_LABELS[a]}</span>
                   </span>
                 ))}
               </td>

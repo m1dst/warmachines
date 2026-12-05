@@ -476,7 +476,8 @@ input[aria-invalid='true'] {
 .tag {
   display: inline-block;
   padding: 1px 8px;
-  border-radius: 999px;
+  /* A pill on one line; a neat rounded box (not a squashed pill) when a long tag wraps on phones. */
+  border-radius: 12px;
   border: 1px solid var(--c-accent);
   color: var(--c-accent);
   font-size: 0.8rem;
@@ -508,6 +509,7 @@ input[aria-invalid='true'] {
 }
 .badge--sm {
   font-size: 0.75rem;
+  white-space: nowrap;
 }
 
 /* ---- Hero & cards ---- */
@@ -1302,6 +1304,41 @@ progress {
 .table tbody tr:first-child td,
 .table tbody tr:first-child th {
   color: var(--c-amber);
+}
+/* Leaderboards on phones: tighter cells; rank and callsign stay pinned on the left while the
+   numbers scroll sideways; achievements shrink to one star each (names in the tooltip and for
+   screen readers). */
+@media (max-width: 560px) {
+  .table--leaderboard th,
+  .table--leaderboard td {
+    padding: 8px 6px;
+  }
+  .table--leaderboard tr > :first-child,
+  .table--leaderboard tr > :nth-child(2) {
+    position: sticky;
+    z-index: 1;
+    background: var(--c-bg);
+  }
+  .table--leaderboard tr > :first-child {
+    left: 0;
+    width: 2.75rem;
+    min-width: 2.75rem;
+  }
+  .table--leaderboard tr > :nth-child(2) {
+    left: 2.75rem;
+    box-shadow: 4px 0 6px -4px rgba(0, 0, 0, 0.6);
+  }
+  .table--leaderboard .badge--sm {
+    padding: 2px 6px;
+  }
+  .table--leaderboard .badge__text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
 }
 .options-table th[scope='row'] {
   min-width: 11em;
