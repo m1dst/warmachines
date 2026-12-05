@@ -226,8 +226,8 @@ async function loadFleet(ctx: Ctx, gameId: string): Promise<FleetMachine[]> {
 
 const qsosSql = (gameId: string, playerId?: number) =>
   playerId === undefined
-    ? sql`SELECT id, player_id, fingerprint, worked_callsign, qso_at, band, mode, locator FROM qsos WHERE game_id = ${gameId} ORDER BY player_id, id`
-    : sql`SELECT id, player_id, fingerprint, worked_callsign, qso_at, band, mode, locator FROM qsos WHERE game_id = ${gameId} AND player_id = ${playerId} ORDER BY id`;
+    ? sql`SELECT id, player_id, fingerprint, worked_callsign, qso_at, band, mode, locator, received_at FROM qsos WHERE game_id = ${gameId} ORDER BY player_id, id`
+    : sql`SELECT id, player_id, fingerprint, worked_callsign, qso_at, band, mode, locator, received_at FROM qsos WHERE game_id = ${gameId} AND player_id = ${playerId} ORDER BY id`;
 
 function groupQsos(rows: Record<string, unknown>[]): Map<number, EngineQso[]> {
   const by = new Map<number, EngineQso[]>();
@@ -242,6 +242,7 @@ function groupQsos(rows: Record<string, unknown>[]): Map<number, EngineQso[]> {
       band: r.band as string,
       mode: r.mode as string,
       locator: (r.locator as string | null) ?? null,
+      receivedAt: (r.received_at as number | null) ?? null,
     });
   }
   return by;
@@ -288,6 +289,7 @@ export function describeSpecialRules(rules: GameRules): string {
   if (rules.hitMode === 'team') parts.push('in team mode');
   if ((rules.armour ?? 1) > 1) parts.push(`armour ${rules.armour} (hits per machine square)`);
   if (rules.hideFleet) parts.push('fleet hidden until finalised');
+  if (rules.uploadWithinHours !== undefined) parts.push(`contacts must be uploaded within ${rules.uploadWithinHours} h`);
   return parts.length ? ' ' + parts.join(', ') : '';
 }
 
@@ -1167,6 +1169,11 @@ async function cmdGame(ctx: Ctx, sub: string | undefined, rest: string[]): Promi
       if (typeof hideFleetFlag === 'string')
         throw new CliError('INVALID_RULES', `--hide-fleet takes no value; put the month first, e.g. game prepare ${id} --hide-fleet`, EXIT.USAGE);
       const hideFleet = hideFleetFlag === true;
+      // --upload-within N: contacts count only if uploaded within N hours of the QSO (ADR-0022).
+      const uploadFlag = ctx.args.flags['upload-within'];
+      const uploadWithinHours = typeof uploadFlag === 'string' ? Number(uploadFlag) : undefined;
+      if (uploadFlag !== undefined && !Number.isInteger(uploadWithinHours))
+        throw new CliError('INVALID_RULES', '--upload-within must be a whole number of hours, e.g. --upload-within 24', EXIT.USAGE);
       const defaults = await effectiveDefaultRules(ctx);
       // --region <id>: play this month on another board (config/regions + its newest mask).
       const regionFlag = ctx.args.flags.region;
@@ -1187,6 +1194,7 @@ async function cmdGame(ctx: Ctx, sub: string | undefined, rest: string[]): Promi
         ...(hitMode ? { hitMode } : {}),
         ...(armour !== undefined ? { armour } : {}),
         ...(hideFleet ? { hideFleet: true } : {}),
+        ...(uploadWithinHours !== undefined ? { uploadWithinHours } : {}),
         ...(typeof modesFlag === 'string' ? { modes: parseModesArg(modesFlag) } : {}),
         ...(typeof bandsFlag === 'string' ? { bands: parseBandsArg(bandsFlag) } : {}),
       };
@@ -1280,7 +1288,7 @@ async function cmdGame(ctx: Ctx, sub: string | undefined, rest: string[]): Promi
       return dispute(ctx, parseGameIdArg(rest[0]), parseCallsignArg(rest[1]));
     default:
       return usage(
-        'game list|inspect <ID> [--show-fleet]|load <ID> <file> [--merge FROM=TO,...] [--dry-run]|prepare [ID] [--region ID] [--fleet PRESET] [--hit-mode shared|team] [--armour N] [--hide-fleet] [--modes LIST] [--bands LIST]|regenerate <ID>|set-modes <ID> <all|MODE,...>|require-locator <ID> <yes|no>|set-bands <ID> <all|BAND,...>|finalise <ID> [--allow-early]|rebuild <ID>|verify <ID>|dispute <ID> <CALL>',
+        'game list|inspect <ID> [--show-fleet]|load <ID> <file> [--merge FROM=TO,...] [--dry-run]|prepare [ID] [--region ID] [--fleet PRESET] [--hit-mode shared|team] [--armour N] [--hide-fleet] [--upload-within HOURS] [--modes LIST] [--bands LIST]|regenerate <ID>|set-modes <ID> <all|MODE,...>|require-locator <ID> <yes|no>|set-bands <ID> <all|BAND,...>|finalise <ID> [--allow-early]|rebuild <ID>|verify <ID>|dispute <ID> <CALL>',
       );
   }
 }
@@ -1522,13 +1530,15 @@ async function loadLog(ctx: Ctx, id: string, file: string | undefined): Promise<
           .map((q) => ({ f: q.fingerprint, s: q.stationCallsign, ss: q.stationSource, w: q.workedCallsign, t: q.qsoAt, b: q.band, m: q.mode, l: q.locator })),
       );
       // Same upsert as the Worker's import (apps/worker/src/routes/imports.ts), so stored data never depends on upload order.
+      // received_at NULL: contacts an organiser loads for a member are exempt from upload deadlines
+      // (ADR-0022), including ones the member had already uploaded late.
       statements.push(
         sql`INSERT INTO qsos (player_id, game_id, fingerprint, station_callsign, station_source, worked_callsign, qso_at, band, mode, locator, first_import_id, last_import_id, created_at)
              SELECT ${pid}, ${id}, json_extract(value, '$.f'), json_extract(value, '$.s'), json_extract(value, '$.ss'), json_extract(value, '$.w'),
                     json_extract(value, '$.t'), json_extract(value, '$.b'), json_extract(value, '$.m'), json_extract(value, '$.l'), ${importId}, ${importId}, ${ctx.now}
                FROM json_each(${payload})
               WHERE (SELECT finalised_at FROM games WHERE id = ${id}) IS NULL
-             ON CONFLICT (player_id, fingerprint) DO UPDATE SET last_import_id = excluded.last_import_id,
+             ON CONFLICT (player_id, fingerprint) DO UPDATE SET last_import_id = excluded.last_import_id, received_at = NULL,
                locator = CASE
                  WHEN qsos.locator IS NULL THEN excluded.locator
                  WHEN excluded.locator IS NULL THEN qsos.locator
@@ -1832,7 +1842,7 @@ Usage: npm run admin -- <group> <command> [args] [--env local|remote] [--json] [
   settings get [key] | set <key> <json|@file.json> | set-logo <file.png|.jpg|.webp> | clear-logo
   recovery issue <CALL>
   sessions revoke <CALL>
-  game list | inspect <YYYY-MM> [--show-fleet] | prepare [YYYY-MM] [--region uk-europe-v1] [--fleet light-12] [--hit-mode individual|shared|team] [--armour 1-5] [--hide-fleet] [--modes FT8,CW] [--bands 20m,40m] | regenerate <YYYY-MM> | set-modes <YYYY-MM> <all|FT8,FT4,...>
+  game list | inspect <YYYY-MM> [--show-fleet] | prepare [YYYY-MM] [--region uk-europe-v1] [--fleet light-12] [--hit-mode individual|shared|team] [--armour 1-5] [--hide-fleet] [--upload-within 24] [--modes FT8,CW] [--bands 20m,40m] | regenerate <YYYY-MM> | set-modes <YYYY-MM> <all|FT8,FT4,...>
        require-locator <YYYY-MM> <yes|no> | set-bands <YYYY-MM> <all|20m,40m,...> (before the month starts)
        finalise <YYYY-MM> [--allow-early] | rebuild <YYYY-MM> | verify <YYYY-MM>|--all | dispute <YYYY-MM> <CALL>
        load <YYYY-MM> <club.csv|log.adi|dir> [--merge FROM=TO,...] [--dry-run]  (organiser upload on members' behalf)

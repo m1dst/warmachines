@@ -83,6 +83,7 @@ session tokens or verifiers.
 | `game set-bands <YYYY-MM> <all\|20m,40m,...>` | Changes which bands count, only before the month starts (see §4.8a) |
 | `game prepare <YYYY-MM> --hit-mode shared` | Creates a month in shared-hits ("first come, first served") mode (see §4.9) |
 | `game prepare <YYYY-MM> [--hit-mode team] [--armour N] [--hide-fleet]` | Creates a team month, armoured machines and/or a secret fleet (see §4.9a) |
+| `game prepare <YYYY-MM> --upload-within HOURS` | Creates a month where contacts count only if uploaded within HOURS of the QSO (see §4.9c) |
 | `game prepare <YYYY-MM> [--region ID] [--fleet PRESET]` | Creates a month on another board and/or with another fleet preset (see §4.9b) |
 | `game regenerate <YYYY-MM>` | New hidden fleet — only before the game starts and while it has no QSOs |
 | `game rebuild <YYYY-MM>` | Recomputes every player's provisional result from stored QSOs |
@@ -372,7 +373,8 @@ npm run admin -- --env remote game set-bands 2026-12 all               # back to
 ```
 
 Bands cannot change once a month has started. `game prepare` also takes `--modes` (e.g. `--modes CW`)
-and `--hit-mode shared|team`, `--armour N` and `--hide-fleet` (§4.9a), all for that month only.
+and `--hit-mode shared|team`, `--armour N`, `--hide-fleet` (§4.9a), `--region`, `--fleet` (§4.9b) and
+`--upload-within` (§4.9c), all for that month only.
 
 ### 4.9 Shared-hits ("first come, first served") months
 
@@ -461,6 +463,23 @@ kilometres, so a board around the club and a lighter fleet keep the month winnab
 4. Add the board to the Board area row of the Game options page
    (`apps/web/src/pages/Options.tsx`) and to the table above, commit, and deploy. The scripts tests
    check that every board has a map layer.
+
+### 4.9c Upload deadline
+
+With `--upload-within HOURS` a contact counts only if the member uploads it within that many hours
+of the QSO time (24 is usual; 1 to 720 allowed). Later uploads are ignored: no shot and no
+allowance used, and the board's "Too late to count" counter shows how many (ADR-0022). Uploading the
+same log again, or a correction, never makes an on-time contact late: the server keeps the time it
+first received each contact.
+
+```text
+npm run admin -- --env remote game prepare 2027-03 --upload-within 24
+```
+
+Contacts you load for a member with `game load` (§4.10) are **exempt**, including ones the member
+had already uploaded late. If the site was down for a while in a deadline month, loading the
+affected members' logs this way puts it right. Combine freely with the other options in §4.9 to
+§4.9b.
 
 ### 4.10 Loading a club log export for members
 

@@ -19,6 +19,12 @@ export interface EngineQso {
   locator: string | null;
   /** Normalised mode; absent means FT8 (inputs from before modes were configurable). */
   mode?: string;
+  /**
+   * When the server first received the contact (Unix seconds), for upload deadlines
+   * (rules.uploadWithinHours, ADR-0022). Null or absent: the deadline does not apply (contacts
+   * loaded by an organiser, and inputs from before the rule existed).
+   */
+  receivedAt?: number | null;
 }
 
 export interface GameWindow {
@@ -68,6 +74,8 @@ export interface PlayerResult {
   outOfBoard: number;
   /** Contacts with machine squares another player had already hit (shared-hits months; else 0). */
   takenSquares: number;
+  /** Contacts uploaded after the month's deadline (rules.uploadWithinHours): ignored, no allowance used. */
+  lateUploads: number;
   hits: number;
   machinesDestroyed: number;
   score: number;
@@ -130,18 +138,27 @@ export function selectConsumed(input: { qsos: readonly EngineQso[]; rules: GameR
   ordered: EngineQso[];
   consumed: EngineQso[];
   ignoredNoLocator: number;
+  ignoredLate: number;
 } {
   const { rules, window } = input;
   const seen = new Set<string>();
   const inWindow: EngineQso[] = [];
   // With `locatorRequired`, contacts without a valid locator are ignored before the allowance cap.
   let ignoredNoLocator = 0;
+  // Upload deadline (ADR-0022): contacts received too long after they were made are ignored, also
+  // before the allowance cap, so a late upload never pushes on-time contacts out.
+  const deadline = rules.uploadWithinHours === undefined ? null : rules.uploadWithinHours * 3600;
+  let ignoredLate = 0;
   for (const q of input.qsos) {
     if (q.qsoAt < window.start || q.qsoAt >= window.end) continue;
     if (!isModeAllowed(rules, q.mode ?? 'FT8')) continue;
     if (!isBandAllowed(rules, q.band)) continue;
     if (seen.has(q.fingerprint)) continue;
     seen.add(q.fingerprint);
+    if (deadline !== null && q.receivedAt != null && q.receivedAt - q.qsoAt > deadline) {
+      ignoredLate++;
+      continue;
+    }
     if (rules.locatorRequired && (q.locator === null || parseLocator(q.locator) === null)) {
       ignoredNoLocator++;
       continue;
@@ -149,7 +166,7 @@ export function selectConsumed(input: { qsos: readonly EngineQso[]; rules: GameR
     inWindow.push(q);
   }
   const ordered = sortEligibleQsos(inWindow);
-  return { ordered, consumed: ordered.slice(0, rules.qsoAllowance), ignoredNoLocator };
+  return { ordered, consumed: ordered.slice(0, rules.qsoAllowance), ignoredNoLocator, ignoredLate };
 }
 
 function cellOf(q: EngineQso, rules: GameRules): number | null {
@@ -173,7 +190,7 @@ export function computePlayerResult(
   shared?: { playerId: number; hits: SharedHits },
 ): PlayerResult {
   const { rules, fleet } = input;
-  const { ordered, consumed, ignoredNoLocator } = selectConsumed(input);
+  const { ordered, consumed, ignoredNoLocator, ignoredLate } = selectConsumed(input);
   const team = shared !== undefined && rules.hitMode === 'team';
   const armour = armourOf(rules);
 
@@ -309,6 +326,7 @@ export function computePlayerResult(
     missingLocator: missing + ignoredNoLocator,
     outOfBoard,
     takenSquares: taken,
+    lateUploads: ignoredLate,
     hits,
     machinesDestroyed: destroyed.length,
     score,

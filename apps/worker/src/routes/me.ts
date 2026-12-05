@@ -47,6 +47,7 @@ async function myGame(c: RequestContext): Promise<Response> {
       missingLocator: result.missingLocator,
       outOfBoard: result.outOfBoard,
       takenSquares: result.takenSquares,
+      lateUploads: result.lateUploads,
       hits: result.hits,
       machinesDestroyed: result.machinesDestroyed,
       score: result.score,

@@ -100,6 +100,14 @@ const ROWS: Row[] = [
     current: (r) => (r.hideFleet ? 'Hidden' : 'Shown'),
   },
   {
+    name: 'Upload deadline',
+    what: 'Whether contacts must be uploaded soon after they are made.',
+    choices:
+      'Off: upload any time until uploads close. Or a deadline in hours, such as 24: a contact counts only if it is uploaded within that time of the QSO; later uploads are ignored and use no allowance. Contacts the organisers load for members are exempt.',
+    standard: 'Off',
+    current: (r) => (r.uploadWithinHours === undefined ? 'Off' : `Within ${r.uploadWithinHours} hours`),
+  },
+  {
     name: 'Scoring',
     what: 'Points for each hit, and the bonus for destroying a whole machine.',
     choices: 'Hit points from 0 to 100; destroy bonus from 0 to 1,000.',
@@ -156,6 +164,7 @@ export const OPTION_FOR_RULE: Record<keyof GameRules, string | null> = {
   hitMode: 'Hits',
   armour: 'Armour',
   hideFleet: 'Hidden fleet',
+  uploadWithinHours: 'Upload deadline',
   fleet: 'Fleet',
   scoring: 'Scoring',
   placement: 'Machine placement',
@@ -203,6 +212,7 @@ const SCENARIOS: { name: string; settings: string }[] = [
     name: '2m UK month',
     settings: 'UK and north-west Europe board, 2m FT8 only, Light fleet: VHF contacts reach fewer squares, so the fleet is smaller.',
   },
+  { name: 'Daily dispatches', settings: 'Upload within 24 hours, first come, first served, any mode: log it, upload it, claim it before anyone else.' },
   { name: 'Secret siege', settings: 'Team game, armour 3, hidden fleet, Skirmish (easy) fleet: the whole club against an unknown enemy.' },
 ];
 
@@ -311,6 +321,10 @@ export function Options() {
         <li>
           <strong>Short-range months need a nearby board:</strong> on VHF (such as 2m) most contacts are within a few hundred kilometres, so pair a VHF band
           with a board around your club, like UK and north-west Europe, and a lighter fleet.
+        </li>
+        <li>
+          <strong>Upload deadlines suit races:</strong> with first come, first served or a team game, a short deadline means the board shows what is happening
+          now, not days later. It works with every other option.
         </li>
         <li>
           <strong>First come, first served cannot use armour:</strong> for several hits from different players on the same square, use a team game instead.

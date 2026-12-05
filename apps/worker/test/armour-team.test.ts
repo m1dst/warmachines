@@ -58,6 +58,23 @@ describe('armour, team months and hidden fleets', () => {
     expect(board.cells[machines[0]!.cells[0]!].damage).toEqual({ hits: 2, needed: 2 });
   });
 
+  it('upload deadline: late contacts are ignored, re-uploads keep the original receipt time', async () => {
+    await month({ uploadWithinHours: 24 });
+    const p = await register('M0DLN'); // the test clock is 2026-11-15 12:00 UTC
+    await p.client.get('/games/current');
+    const recent = qso({ day: 15, time: '0900', grid: 'JO20' }); // 3 hours ago: on time
+    const old = qso({ day: 10, time: '0900', grid: 'JO30' }); // 5 days ago: late
+    await p.client.post('/imports', importBody([recent, old]));
+    let board = await p.client.json(await p.client.get('/me/games/2026-11'));
+    expect(board.counters).toMatchObject({ consumedQsos: 1, lateUploads: 1 });
+    expect(board.game.rules.uploadWithinHours).toBe(24);
+    // Two days later the same file again: the recent contact keeps its original, on-time receipt.
+    p.client.now += 2 * 24 * 3600;
+    await p.client.post('/imports', importBody([recent, old], { mode: 'replace', scopes: ['2026-11'] }));
+    board = await p.client.json(await p.client.get('/me/games/2026-11'));
+    expect(board.counters).toMatchObject({ consumedQsos: 1, lateUploads: 1 });
+  });
+
   it('hidden fleet: the make-up stays secret until a machine is destroyed or the month is final', async () => {
     await month({ hideFleet: true });
     const p = await register('M0HID');

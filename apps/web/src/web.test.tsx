@@ -190,6 +190,16 @@ describe('import preview', () => {
       { ...game('2026-11'), rules: { ...DEFAULT_RULES, qsoAllowance: 2, locatorRequired: false } },
     ]);
     expect(legacy.records.map((r) => r.call)).toEqual(['DL1AA', 'DL1AB']);
+    // Upload deadline (24 h), "now" 2026-11-04 12:00 UTC: old contacts no longer fill the cap. The
+    // earliest are still sent (for corrections) and so is the recent DL1AF, which can still count.
+    const deadline = buildPreview(
+      parsed,
+      { callsign: 'M0TST', aliases: [] },
+      [{ ...game('2026-11'), rules: { ...DEFAULT_RULES, qsoAllowance: 2, uploadWithinHours: 24 } }],
+      Date.UTC(2026, 10, 4, 12) / 1000,
+    );
+    expect(deadline.records.map((r) => r.call)).toEqual(['DL1AA', 'DL1AB', 'DL1AF', 'DL1AC']);
+    expect(deadline.games[0]!.pastDeadline).toBe(3);
   });
 });
 

@@ -99,6 +99,8 @@ export function validateRules(rules: GameRules): void {
   if ((rules.armour ?? 1) > 1 && rules.hitMode === 'shared')
     throw new RulesError('armour above 1 cannot be used with hitMode "shared" (use "team" for hits from several players)');
   if (rules.hideFleet !== undefined && typeof rules.hideFleet !== 'boolean') throw new RulesError('hideFleet must be boolean');
+  if (rules.uploadWithinHours !== undefined && (!Number.isInteger(rules.uploadWithinHours) || rules.uploadWithinHours < 1 || rules.uploadWithinHours > 720))
+    throw new RulesError('uploadWithinHours must be a whole number of hours, 1–720');
   if (!Array.isArray(rules.fleet) || rules.fleet.length < 1 || rules.fleet.length > 12) throw new RulesError('fleet must contain 1–12 machines');
   const types = new Set<string>();
   for (const m of rules.fleet) {

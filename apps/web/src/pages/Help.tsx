@@ -3,7 +3,16 @@ import { Link } from '../lib/router.js';
 import { MachineIcon } from '../components/Art.js';
 import { utc } from '../lib/format.js';
 import { describeBands, describeModes } from '@war-machines/shared';
-import { NextMonthRules, RulesChangedNotice, RulesSummary, armourText, hiddenFleetText, sharedHitsText, teamHitsText } from '../components/Rules.js';
+import {
+  NextMonthRules,
+  RulesChangedNotice,
+  RulesSummary,
+  armourText,
+  hiddenFleetText,
+  sharedHitsText,
+  teamHitsText,
+  uploadDeadlineText,
+} from '../components/Rules.js';
 
 /** Rules and FAQ. All numbers come from the active game's immutable rules snapshot. */
 export function Help() {
@@ -49,6 +58,7 @@ export function Help() {
             : 'Every eligible QSO uses allowance, even without a locator or outside the board.'}
         </li>
         {r.bands && r.bands !== 'all' ? <li>Only contacts on {describeBands(r)} count this month.</li> : null}
+        {r.uploadWithinHours !== undefined ? <li>{uploadDeadlineText(r.uploadWithinHours)}</li> : null}
         {r.hitMode === 'shared' ? <li>{sharedHitsText()}</li> : null}
         {r.hitMode === 'team' ? <li>{teamHitsText(r)}</li> : (r.armour ?? 1) > 1 ? <li>{armourText(r)}</li> : null}
         <li>Only the contacted station's locator (GRIDSQUARE) is used - never your own (MY_GRIDSQUARE).</li>

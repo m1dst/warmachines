@@ -33,9 +33,18 @@ export interface QsoBasis {
 
 export async function loadPlayerQsosWithBasis(db: D1Database, gameId: string, playerId: number): Promise<{ qsos: EngineQso[]; basis: QsoBasis }> {
   const { results } = await db
-    .prepare('SELECT id, fingerprint, worked_callsign, qso_at, band, mode, locator FROM qsos WHERE game_id = ?1 AND player_id = ?2')
+    .prepare('SELECT id, fingerprint, worked_callsign, qso_at, band, mode, locator, received_at FROM qsos WHERE game_id = ?1 AND player_id = ?2')
     .bind(gameId, playerId)
-    .all<{ id: number; fingerprint: string; worked_callsign: string; qso_at: number; band: string; mode: string; locator: string | null }>();
+    .all<{
+      id: number;
+      fingerprint: string;
+      worked_callsign: string;
+      qso_at: number;
+      band: string;
+      mode: string;
+      locator: string | null;
+      received_at: number | null;
+    }>();
   let maxId = 0;
   for (const r of results) if (r.id > maxId) maxId = r.id;
   return {
@@ -46,6 +55,7 @@ export async function loadPlayerQsosWithBasis(db: D1Database, gameId: string, pl
       band: r.band,
       mode: r.mode,
       locator: r.locator,
+      receivedAt: r.received_at,
     })),
     basis: { count: results.length, maxId },
   };
@@ -119,7 +129,7 @@ export async function loadGamePlayers(
   const [qsoRows, memberRows, basisRows] = await db.batch([
     db
       .prepare(
-        `SELECT q.player_id, q.fingerprint, q.worked_callsign, q.qso_at, q.band, q.mode, q.locator
+        `SELECT q.player_id, q.fingerprint, q.worked_callsign, q.qso_at, q.band, q.mode, q.locator, q.received_at
            FROM qsos q JOIN players p ON p.id = q.player_id WHERE q.game_id = ?1 AND p.status = 'active'`,
       )
       .bind(gameId),
@@ -145,10 +155,17 @@ export async function loadGamePlayers(
     band: string;
     mode: string;
     locator: string | null;
+    received_at: number | null;
   }[]) {
-    byPlayer
-      .get(r.player_id)
-      ?.push({ fingerprint: r.fingerprint, workedCallsign: r.worked_callsign, qsoAt: r.qso_at, band: r.band, mode: r.mode, locator: r.locator });
+    byPlayer.get(r.player_id)?.push({
+      fingerprint: r.fingerprint,
+      workedCallsign: r.worked_callsign,
+      qsoAt: r.qso_at,
+      band: r.band,
+      mode: r.mode,
+      locator: r.locator,
+      receivedAt: r.received_at,
+    });
   }
   const b = basisRows!.results[0] as { n: number; m: number };
   return { players: [...byPlayer.entries()].map(([playerId, qsos]) => ({ playerId, qsos })), callsigns, basis: { count: b.n, maxId: b.m } };

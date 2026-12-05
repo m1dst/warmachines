@@ -130,6 +130,7 @@ Optional fields added later (absent means the original behaviour, so older snaps
 | `bands` | 1.3.0 | `"all"` (default) or a list of bands that count |
 | `armour` | 1.4.0 | hits each machine square needs, 1–5 (default 1, ADR-0021) |
 | `hideFleet` | 1.4.0 | the fleet's make-up stays secret until the month is finalised (ADR-0021) |
+| `uploadWithinHours` | 1.5.0 | contacts count only if uploaded within this many hours of the QSO (ADR-0022) |
 
 ### 3.4 QSO eligibility (consumes allowance)
 
@@ -164,6 +165,10 @@ ADR-0018).
   different players) in team months. Other contacts with a full square are `taken`. Shared: the
   destroy bonus goes to the hit that completed the machine. Team: every player with a hit on a
   destroyed machine gets the bonus, counted on their own last hit on it.
+* **Upload deadline** (`uploadWithinHours`, ADR-0022): before the allowance cap, contacts whose
+  `received_at` (first receipt by the server, kept on re-upload) is more than the deadline after
+  `qso_at` are ignored and counted as `lateUploads`. `received_at` NULL (organiser `game load`)
+  is exempt.
 * **Hidden fleet** (`hideFleet`): until finalisation, public rules carry an empty `fleet`,
   `rulesHash` is sent as null (it could be used to test guesses of the fleet), and boards list only
   destroyed machines. The fleet commitment still binds the fleet.
@@ -215,7 +220,7 @@ See `migrations/0001_initial.sql` (authoritative) and
 | `registration_allowlist` | callsigns permitted when registration mode = allowlist |
 | `games` | id `YYYY-MM`; times; `rules_json`, `rules_hash`, `engine_version`, `fleet_seed` (secret), `fleet_commitment`, `finalised_at`, `fleet_revealed` |
 | `machines` | `game_id`, `ordinal`, type, name, length, `cells_json` (secret until reveal) |
-| `qsos` | `UNIQUE(player_id, fingerprint)`; `game_id`; station/worked callsign; `qso_at`; band; mode; locator; `station_source`; `first_import_id`, `last_import_id` |
+| `qsos` | `UNIQUE(player_id, fingerprint)`; `game_id`; station/worked callsign; `qso_at`; band; mode; locator; `station_source`; `first_import_id`, `last_import_id`; `received_at` (first receipt, NULL for organiser loads; ADR-0022) |
 | `imports` / `import_batches` | idempotent batch protocol; `UNIQUE(player_id, client_token)`; PK `(import_id, batch_index)` |
 | `game_results` | rebuildable projection per (game, player) incl. `final_rank` |
 | `settings` | typed JSON club settings (club name, registration mode, leaderboard visibility, default rules, region, mask, retention) |

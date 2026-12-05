@@ -76,6 +76,12 @@ export interface GameRules {
    * empty `fleet`, and players see only machines that have been destroyed. Absent means false.
    */
   hideFleet?: boolean;
+  /**
+   * Upload deadline in hours (ADR-0022), 1–720; absent means none. A contact counts only if the
+   * server first received it within this many hours of the QSO time. Late contacts are ignored (no
+   * shot, no allowance). Contacts an organiser loads for a member (`game load`) are exempt.
+   */
+  uploadWithinHours?: number;
   fleet: MachineSpec[];
   scoring: { hitPoints: number; destroyBonus: number };
   placement: { noTouch: boolean };
@@ -235,6 +241,8 @@ export interface PlayerCounters {
   outOfBoard: number;
   /** Contacts with squares another player had already hit (shared-hits months; else 0). */
   takenSquares: number;
+  /** Contacts uploaded after the month's deadline (rules.uploadWithinHours; else 0). */
+  lateUploads: number;
   hits: number;
   machinesDestroyed: number;
   score: number;

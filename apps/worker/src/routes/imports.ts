@@ -121,9 +121,10 @@ function warMachinesStore(c: RequestContext, principal: SessionPrincipal, open: 
       return [
         db
           .prepare(
-            `INSERT INTO qsos (player_id, game_id, fingerprint, station_callsign, station_source, worked_callsign, qso_at, band, mode, locator, first_import_id, last_import_id, created_at)
+            // received_at (upload deadlines, ADR-0022) is set on first receipt only: the upsert below never changes it.
+            `INSERT INTO qsos (player_id, game_id, fingerprint, station_callsign, station_source, worked_callsign, qso_at, band, mode, locator, first_import_id, last_import_id, created_at, received_at)
              SELECT ?1, json_extract(value, '$.g'), json_extract(value, '$.f'), json_extract(value, '$.s'), json_extract(value, '$.ss'), json_extract(value, '$.w'),
-                    json_extract(value, '$.t'), json_extract(value, '$.b'), json_extract(value, '$.m'), json_extract(value, '$.l'), ?2, ?2, ?3
+                    json_extract(value, '$.t'), json_extract(value, '$.b'), json_extract(value, '$.m'), json_extract(value, '$.l'), ?2, ?2, ?3, ?3
                FROM json_each(?4)
               WHERE (SELECT finalised_at FROM games WHERE id = json_extract(value, '$.g')) IS NULL
              ON CONFLICT (player_id, fingerprint) DO UPDATE SET last_import_id = excluded.last_import_id,

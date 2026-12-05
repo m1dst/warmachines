@@ -79,6 +79,11 @@ export interface GamePreview {
   withLocator: number;
   onBoard: number;
   shots: number;
+  /**
+   * Upload-deadline months: contacts in this file made longer ago than the deadline. They count
+   * only if they were already uploaded in time before.
+   */
+  pastDeadline: number;
 }
 
 export interface ImportPreview {
@@ -93,7 +98,13 @@ export interface ImportPreview {
 }
 
 /** Local preview using exactly the shared/engine rules; nothing is uploaded yet. */
-export function buildPreview(parsed: ParsedFile, identity: PlayerIdentity, openGames: GameDetail[]): ImportPreview {
+export function buildPreview(
+  parsed: ParsedFile,
+  identity: PlayerIdentity,
+  openGames: GameDetail[],
+  /** Now, in Unix seconds (upload deadlines); a parameter for tests. */
+  nowSeconds = Math.floor(Date.now() / 1000),
+): ImportPreview {
   const prepared = prepareQsos(parsed.records, identity);
   const rejected: ImportPreview['rejected'] = {};
   for (const r of prepared.rejected) rejected[r.reason] = (rejected[r.reason] ?? 0) + 1;
@@ -115,15 +126,20 @@ export function buildPreview(parsed: ParsedFile, identity: PlayerIdentity, openG
     // can, and send at most `allowance` of the others (they only feed the "missing locator" counter).
     const needsLocator = g.rules.locatorRequired === true;
     const hasLocator = (q: (typeof mine)[number]) => q.locator !== null && parseLocator(q.locator) !== null;
-    const capped = needsLocator
-      ? [
-          ...earliestPerMonth(mine.filter(hasLocator), g.rules.qsoAllowance),
-          ...earliestPerMonth(
-            mine.filter((q) => !hasLocator(q)),
-            g.rules.qsoAllowance,
-          ),
-        ]
-      : earliestPerMonth(mine, g.rules.qsoAllowance);
+    // Upload deadline (ADR-0022): only contacts made within the deadline can still count if new, so
+    // the earliest of those are sent too; otherwise old contacts would fill the cap. The earliest
+    // overall are still sent, so a correction keeps contacts that were uploaded on time before.
+    const freshFrom = g.rules.uploadWithinHours === undefined ? null : nowSeconds - g.rules.uploadWithinHours * 3600;
+    const cap = (list: typeof mine) => {
+      const earliest = earliestPerMonth(list, g.rules.qsoAllowance);
+      if (freshFrom === null) return earliest;
+      const fresh = earliestPerMonth(
+        list.filter((q) => q.qsoAt >= freshFrom),
+        g.rules.qsoAllowance,
+      );
+      return [...new Set([...earliest, ...fresh])];
+    };
+    const capped = needsLocator ? [...cap(mine.filter(hasLocator)), ...cap(mine.filter((q) => !hasLocator(q)))] : cap(mine);
     const window = monthWindow(g.id)!;
     const result = computePlayerResult({ qsos: mine, rules: g.rules, fleet: [], window });
     games.push({
@@ -136,6 +152,7 @@ export function buildPreview(parsed: ParsedFile, identity: PlayerIdentity, openG
       withLocator: mine.filter((q) => q.locator).length,
       onBoard: result.onBoardContacts,
       shots: result.uniqueShots,
+      pastDeadline: freshFrom === null ? 0 : mine.filter((q) => q.qsoAt < freshFrom).length,
     });
     for (const q of capped) toSend.push(parsed.records[q.sourceIndex]!);
   }

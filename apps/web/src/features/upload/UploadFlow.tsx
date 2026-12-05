@@ -4,7 +4,7 @@ import { errorText, get } from '../../lib/api.js';
 import { useApp } from '../../lib/app-state.js';
 import { REJECTION_INFO, REJECTION_LABELS, pct, plural } from '../../lib/format.js';
 import { Link } from '../../lib/router.js';
-import { RulesChangedNotice, locatorText, modesText } from '../../components/Rules.js';
+import { RulesChangedNotice, locatorText, modesText, uploadDeadlineText } from '../../components/Rules.js';
 import { Explained, InfoTip } from '../../components/InfoTip.js';
 import {
   buildPreview,
@@ -222,7 +222,15 @@ export function UploadFlow({ identity, submitLabel, beforeSend, onComplete, disa
                         <p className="small">
                           What counts: <strong>{modesText(detail.rules.modes)}</strong>; your earliest {detail.rules.qsoAllowance} QSOs.{' '}
                           {locatorText(detail.rules)}
+                          {detail.rules.uploadWithinHours !== undefined ? ` ${uploadDeadlineText(detail.rules.uploadWithinHours)}` : ''}
                         </p>
+                        {g.pastDeadline ? (
+                          <p className="notice notice--warn small" role="note">
+                            {plural(g.pastDeadline, 'contact')} in this file {g.pastDeadline === 1 ? 'was' : 'were'} made more than{' '}
+                            {plural(detail.rules.uploadWithinHours ?? 0, 'hour')} ago. {g.pastDeadline === 1 ? 'It counts' : 'They count'} only if you uploaded{' '}
+                            {g.pastDeadline === 1 ? 'it' : 'them'} in time before; your board shows how many were too late.
+                          </p>
+                        ) : null}
                       </>
                     ) : null;
                   })()}

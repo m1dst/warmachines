@@ -162,6 +162,31 @@ describe('organiser workflow on isolated local D1', () => {
     expect((await run('game', 'prepare', addMonths(gameId, 4), '--fleet', 'huge')).exitCode).not.toBe(0);
   }, 180_000);
 
+  it('upload deadline: late uploads do not count, organiser loads are exempt (ADR-0022)', async () => {
+    const month = addMonths(gameId, 5);
+    expect((await run('game', 'prepare', month, '--upload-within', '24')).exitCode).toBe(0);
+    const g = (await dbA.first<{ rules_json: string; starts_at: number }>(sql`SELECT rules_json, starts_at FROM games WHERE id = ${month}`))!;
+    expect((JSON.parse(g.rules_json) as GameRules).uploadWithinHours).toBe(24);
+    const at = g.starts_at + 3600;
+    // Player 1: one contact uploaded 2 days late, one loaded by an organiser (received_at NULL).
+    await dbA.exec([
+      sql`INSERT INTO qsos (player_id, game_id, fingerprint, station_callsign, station_source, worked_callsign, qso_at, band, mode, locator, first_import_id, last_import_id, created_at, received_at)
+          VALUES (1, ${month}, 'dl-late', 'DL1ABC', 'station_callsign', 'OK1DL', ${at}, '20m', 'FT8', 'JO31', 'imp1', 'imp1', ${now}, ${at + 2 * 86400})`,
+      sql`INSERT INTO qsos (player_id, game_id, fingerprint, station_callsign, station_source, worked_callsign, qso_at, band, mode, locator, first_import_id, last_import_id, created_at, received_at)
+          VALUES (1, ${month}, 'dl-org', 'DL1ABC', 'station_callsign', 'OK2DL', ${at + 60}, '20m', 'FT8', 'JO40', 'imp1', 'imp1', ${now}, NULL)`,
+    ]);
+    expect((await run('game', 'rebuild', month)).exitCode).toBe(0);
+    expect(await dbA.first(sql`SELECT consumed_qsos FROM game_results WHERE game_id = ${month} AND player_id = 1`)).toEqual({ consumed_qsos: 1 });
+    expect((await run('game', 'verify', month)).exitCode).toBe(0);
+    expect((await run('game', 'prepare', addMonths(gameId, 6), '--upload-within', 'soon')).exitCode).not.toBe(0);
+    await dbA.exec([
+      sql`DELETE FROM qsos WHERE game_id = ${month}`,
+      sql`DELETE FROM game_results WHERE game_id = ${month}`,
+      sql`DELETE FROM machines WHERE game_id = ${month}`,
+      sql`DELETE FROM games WHERE id = ${month}`,
+    ]);
+  }, 180_000);
+
   it('prepares a shared-hits month and rebuilds/verifies it as one computation (ADR-0016)', async () => {
     const next = addMonths(gameId, 1);
     const prep = await run('game', 'prepare', next, '--hit-mode', 'shared');

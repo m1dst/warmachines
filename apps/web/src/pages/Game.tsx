@@ -196,6 +196,14 @@ export function MyBoard() {
                     : 'Used contacts with no valid locator (grid square). They use allowance but cannot fire a shot.'
                 }
               />
+              {data.game.rules.uploadWithinHours !== undefined ? (
+                <Counter
+                  label="Too late to count"
+                  value={data.counters.lateUploads}
+                  hint="ignored: no allowance used"
+                  info={`Contacts uploaded more than ${plural(data.game.rules.uploadWithinHours, 'hour')} after the QSO. This month they do not count: no shot, and they use none of your allowance. Upload as you go to make every contact count.`}
+                />
+              ) : null}
               <Counter
                 label="Outside board"
                 value={data.counters.outOfBoard}

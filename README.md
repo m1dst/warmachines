@@ -28,6 +28,8 @@ Each club runs its **own independent installation** in its own Cloudflare accoun
     damaged square to hit it again.
   - **Hidden fleet:** nobody knows how many machines there are or how big they are until each one
     is destroyed.
+  - **Upload deadline:** contacts count only if uploaded within, say, 24 hours of the QSO, so the
+    board shows what is happening now.
   - **Another board:** a month can be fought over a different area, such as the UK and north-west
     Europe for a 2m month; new areas can be added anywhere in the world.
 - **See other players' boards** once a month's results are final: select a callsign in the final
