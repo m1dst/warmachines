@@ -87,6 +87,25 @@ Create an environment under **Settings → Environments** (e.g. `production`) wi
 reviewers*, move the secret into it, and add `environment: production` to the `deploy` job in
 `deploy.yml`.
 
+### radio-kit
+
+War Machines uses the private `radio-kit` (spec 011) from its release tag
+(`github:m1dst/radio-kit#v0.1.0` in `package.json`); `npm ci` installs it. Every CI and Deploy job
+first gives git a read-only token, through the runner's global settings and never a file in the
+repository. That needs one secret:
+
+```bash
+gh secret set RADIO_KIT_TOKEN   # a fine-grained token with "Contents: read" on m1dst/radio-kit only
+```
+
+Without it the jobs stop at the "radio-kit token" step with a pointer here. A fork's pull request
+gets no secrets, so it can be checked only once radio-kit is public. CI runs
+`npm run check:kit-pin -- --strict`: only a release tag pinned in the lock file passes.
+
+To work on War Machines locally, git needs the same access: be signed in to GitHub with an account
+that can read radio-kit, or run
+`git config --global url."https://x-access-token:<token>@github.com/m1dst/radio-kit".insteadOf "https://github.com/m1dst/radio-kit"`.
+
 ## 4. Forks
 
 1. Fork the repository. GitHub disables Actions in forks: open the fork's **Actions** tab and
@@ -114,8 +133,9 @@ To move an installation to another club account or repository:
 
 Migrations are **forward-only**: CI fails if a migration that already exists on the base branch is
 modified, renamed or deleted. A pull request that changes `migrations/`, `scripts/`,
-`wrangler.jsonc.example` or `.github/` must have a non-empty **`## Rollback`** section in its
-description (enforced by `npm run check:rollback-note`; the PR template has the section).
+`wrangler.jsonc.example` or `.github/` must have a non-empty **`## Rollback`** section (or a
+`Rollback: …` line) in its description (enforced by `npm run check:rollback-note`, radio-kit's rule
+since spec 011; the PR template has the section).
 
 A rollback is one of:
 

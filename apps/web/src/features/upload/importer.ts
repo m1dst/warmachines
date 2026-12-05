@@ -3,12 +3,13 @@
  * server uses → keep QSOs in open games whose mode counts → cap to the earliest `qsoAllowance` per month →
  * send bounded, idempotent batches with retry and resumption. The server re-validates all of it.
  */
-import type { AdifError } from '@war-machines/adif-parser';
-import { parseAdif, recordToQsoInput } from '@war-machines/adif-parser';
-import type { GameDetail, ImportBatchResponse, ImportMode, ImportStatus, PlayerIdentity, QsoInput, QsoRejectReason } from '@war-machines/shared';
+import type { AdifError } from '@sdarc/radio-kit/adif';
+import { parseAdif, recordToQsoInput } from '@sdarc/radio-kit/adif';
+import { newImportToken as kitNewImportToken, sendImport as sendKitImport } from '@sdarc/radio-kit/web';
+import type { GameDetail, ImportMode, ImportStatus, PlayerGameState, PlayerIdentity, QsoInput, QsoRejectReason } from '@war-machines/shared';
 import { MAX_IMPORT_RECORDS_PER_BATCH, isBandAllowed, isModeAllowed, monthWindow, parseLocator } from '@war-machines/shared';
 import { computePlayerResult, earliestPerMonth, prepareQsos } from '@war-machines/game-engine';
-import { ApiClientError, get, isTransient, post } from '../../lib/api.js';
+import { apiClient, get } from '../../lib/api.js';
 
 export const MAX_FILE_BYTES = 50 * 1024 * 1024;
 
@@ -34,7 +35,13 @@ export function parseFile(file: File, onProgress?: (records: number, fraction: n
         if (typeof Worker === 'undefined') {
           try {
             const r = parseAdif(new Uint8Array(buffer));
-            finish({ records: r.records.map(recordToQsoInput), errors: r.errors, errorCount: r.errors.length, headerText: r.headerText, bytes: r.bytes });
+            finish({
+              records: r.records.map((rec) => recordToQsoInput(rec)),
+              errors: r.errors,
+              errorCount: r.errors.length,
+              headerText: r.headerText,
+              bytes: r.bytes,
+            });
           } catch (e) {
             reject(e);
           }
@@ -153,17 +160,24 @@ export interface ImportProgress {
 
 export interface ImportOutcome {
   status: ImportStatus;
-  results: ImportBatchResponse['results'];
+  results: GameResultSummary[];
   rejections: Partial<Record<QsoRejectReason, number>>;
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((r) => setTimeout(r, ms));
+/** A game's result after an upload, read from GET /me/games/:id (the batch responses carry none, D4). */
+export interface GameResultSummary {
+  gameId: string;
+  score: number;
+  consumedQsos: number;
+  uniqueShots: number;
+  hits: number;
+  machinesDestroyed: number;
 }
 
 /**
- * Sends records in batches. Safe to call again with the same `importToken` after a failure:
- * batches the server already has are skipped (GET /imports/:id) or acknowledged idempotently.
+ * Sends records in batches through radio-kit's import protocol (spec 011-adopt-radio-kit). Safe to
+ * call again with the same `importToken` after a failure: batches the server already has are
+ * skipped or acknowledged idempotently. Then reads each affected game's new result.
  */
 export async function sendImport(opts: {
   records: QsoInput[];
@@ -174,61 +188,35 @@ export async function sendImport(opts: {
   knownImportId?: string;
   onProgress?: (p: ImportProgress) => void;
 }): Promise<ImportOutcome> {
-  const batches: QsoInput[][] = [];
-  for (let i = 0; i < opts.records.length; i += MAX_IMPORT_RECORDS_PER_BATCH) batches.push(opts.records.slice(i, i + MAX_IMPORT_RECORDS_PER_BATCH));
-  if (batches.length === 0) batches.push([]);
-  let done = new Set<number>();
-  if (opts.knownImportId) {
-    try {
-      const st = await get<ImportStatus>(`/imports/${opts.knownImportId}`);
-      done = new Set(st.batchesReceived);
-    } catch {
-      /* start over; the server dedupes */
-    }
-  }
+  const total = opts.records.length;
+  const r = await sendKitImport({
+    api: apiClient,
+    records: opts.records,
+    batchSize: MAX_IMPORT_RECORDS_PER_BATCH,
+    mode: opts.mode,
+    ...(opts.mode === 'replace' && opts.replaceGames ? { scopes: opts.replaceGames } : {}),
+    importToken: opts.importToken,
+    ...(opts.source ? { source: opts.source } : {}),
+    ...(opts.knownImportId ? { knownImportId: opts.knownImportId } : {}),
+    onProgress: ({ sent, total: batches }) =>
+      opts.onProgress?.({
+        sent: Math.min(sent * MAX_IMPORT_RECORDS_PER_BATCH, total),
+        total,
+        batch: Math.min(sent + 1, batches),
+        batches,
+        status: sent < batches ? `Sending batch ${sent + 1} of ${batches}…` : 'Complete',
+      }),
+  });
   const rejections: ImportOutcome['rejections'] = {};
-  let last: ImportBatchResponse | null = null;
-  let sent = 0;
-  for (let i = 0; i < batches.length; i++) {
-    const batch = batches[i]!;
-    if (done.has(i)) {
-      sent += batch.length;
-      continue;
-    }
-    opts.onProgress?.({ sent, total: opts.records.length, batch: i + 1, batches: batches.length, status: `Sending batch ${i + 1} of ${batches.length}…` });
-    for (let attempt = 0; ; attempt++) {
-      try {
-        last = await post<ImportBatchResponse>('/imports', {
-          importToken: opts.importToken,
-          batchIndex: i,
-          batchCount: batches.length,
-          mode: opts.mode,
-          ...(opts.mode === 'replace' ? { replaceGames: opts.replaceGames } : {}),
-          source: opts.source,
-          records: batch,
-        });
-        break;
-      } catch (e) {
-        if (!isTransient(e) || attempt >= 3) throw e;
-        const wait = e instanceof ApiClientError && e.retryAfter ? Math.min(e.retryAfter, 60) * 1000 : 1000 * 2 ** attempt;
-        opts.onProgress?.({
-          sent,
-          total: opts.records.length,
-          batch: i + 1,
-          batches: batches.length,
-          status: `Connection problem - retrying in ${Math.round(wait / 1000)} s…`,
-        });
-        await sleep(wait);
-      }
-    }
-    for (const r of last.rejections) rejections[r.reason] = (rejections[r.reason] ?? 0) + 1;
-    sent += batch.length;
+  for (const x of r.rejections) rejections[x.code as QsoRejectReason] = (rejections[x.code as QsoRejectReason] ?? 0) + 1;
+  const results: GameResultSummary[] = [];
+  for (const gameId of r.status.affectedScopes) {
+    const g = await get<PlayerGameState>(`/me/games/${encodeURIComponent(gameId)}`);
+    const { score, consumedQsos, uniqueShots, hits, machinesDestroyed } = g.counters;
+    results.push({ gameId, score, consumedQsos, uniqueShots, hits, machinesDestroyed });
   }
-  opts.onProgress?.({ sent, total: opts.records.length, batch: batches.length, batches: batches.length, status: 'Complete' });
-  const status = last ? last.import : await get<ImportStatus>(`/imports/${opts.knownImportId}`);
-  return { status, results: last?.results ?? [], rejections };
+  return { status: r.status, results, rejections };
 }
 
-export function newImportToken(): string {
-  return crypto.randomUUID();
-}
+/** A fresh upload token (radio-kit's: `imp-` and 32 hex digits, D6). */
+export const newImportToken = kitNewImportToken;

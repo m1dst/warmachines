@@ -73,6 +73,8 @@ export function steps(ctx: Context): Step[] {
     npmRun('validate', 'build'),
     { ...npmRun('validate', 'migrations:check', baseArgs), workflow: 'npm run migrations:check --' },
     npmRun('validate', 'check:portability'),
+    npmRun('validate', 'check:kit-pin', ['--strict']),
+    npmRun('validate', 'check:no-duplicates'),
     {
       ...npmRun('validate', 'check:rollback-note', baseArgs, { PR_BODY: ctx.prBody ?? '' }),
       workflow: 'npm run check:rollback-note --',

@@ -26,10 +26,10 @@ describe('shared hits (first come, first served)', () => {
     const square = squareOf(tank.cells[0]!, rules);
 
     // A uploads first, but B made the contact earlier on the air.
-    const upA = await a.client.json(await a.client.post('/imports', importBody([qso({ day: 10, time: '1200', grid: square })])));
-    expect(upA.results[0]).toMatchObject({ hits: 1 });
-    const upB = await b.client.json(await b.client.post('/imports', importBody([qso({ day: 3, time: '0900', grid: square })])));
-    expect(upB.results[0]).toMatchObject({ hits: 1 });
+    await a.client.post('/imports', importBody([qso({ day: 10, time: '1200', grid: square })]));
+    expect((await a.client.json(await a.client.get('/me/games/2026-11'))).counters).toMatchObject({ hits: 1 });
+    await b.client.post('/imports', importBody([qso({ day: 3, time: '0900', grid: square })]));
+    expect((await b.client.json(await b.client.get('/me/games/2026-11'))).counters).toMatchObject({ hits: 1 });
 
     // A's stored result was recomputed by B's upload: A's contact is now "taken".
     const stored = await env.DB.prepare(

@@ -8,7 +8,6 @@ export default defineConfig({
     projects: [
       { test: { name: 'shared', root: 'packages/shared', include: ['test/**/*.test.ts'] } },
       { test: { name: 'game-engine', root: 'packages/game-engine', include: ['test/**/*.test.ts'] } },
-      { test: { name: 'adif-parser', root: 'packages/adif-parser', include: ['test/**/*.test.ts'] } },
       { test: { name: 'scripts', root: 'scripts', include: ['test/**/*.test.ts'], passWithNoTests: true } },
       ...optionalProjects,
     ],

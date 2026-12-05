@@ -114,8 +114,9 @@ describe('check-portability', () => {
     expect(rules).toEqual([
       [1, 'account_id with a value'],
       [2, 'Cloudflare account id assignment'],
-      [3, 'database_id with a real UUID'],
-      [4, 'workers.dev URL of a specific installation'],
+      // Spec 011 (adopt radio-kit), D19: radio-kit's rule names.
+      [3, 'database_id with a real id'],
+      [4, 'workers.dev address of an installation'],
       [5, 'Cloudflare API token assignment'],
       [6, 'GitHub token'],
     ]);
@@ -173,7 +174,9 @@ describe('check-rollback-note', () => {
 
   it('requires a non-empty section only for infrastructure changes', () => {
     expect(rollbackNoteProblem(['apps/web/src/App.tsx'], '')).toBeNull();
-    expect(rollbackNoteProblem(['migrations/0002_x.sql'], '## Summary\nx')).toMatch(/no "## Rollback" section/);
+    // Spec 011 (adopt radio-kit), D18: radio-kit's wording, and a "Rollback: …" line also counts.
+    expect(rollbackNoteProblem(['migrations/0002_x.sql'], '## Summary\nx')).toMatch(/no "Rollback" note/);
+    expect(rollbackNoteProblem(['migrations/0002_x.sql'], 'Rollback: revert this PR.')).toBeNull();
     expect(rollbackNoteProblem(['scripts/deploy.ts'], '## Rollback\n<!-- fill me -->')).toMatch(/is empty/);
     expect(rollbackNoteProblem(['.github/workflows/ci.yml'], '## Rollback\nRevert this PR.')).toBeNull();
   });
@@ -238,12 +241,13 @@ function expectActionsPinned(yaml: string): void {
 }
 
 describe('CI workflow (ci.yml)', () => {
-  it('runs on pull requests and pushes to main with read-only permissions and no secrets', () => {
+  it('runs on pull requests and pushes to main with read-only permissions and only the radio-kit secret', () => {
     expect(ci).toMatch(/^name: CI$/m);
     expect(ci).toMatch(/^ {2}pull_request:/m);
     expect(ci).toMatch(/push:\n\s+branches: \[main\]/);
     expect(ci).toMatch(/^permissions:\n {2}contents: read$/m);
-    expect(ci).not.toMatch(/secrets\.\w/);
+    // Worked All 018: the private kit's checkout reads RADIO_KIT_TOKEN, and nothing else.
+    for (const m of ci.matchAll(/secrets\.(\w+)/g)) expect(m[1]).toBe('RADIO_KIT_TOKEN');
     expect(ci).toMatch(/group: ci-\$\{\{ github\.ref \}\}/);
   });
 
@@ -260,6 +264,8 @@ describe('CI workflow (ci.yml)', () => {
       'npm run build',
       'npm run migrations:check -- --base',
       'npm run check:portability',
+      'npm run check:kit-pin -- --strict',
+      'npm run check:no-duplicates',
       'npm run check:rollback-note -- --base',
       'npm audit --audit-level=high',
     ];
@@ -293,6 +299,16 @@ describe('CI workflow (ci.yml)', () => {
   });
 
   it('pins third-party actions to full commit SHAs', () => expectActionsPinned(ci));
+
+  // Worked All 018 release: a checkout that keeps its token sends it to github.com for the private
+  // radio-kit too, and npm ci can't install the kit (PR #1's first run).
+  it('every job that runs npm ci checks out without keeping credentials', () => {
+    for (const name of ['validate', 'scripts-tests', 'e2e']) {
+      const j = job(ci, name);
+      expect(j, name).toContain('npm ci');
+      expect(j, name).toMatch(/actions\/checkout@[0-9a-f]{40}[^\n]*\n\s+with:\n(?:\s+[\w-]+: [^\n]*\n|\s+#[^\n]*\n)*?\s+persist-credentials: false/);
+    }
+  });
 });
 
 describe('Deploy workflow (deploy.yml)', () => {

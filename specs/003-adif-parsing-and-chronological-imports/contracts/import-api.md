@@ -1,5 +1,9 @@
 # Contract: Import API (`/api/v1`)
 
+> **Superseded wire format.** Since spec 011 (ADR-0020) the import API is radio-kit's protocol: see
+> [011-adopt-radio-kit/contracts/import-api.md](../../011-adopt-radio-kit/contracts/import-api.md).
+> This file already differed from the code before then (`gameIds` here, `replaceGames` in the code).
+
 Types live in `packages/shared/src/api.ts`; error codes in `packages/shared/src/errors.ts`.
 All routes require a member session cookie (`__Host-wm_session`); `POST` additionally requires
 `Content-Type: application/json` and a same-origin `Origin` header (`004-player-identity-credentials-and-sessions`).

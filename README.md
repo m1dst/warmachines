@@ -65,6 +65,11 @@ npm ci
 npm run dev          # local Worker + D1 on :8787 and the web UI on :5173; no Cloudflare account needed
 ```
 
+War Machines uses **radio-kit** (`@sdarc/radio-kit`, spec 011; ADR-0020) for ADIF parsing, the
+callsign/band/mode/time/locator rules, access-key sign-in, the HTTP plumbing, the upload protocol,
+seeded random and the organiser tooling. Until the kit is released, it is linked from a sibling
+folder (`file:../radio-kit`): clone radio-kit next to this repository before `npm ci`.
+
 | Command | What it does |
 |---|---|
 | `npm test` | All Vitest suites (engine, parser, scripts, web, Worker integration) |
@@ -78,8 +83,7 @@ npm run dev          # local Worker + D1 on :8787 and the web UI on :5173; no Cl
 | Path | Contents |
 |---|---|
 | [`packages/game-engine`](packages/game-engine) | Pure, deterministic game engine: Maidenhead mapping, fleet placement, scoring, replay |
-| [`packages/adif-parser`](packages/adif-parser) | Streaming ADIF parser and QSO record extraction (runs in the browser) |
-| [`packages/shared`](packages/shared) | Types, API contracts, validators |
+| [`packages/shared`](packages/shared) | Types, API contracts, validators; re-exports radio-kit's ham radio rules |
 | [`apps/worker`](apps/worker) | Cloudflare Worker: JSON API, auth, imports, game lifecycle, daily cron |
 | [`apps/web`](apps/web) | React + Vite single-page app with the SVG battle board |
 | [`migrations`](migrations) | Forward-only D1 SQL migrations |

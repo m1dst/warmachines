@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 /** Parses ADIF off the main thread so large logs keep the page responsive. */
-import { parseAdif, recordToQsoInput } from '@war-machines/adif-parser';
+import { parseAdif, recordToQsoInput } from '@sdarc/radio-kit/adif';
 
 declare const self: DedicatedWorkerGlobalScope;
 
@@ -12,7 +12,7 @@ self.onmessage = (e: MessageEvent<{ buffer: ArrayBuffer }>) => {
     });
     self.postMessage({
       type: 'done',
-      records: r.records.map(recordToQsoInput),
+      records: r.records.map((rec) => recordToQsoInput(rec)),
       errors: r.errors.slice(0, 50),
       errorCount: r.errors.length,
       headerText: r.headerText.slice(0, 200),

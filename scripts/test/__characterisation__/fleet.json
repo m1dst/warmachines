@@ -1,0 +1,63 @@
+{
+  "capturedAt": "048f1ea",
+  "input": {
+    "seed": "2027-03",
+    "rules": "DEFAULT_RULES"
+  },
+  "fleet": [
+    {
+      "ordinal": 0,
+      "type": "tank",
+      "name": "Tank",
+      "length": 2,
+      "cells": [
+        86,
+        87
+      ]
+    },
+    {
+      "ordinal": 1,
+      "type": "artillery",
+      "name": "Artillery Battery",
+      "length": 2,
+      "cells": [
+        55,
+        56
+      ]
+    },
+    {
+      "ordinal": 2,
+      "type": "fighter",
+      "name": "Fighter Squadron",
+      "length": 3,
+      "cells": [
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "ordinal": 3,
+      "type": "missile",
+      "name": "Missile Launcher",
+      "length": 3,
+      "cells": [
+        43,
+        44,
+        45
+      ]
+    },
+    {
+      "ordinal": 4,
+      "type": "command",
+      "name": "Command Vehicle",
+      "length": 4,
+      "cells": [
+        13,
+        14,
+        15,
+        16
+      ]
+    }
+  ]
+}

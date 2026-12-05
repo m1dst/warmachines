@@ -1,5 +1,6 @@
 # CI: see specs/008-cloudflare-bootstrap-and-github-cicd/contracts/workflows.md
-# Uses no secrets. Third-party actions are pinned to full commit SHAs.
+# Reads one secret, RADIO_KIT_TOKEN, so npm ci can install the private radio-kit (Worked All 018).
+# Third-party actions are pinned to full commit SHAs.
 name: CI
 
 on:
@@ -22,10 +23,27 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          # No token left in git's settings: it would be sent to github.com for the private kit too.
+          persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
           cache: npm
+      # radio-kit (private; spec 011): npm ci installs it from its release tag (package.json:
+      # github:m1dst/radio-kit#vX.Y.Z); git gets the read-only token through the runner's global
+      # settings, never a file in the repository (docs/CI_SETUP.md#radio-kit).
+      - name: radio-kit token
+        env:
+          HAS_KIT_TOKEN: ${{ secrets.RADIO_KIT_TOKEN != '' }}
+        run: |
+          if [ "$HAS_KIT_TOKEN" != "true" ]; then
+            echo "::error::RADIO_KIT_TOKEN is not set: see docs/CI_SETUP.md#radio-kit. A fork's pull request gets no secrets, so it can be checked only once radio-kit is public, or from a branch in the main repository."
+            exit 1
+          fi
+      - name: radio-kit access
+        env:
+          RADIO_KIT_TOKEN: ${{ secrets.RADIO_KIT_TOKEN }}
+        run: git config --global url."https://x-access-token:${RADIO_KIT_TOKEN}@github.com/m1dst/radio-kit".insteadOf "https://github.com/m1dst/radio-kit"
       - run: npm ci
       - run: npm run lint
       - run: npm run format:check
@@ -39,6 +57,9 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
       - run: npm run check:portability
+      # Strict since the switch to the tag: only a pinned release tag passes.
+      - run: npm run check:kit-pin -- --strict
+      - run: npm run check:no-duplicates
       - name: Rollback note (PRs touching migrations, scripts, workflows)
         if: github.event_name == 'pull_request'
         run: npm run check:rollback-note -- --base "$BASE_SHA"
@@ -57,10 +78,27 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
           cache: npm
+      # radio-kit (private; spec 011): npm ci installs it from its release tag (package.json:
+      # github:m1dst/radio-kit#vX.Y.Z); git gets the read-only token through the runner's global
+      # settings, never a file in the repository (docs/CI_SETUP.md#radio-kit).
+      - name: radio-kit token
+        env:
+          HAS_KIT_TOKEN: ${{ secrets.RADIO_KIT_TOKEN != '' }}
+        run: |
+          if [ "$HAS_KIT_TOKEN" != "true" ]; then
+            echo "::error::RADIO_KIT_TOKEN is not set: see docs/CI_SETUP.md#radio-kit. A fork's pull request gets no secrets, so it can be checked only once radio-kit is public, or from a branch in the main repository."
+            exit 1
+          fi
+      - name: radio-kit access
+        env:
+          RADIO_KIT_TOKEN: ${{ secrets.RADIO_KIT_TOKEN }}
+        run: git config --global url."https://x-access-token:${RADIO_KIT_TOKEN}@github.com/m1dst/radio-kit".insteadOf "https://github.com/m1dst/radio-kit"
       - run: npm ci
       - run: npm run test:scripts
       - run: npm run dev -- --setup-only
@@ -71,10 +109,27 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
           cache: npm
+      # radio-kit (private; spec 011): npm ci installs it from its release tag (package.json:
+      # github:m1dst/radio-kit#vX.Y.Z); git gets the read-only token through the runner's global
+      # settings, never a file in the repository (docs/CI_SETUP.md#radio-kit).
+      - name: radio-kit token
+        env:
+          HAS_KIT_TOKEN: ${{ secrets.RADIO_KIT_TOKEN != '' }}
+        run: |
+          if [ "$HAS_KIT_TOKEN" != "true" ]; then
+            echo "::error::RADIO_KIT_TOKEN is not set: see docs/CI_SETUP.md#radio-kit. A fork's pull request gets no secrets, so it can be checked only once radio-kit is public, or from a branch in the main repository."
+            exit 1
+          fi
+      - name: radio-kit access
+        env:
+          RADIO_KIT_TOKEN: ${{ secrets.RADIO_KIT_TOKEN }}
+        run: git config --global url."https://x-access-token:${RADIO_KIT_TOKEN}@github.com/m1dst/radio-kit".insteadOf "https://github.com/m1dst/radio-kit"
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       # playwright.config.ts starts scripts/e2e-server.ts (SPA build + fresh local D1 + wrangler dev)

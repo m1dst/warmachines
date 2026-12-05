@@ -73,7 +73,7 @@ export function qso(
 
 export function importBody(
   records: QsoInput[],
-  extra: Partial<{ importToken: string; batchIndex: number; batchCount: number; mode: 'merge' | 'replace'; replaceGames: string[] }> = {},
+  extra: Partial<{ importToken: string; batchIndex: number; batchCount: number; mode: 'merge' | 'replace'; scopes: string[] }> = {},
 ) {
   return {
     importToken: extra.importToken ?? crypto.randomUUID(),
@@ -81,7 +81,7 @@ export function importBody(
     batchCount: extra.batchCount ?? 1,
     mode: extra.mode ?? 'merge',
     records,
-    ...(extra.replaceGames ? { replaceGames: extra.replaceGames } : {}),
+    ...(extra.scopes ? { scopes: extra.scopes } : {}),
   };
 }
 

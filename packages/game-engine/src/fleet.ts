@@ -5,7 +5,7 @@
  * (within a generous search budget). Same seed + rules ⇒ same layout on every platform.
  */
 import { canonicalJson, sha256Hex, type GameRules } from '@war-machines/shared';
-import { Prng } from './prng.js';
+import { Prng } from '@sdarc/radio-kit/random';
 import { validateRules } from './rules.js';
 
 export interface FleetMachine {

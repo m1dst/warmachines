@@ -62,7 +62,7 @@ describe('game lifecycle', () => {
     // Completed games are immutable: late imports rejected, rebuild only verifies.
     p.client.now = DEC_10;
     const late = await p.client.json(await p.client.post('/imports', importBody([qso({ day: 20, grid: 'JO20' })])));
-    expect(late.rejections).toEqual([{ index: -1, reason: 'OUTSIDE_OPEN_GAMES' }]);
+    expect(late.rejections).toEqual([{ index: -1, code: 'OUTSIDE_OPEN_GAMES' }]);
     const rebuild = await p.client.json(await p.client.post('/me/games/2026-11/rebuild', {}));
     expect(rebuild).toMatchObject({ rebuilt: false, verified: true });
     // Settings changes never alter the finalised game.

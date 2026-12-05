@@ -2,7 +2,7 @@
  * Typed contracts for /api/v1. The authoritative human-readable contract is
  * specs/006-leaderboards-history-and-game-lifecycle/contracts/api-v1.md; keep both in sync.
  */
-import type { QsoInput, QsoRejectReason } from './qso.js';
+import type { QsoInput, QsoRejectReason } from '@sdarc/radio-kit/ham';
 
 export const API_PREFIX = '/api/v1';
 export const MAX_IMPORT_RECORDS_PER_BATCH = 500;
@@ -270,6 +270,11 @@ export interface LogoutRequest {
 // Imports
 // ---------------------------------------------------------------------------
 
+// The import protocol is radio-kit's (ADR-0020; spec 011-adopt-radio-kit, contracts/import-api.md):
+// a replace names the months it replaces as `scopes`; refusals carry a `code`; a batch's response
+// carries no per-game results (the page reads them from GET /me/games/:id).
+export type { ImportBatchResponse, ImportStatus } from '@sdarc/radio-kit/imports/types';
+
 export type ImportMode = 'merge' | 'replace';
 
 export interface ImportBatchRequest {
@@ -277,8 +282,8 @@ export interface ImportBatchRequest {
   batchIndex: number;
   batchCount: number;
   mode: ImportMode;
-  /** Required in replace mode: game ids whose QSOs this import fully replaces. */
-  replaceGames?: string[];
+  /** Required in replace mode: the months (game ids, `YYYY-MM`) whose QSOs this import fully replaces. */
+  scopes?: string[];
   /** Optional source description, e.g. file name (truncated, for the import history). */
   source?: string;
   records: QsoInput[];
@@ -286,32 +291,7 @@ export interface ImportBatchRequest {
 
 export interface ImportRejection {
   index: number;
-  reason: QsoRejectReason;
-}
-
-export interface ImportStatus {
-  id: string;
-  importToken: string;
-  mode: ImportMode;
-  status: 'receiving' | 'completed';
-  source: string | null;
-  batchCount: number;
-  batchesReceived: number[];
-  recordsReceived: number;
-  recordsAccepted: number;
-  recordsDuplicate: number;
-  recordsRejected: number;
-  recordsRemoved: number;
-  affectedGames: string[];
-  createdAt: string;
-  completedAt: string | null;
-}
-
-export interface ImportBatchResponse {
-  import: ImportStatus;
-  batch: { index: number; accepted: number; duplicate: number; rejected: number; alreadyReceived: boolean };
-  rejections: ImportRejection[];
-  results: { gameId: string; score: number; consumedQsos: number; uniqueShots: number; hits: number; machinesDestroyed: number }[];
+  code: QsoRejectReason;
 }
 
 export interface QsoSummaryItem {

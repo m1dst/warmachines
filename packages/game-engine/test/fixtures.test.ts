@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { parseAdif, recordToQsoInput } from '@war-machines/adif-parser';
+import { parseAdif, recordToQsoInput } from '@sdarc/radio-kit/adif';
 import { DEFAULT_RULES, computePlayerResult, earliestPerMonth, prepareQsos } from '../src/index.js';
 import { monthWindow } from '@war-machines/shared';
 
@@ -15,7 +15,10 @@ describe('ADIF edge-case fixture end-to-end through the engine', () => {
   });
 
   it('applies mode, station identity and duplicate rules', () => {
-    const { accepted, rejected } = prepareQsos(parsed.records.map(recordToQsoInput), { callsign: 'M0TEST', aliases: [] });
+    const { accepted, rejected } = prepareQsos(
+      parsed.records.map((r) => recordToQsoInput(r)),
+      { callsign: 'M0TEST', aliases: [] },
+    );
     expect(accepted.map((q) => q.workedCallsign)).toEqual(['OH2XO', 'DL1ABC', 'F4XYZ', 'I2ABC', 'S51AA', 'OK1AB', 'W1AW', 'HA5XX', 'SP3AB', 'PA0AB']);
     expect(accepted.map((q) => q.mode)).toEqual(['FT8', 'FT8', 'FT8', 'FT8', 'FT4', 'SSB', 'FT8', 'FT8', 'FT8', 'FT8']);
     expect(rejected).toEqual([{ index: 8, reason: 'STATION_MISMATCH' }]);
