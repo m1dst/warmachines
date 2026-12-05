@@ -28,6 +28,8 @@ Each club runs its **own independent installation** in its own Cloudflare accoun
     damaged square to hit it again.
   - **Hidden fleet:** nobody knows how many machines there are or how big they are until each one
     is destroyed.
+  - **Another board:** a month can be fought over a different area, such as the UK and north-west
+    Europe for a 2m month; new areas can be added anywhere in the world.
 - **See other players' boards** once a month's results are final: select a callsign in the final
   standings to see the squares they hit and missed (never their contacts).
 - **Upload as often as you like.** Logs are parsed in your browser; only this month's contacts that

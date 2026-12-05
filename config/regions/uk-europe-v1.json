@@ -1,0 +1,8 @@
+{
+  "id": "uk-europe-v1",
+  "name": "UK and north-west Europe (8°W–12°E, 49°N–59°N)",
+  "west": -8,
+  "north": 59,
+  "cols": 10,
+  "rows": 10
+}

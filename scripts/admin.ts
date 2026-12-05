@@ -6,9 +6,9 @@
  * same pure engine. Every mutating command writes an `audit_log` row with actor `organiser`.
  * See docs/OPERATIONS.md for the runbook.
  */
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { basename } from 'node:path';
+import { basename, join } from 'node:path';
 import type { GameRules, QsoInput } from '@war-machines/shared';
 import {
   SECONDS_PER_DAY,
@@ -34,6 +34,7 @@ import {
 import {
   DEFAULT_RULES,
   ENGINE_VERSION,
+  FLEET_PRESETS,
   FleetPlacementError,
   RULES_VERSION,
   RulesError,
@@ -248,6 +249,36 @@ function groupQsos(rows: Record<string, unknown>[]): Map<number, EngineQso[]> {
 
 function compute(g: GameRow, rules: GameRules, fleet: FleetMachine[], qsos: EngineQso[]): PlayerResult {
   return computePlayerResult({ qsos, rules, fleet, window: { start: g.starts_at, end: g.ends_at } });
+}
+
+/** Board ids with a region file in config/regions. */
+export function listRegions(dir = join('config', 'regions')): string[] {
+  return existsSync(dir)
+    ? readdirSync(dir)
+        .filter((f) => f.endsWith('.json'))
+        .map((f) => f.slice(0, -5))
+        .sort()
+    : [];
+}
+
+/**
+ * A board for `game prepare --region`: config/regions/<id>.json and its newest eligibility mask
+ * (config/masks/<id>-land<NN>-v<version>.json, highest version). Both are made by
+ * `npm run mask:generate -- --region <id>`; the map layer by `npm run geo:build -- --region <id>`.
+ */
+export function loadBoard(regionId: string, configDir = 'config'): { region: GameRules['region']; mask: GameRules['mask'] } {
+  const regionFile = join(configDir, 'regions', `${regionId}.json`);
+  if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(regionId) || !existsSync(regionFile))
+    throw new CliError('INVALID_RULES', `Unknown board "${regionId}"; available: ${listRegions(join(configDir, 'regions')).join(', ')}`, EXIT.USAGE);
+  const masks = readdirSync(join(configDir, 'masks'))
+    .map((f) => new RegExp(`^${regionId}-land\\d+-v(\\d+)\\.json$`).exec(f))
+    .filter((m): m is RegExpExecArray => m !== null)
+    .sort((a, b) => Number(b[1]) - Number(a[1]));
+  if (!masks.length) throw new CliError('INVALID_RULES', `Board "${regionId}" has no mask yet: run npm run mask:generate -- --region ${regionId}`, EXIT.USAGE);
+  return {
+    region: JSON.parse(readFileSync(regionFile, 'utf8')) as GameRules['region'],
+    mask: JSON.parse(readFileSync(join(configDir, 'masks', masks[0]![0]), 'utf8')) as GameRules['mask'],
+  };
 }
 
 /** How `game prepare` describes a month's special rules, e.g. " in team mode, armour 2 (hits per machine square)". */
@@ -1137,11 +1168,22 @@ async function cmdGame(ctx: Ctx, sub: string | undefined, rest: string[]): Promi
         throw new CliError('INVALID_RULES', `--hide-fleet takes no value; put the month first, e.g. game prepare ${id} --hide-fleet`, EXIT.USAGE);
       const hideFleet = hideFleetFlag === true;
       const defaults = await effectiveDefaultRules(ctx);
+      // --region <id>: play this month on another board (config/regions + its newest mask).
+      const regionFlag = ctx.args.flags.region;
+      if (regionFlag === true) throw new CliError('INVALID_RULES', `--region needs a board id, one of: ${listRegions().join(', ')}`, EXIT.USAGE);
+      const board = typeof regionFlag === 'string' ? loadBoard(regionFlag) : null;
+      // --fleet <preset>: e.g. light-12 for a month where fewer squares are reachable.
+      const fleetFlag = ctx.args.flags.fleet;
+      const fleet = typeof fleetFlag === 'string' ? FLEET_PRESETS[fleetFlag] : undefined;
+      if (fleetFlag !== undefined && !fleet)
+        throw new CliError('INVALID_RULES', `--fleet must be one of: ${Object.keys(FLEET_PRESETS).join(', ')}`, EXIT.USAGE);
       // --modes / --bands: this month only, e.g. --bands 20m or --modes CW (same values as set-modes).
       const modesFlag = ctx.args.flags.modes;
       const bandsFlag = ctx.args.flags.bands;
       const rules: GameRules = {
         ...defaults,
+        ...(board ? { region: board.region, mask: board.mask } : {}),
+        ...(fleet ? { fleet } : {}),
         ...(hitMode ? { hitMode } : {}),
         ...(armour !== undefined ? { armour } : {}),
         ...(hideFleet ? { hideFleet: true } : {}),
@@ -1165,7 +1207,7 @@ async function cmdGame(ctx: Ctx, sub: string | undefined, rest: string[]): Promi
       const created = after?.fleet_seed === built.seed;
       ctx.print(
         created
-          ? `✔ Game ${id} prepared${describeSpecialRules(rules)}: ${describeModes(rules)}, ${describeBands(rules)}. Rules hash ${built.hash}, fleet commitment ${built.commitment}.`
+          ? `✔ Game ${id} prepared on ${rules.region.name}${describeSpecialRules(rules)}: ${describeModes(rules)}, ${describeBands(rules)}, fleet ${rules.fleet.map((m) => m.length).join('/')}. Rules hash ${built.hash}, fleet commitment ${built.commitment}.`
           : `Game ${id} was created concurrently by the Worker; nothing changed.`,
       );
       return { created, id, rulesHash: built.hash, fleetCommitment: built.commitment };
@@ -1238,7 +1280,7 @@ async function cmdGame(ctx: Ctx, sub: string | undefined, rest: string[]): Promi
       return dispute(ctx, parseGameIdArg(rest[0]), parseCallsignArg(rest[1]));
     default:
       return usage(
-        'game list|inspect <ID> [--show-fleet]|load <ID> <file> [--merge FROM=TO,...] [--dry-run]|prepare [ID] [--hit-mode shared|team] [--armour N] [--hide-fleet] [--modes LIST] [--bands LIST]|regenerate <ID>|set-modes <ID> <all|MODE,...>|require-locator <ID> <yes|no>|set-bands <ID> <all|BAND,...>|finalise <ID> [--allow-early]|rebuild <ID>|verify <ID>|dispute <ID> <CALL>',
+        'game list|inspect <ID> [--show-fleet]|load <ID> <file> [--merge FROM=TO,...] [--dry-run]|prepare [ID] [--region ID] [--fleet PRESET] [--hit-mode shared|team] [--armour N] [--hide-fleet] [--modes LIST] [--bands LIST]|regenerate <ID>|set-modes <ID> <all|MODE,...>|require-locator <ID> <yes|no>|set-bands <ID> <all|BAND,...>|finalise <ID> [--allow-early]|rebuild <ID>|verify <ID>|dispute <ID> <CALL>',
       );
   }
 }
@@ -1790,7 +1832,7 @@ Usage: npm run admin -- <group> <command> [args] [--env local|remote] [--json] [
   settings get [key] | set <key> <json|@file.json> | set-logo <file.png|.jpg|.webp> | clear-logo
   recovery issue <CALL>
   sessions revoke <CALL>
-  game list | inspect <YYYY-MM> [--show-fleet] | prepare [YYYY-MM] [--hit-mode individual|shared|team] [--armour 1-5] [--hide-fleet] [--modes FT8,CW] [--bands 20m,40m] | regenerate <YYYY-MM> | set-modes <YYYY-MM> <all|FT8,FT4,...>
+  game list | inspect <YYYY-MM> [--show-fleet] | prepare [YYYY-MM] [--region uk-europe-v1] [--fleet light-12] [--hit-mode individual|shared|team] [--armour 1-5] [--hide-fleet] [--modes FT8,CW] [--bands 20m,40m] | regenerate <YYYY-MM> | set-modes <YYYY-MM> <all|FT8,FT4,...>
        require-locator <YYYY-MM> <yes|no> | set-bands <YYYY-MM> <all|20m,40m,...> (before the month starts)
        finalise <YYYY-MM> [--allow-early] | rebuild <YYYY-MM> | verify <YYYY-MM>|--all | dispute <YYYY-MM> <CALL>
        load <YYYY-MM> <club.csv|log.adi|dir> [--merge FROM=TO,...] [--dry-run]  (organiser upload on members' behalf)

@@ -144,6 +144,24 @@ describe('organiser workflow on isolated local D1', () => {
     expect((await run('game', 'set-modes', gameId, 'FT 8', '--confirm', gameId)).exitCode).not.toBe(0);
   }, 180_000);
 
+  it('prepares a month on another board with its own fleet, bands and modes', async () => {
+    const later = addMonths(gameId, 3);
+    const prep = await run('game', 'prepare', later, '--region', 'uk-europe-v1', '--fleet', 'light-12', '--bands', '2m', '--modes', 'FT8');
+    expect(prep.exitCode).toBe(0);
+    const rules = JSON.parse((await dbA.first<{ rules_json: string }>(sql`SELECT rules_json FROM games WHERE id = ${later}`))!.rules_json) as GameRules;
+    expect(rules.region).toMatchObject({ id: 'uk-europe-v1', west: -8, north: 59 });
+    expect(rules.mask.regionId).toBe('uk-europe-v1');
+    expect(rules.fleet.map((m) => m.length)).toEqual([2, 2, 2, 3, 3]);
+    expect(rules).toMatchObject({ bands: ['2m'], modes: ['FT8'] });
+    // Every machine sits on a land square of the new board's mask.
+    const cells = (await dbA.query<{ cells_json: string }>(sql`SELECT cells_json FROM machines WHERE game_id = ${later}`)).flatMap(
+      (m) => JSON.parse(m.cells_json) as number[],
+    );
+    for (const c of cells) expect(rules.mask.cells[c]).toBe('1');
+    expect((await run('game', 'prepare', addMonths(gameId, 4), '--region', 'atlantis')).exitCode).not.toBe(0);
+    expect((await run('game', 'prepare', addMonths(gameId, 4), '--fleet', 'huge')).exitCode).not.toBe(0);
+  }, 180_000);
+
   it('prepares a shared-hits month and rebuilds/verifies it as one computation (ADR-0016)', async () => {
     const next = addMonths(gameId, 1);
     const prep = await run('game', 'prepare', next, '--hit-mode', 'shared');

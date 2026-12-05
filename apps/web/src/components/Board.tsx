@@ -21,7 +21,8 @@ interface GeoData {
 
 const geoModules = import.meta.glob<GeoData>('../geo/*.json', { import: 'default' });
 const X_SCALE = 0.5; // cos(60°)
-const TINY = new Set(['MCO', 'SMR', 'LIE', 'AND', 'VAT', 'LUX']);
+// Countries too small for a readable label at board scale (they are still drawn).
+const TINY = new Set(['MCO', 'SMR', 'LIE', 'AND', 'VAT', 'LUX', 'GGY', 'JEY', 'IMN']);
 
 export const STATE_TEXT: Record<BoardCell['state'], string> = {
   unplayed: 'Not yet targeted',

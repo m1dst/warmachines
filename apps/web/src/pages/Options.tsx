@@ -129,8 +129,13 @@ const ROWS: Row[] = [
   },
   {
     name: 'Board area',
-    what: 'The 10 × 10 grid of 2° × 1° locator squares the battle is fought over.',
-    choices: 'Set once for the club’s installation: central Europe, or a variant shifted east.',
+    what: 'The 10 × 10 grid of 2° × 1° locator squares the battle is fought over. Sea squares are blocked: machines are never hidden there, so a shot there is always a miss.',
+    choices: [
+      'Central Europe: 2°E–22°E, 43°N–53°N.',
+      'Central Europe, shifted east: 6°E–26°E, 44°N–54°N.',
+      'UK and north-west Europe: 8°W–12°E, 49°N–59°N (Ireland, Great Britain, Benelux, northern France, Denmark). Any square with land, even a stretch of coast or a small island, can hide a machine. Good for VHF months such as 2m.',
+      'New areas can be added anywhere in the world: ask the organisers.',
+    ],
     standard: 'Central Europe',
     current: (r) => r.region.name,
   },
@@ -194,6 +199,10 @@ const SCENARIOS: { name: string; settings: string }[] = [
   { name: 'Club team night', settings: 'Team game, armour 2, Light fleet: every square needs two members, and everyone who helps shares the bonus.' },
   { name: 'Armoured assault', settings: 'Individual, armour 2, Skirmish (easy) fleet, 250 QSOs: work two different stations in each machine square.' },
   { name: 'Fog of war', settings: 'Hidden fleet, Standard fleet, any mode: nobody knows what is out there until it is destroyed.' },
+  {
+    name: '2m UK month',
+    settings: 'UK and north-west Europe board, 2m FT8 only, Light fleet: VHF contacts reach fewer squares, so the fleet is smaller.',
+  },
   { name: 'Secret siege', settings: 'Team game, armour 3, hidden fleet, Skirmish (easy) fleet: the whole club against an unknown enemy.' },
 ];
 
@@ -298,6 +307,10 @@ export function Options() {
         <li>
           <strong>A hidden fleet with &quot;kept secret&quot; reveal:</strong> machines you destroy are still shown, but the rest of the fleet is never
           published.
+        </li>
+        <li>
+          <strong>Short-range months need a nearby board:</strong> on VHF (such as 2m) most contacts are within a few hundred kilometres, so pair a VHF band
+          with a board around your club, like UK and north-west Europe, and a lighter fleet.
         </li>
         <li>
           <strong>First come, first served cannot use armour:</strong> for several hits from different players on the same square, use a team game instead.

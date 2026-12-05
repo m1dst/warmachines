@@ -83,6 +83,7 @@ session tokens or verifiers.
 | `game set-bands <YYYY-MM> <all\|20m,40m,...>` | Changes which bands count, only before the month starts (see §4.8a) |
 | `game prepare <YYYY-MM> --hit-mode shared` | Creates a month in shared-hits ("first come, first served") mode (see §4.9) |
 | `game prepare <YYYY-MM> [--hit-mode team] [--armour N] [--hide-fleet]` | Creates a team month, armoured machines and/or a secret fleet (see §4.9a) |
+| `game prepare <YYYY-MM> [--region ID] [--fleet PRESET]` | Creates a month on another board and/or with another fleet preset (see §4.9b) |
 | `game regenerate <YYYY-MM>` | New hidden fleet — only before the game starts and while it has no QSOs |
 | `game rebuild <YYYY-MM>` | Recomputes every player's provisional result from stored QSOs |
 | `game load <YYYY-MM> <file> [--merge FROM=TO] [--dry-run]` | Uploads a club log export into an open month on members' behalf (see §4.10) |
@@ -424,6 +425,42 @@ Players can browse every option, how they combine and some scenario ideas on the
 options** page (`/options`, linked from the footer and the rules page), and ask you for a month to
 try. Developers: every new rules option must be added there too; the typecheck enforces it
 (`OPTION_FOR_RULE` in `apps/web/src/pages/Options.tsx`).
+
+### 4.9b Playing on another board (and a different fleet)
+
+A month can be played on any board area, not just the default one. The board is part of the month's
+frozen rules, so the next month can go back to the usual board. Boards in this repository:
+
+| Board id | Area | Land squares |
+|---|---|---|
+| `central-europe-v1` (default) | 2°E–22°E, 43°N–53°N | 95 of 100 |
+| `central-europe-east-v1` | 6°E–26°E, 44°N–54°N | 99 of 100 |
+| `uk-europe-v1` | 8°W–12°E, 49°N–59°N: Ireland, Great Britain, Benelux, northern France, Denmark | 79 of 100 (any land counts) |
+
+`--fleet` picks a fleet preset for the month: `standard-14` (default), `classic-17`, `light-12` or
+`skirmish-10`. For example, a 2m FT8 month around the UK with a lighter fleet:
+
+```text
+npm run admin -- --env remote game prepare 2027-02 --region uk-europe-v1 --fleet light-12 --bands 2m --modes FT8
+```
+
+As always, prepare the month before it starts. On VHF most contacts are within a few hundred
+kilometres, so a board around the club and a lighter fleet keep the month winnable.
+
+**Adding a board** (a code change, because the map is bundled into the website):
+
+1. Create `config/regions/<id>.json` with `id`, `name`, `west` (a multiple of 2, the west edge in
+   degrees, negative for west), `north` (the north edge in whole degrees), `cols` and `rows`
+   (normally 10). The board covers `cols × 2°` of longitude and `rows × 1°` of latitude.
+2. `npm run mask:generate -- --region <id>` writes the land/sea mask and a review report in
+   `config/masks/`. By default a square is open to machines when at least half of it is land; to
+   open every square with any land (as `uk-europe-v1` does, so coastal squares such as JO03 and
+   islands such as Heligoland can hide machines) use `--threshold 0.0001 --samples 100`. Check the report against an atlas; adjust any square in
+   `config/masks/<id>.overrides.json` (with a reason) and re-run with `--version 2`.
+3. `npm run geo:build -- --region <id>` writes the map layer `apps/web/src/geo/<id>.json`.
+4. Add the board to the Board area row of the Game options page
+   (`apps/web/src/pages/Options.tsx`) and to the table above, commit, and deploy. The scripts tests
+   check that every board has a map layer.
 
 ### 4.10 Loading a club log export for members
 

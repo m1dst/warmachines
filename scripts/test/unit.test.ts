@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { decryptBackup, DecryptError, encryptBackup, isEncrypted } from '@sdarc/radio-kit/ops';
 import { bindValue, sql, SqlLiteral, Statement } from '../lib/d1.js';
 import { backupProduct } from '../lib/product.js';
 import { parseArgs } from '../lib/args.js';
 import { CliError, EXIT, describeError, table } from '../lib/cli.js';
-import { main as adminMain, parseBandsArg, parseCallsignArg, parseGameIdArg, parseSettingValue, validateSetting } from '../admin.js';
+import { main as adminMain, listRegions, loadBoard, parseBandsArg, parseCallsignArg, parseGameIdArg, parseSettingValue, validateSetting } from '../admin.js';
 import { manifestPathFor } from '../backup.js';
 import { DEFAULT_RULES } from '@war-machines/game-engine';
 import { pollVersion, waitForVersion } from '../lib/smoke.js';
@@ -224,5 +226,24 @@ describe('installation guards', () => {
       expect(src, f).toContain('const databaseName = `${installationId}-db`;');
       expect(src, f).toMatch(/writeProductionConfig\(\{ workerName: installationId, databaseName,/);
     }
+  });
+});
+
+describe('boards for game prepare --region', () => {
+  it('lists the committed boards and loads one with its newest mask', () => {
+    expect(listRegions()).toEqual(expect.arrayContaining(['central-europe-v1', 'central-europe-east-v1', 'uk-europe-v1']));
+    const { region, mask } = loadBoard('uk-europe-v1');
+    expect(region).toMatchObject({ id: 'uk-europe-v1', west: -8, north: 59, cols: 10, rows: 10 });
+    expect(mask.regionId).toBe('uk-europe-v1');
+    expect(mask.cells).toHaveLength(100);
+  });
+
+  it('refuses unknown boards and names the available ones', () => {
+    expect(() => loadBoard('atlantis')).toThrow(/Unknown board "atlantis"; available: .*uk-europe-v1/);
+    expect(() => loadBoard('../secrets')).toThrow(/Unknown board/);
+  });
+
+  it('has a map layer for every board, so the board never renders without coastlines', () => {
+    for (const id of listRegions()) expect(existsSync(join('apps', 'web', 'src', 'geo', `${id}.json`)), id).toBe(true);
   });
 });
