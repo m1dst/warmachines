@@ -484,11 +484,22 @@ input[aria-invalid='true'] {
   text-transform: uppercase;
   letter-spacing: 0.06em;
 }
+/* Keeps a date and time on one line when the text around it wraps. */
+.nowrap {
+  white-space: nowrap;
+}
 .tag--amber {
   border-color: var(--c-amber);
   color: var(--c-amber);
   text-transform: none;
   letter-spacing: 0;
+}
+/* Phones: long tags (e.g. "Provisional - results can change…") wrap; give the text room inside the box. */
+@media (max-width: 560px) {
+  .tag {
+    padding: 4px 12px;
+    line-height: 1.4;
+  }
 }
 .badges {
   list-style: none;

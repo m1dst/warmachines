@@ -412,7 +412,9 @@ export function Leaderboard() {
           <p className="muted">
             {data.game.name} · {plural(data.entries.length, 'ranked operator')} ·{' '}
             {data.provisional ? (
-              <span className="tag tag--amber">Provisional - results can change until uploads close {utc(data.game.submissionClosesAt)}</span>
+              <span className="tag tag--amber">
+                Provisional - results can change until uploads close <span className="nowrap">{utc(data.game.submissionClosesAt)}</span>
+              </span>
             ) : (
               <span className="tag">Final</span>
             )}
