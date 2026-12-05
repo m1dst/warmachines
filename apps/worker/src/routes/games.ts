@@ -6,10 +6,12 @@ import type {
   LeaderboardEntry,
   LeaderboardResponse,
   PublicConfig,
+  PublicPlayerBoard,
   VersionResponse,
 } from '@war-machines/shared';
 import { MAX_IMPORT_BATCHES, MAX_IMPORT_RECORDS_PER_BATCH, MAX_REQUEST_BYTES, addMonths, isMonthId, isoUtc, monthIdOf } from '@war-machines/shared';
-import { ENGINE_VERSION, locatorToCell, rankResults } from '@war-machines/game-engine';
+import { ENGINE_VERSION, locatorToCell, playerBoard, rankResults } from '@war-machines/game-engine';
+import { playerView, scoringContext } from '../services/results.js';
 import { getPrincipal } from '../auth/session.js';
 import { ApiError } from '../http/errors.js';
 import { API_SECURITY_HEADERS, json } from '../http/response.js';
@@ -37,6 +39,21 @@ async function resolveGame(c: RequestContext, id: string): Promise<GameRow> {
   if (!g) throw new ApiError('NOT_FOUND', `No game exists for ${id}`);
   g = await maybeFinalise(c.env.DB, g, c.now);
   return g;
+}
+
+const DELETED_PLAYER = 'Deleted player';
+
+/** Players' boards are public once the month is final and its fleet revealed (they show hit squares). */
+function boardsAvailable(g: GameRow): boolean {
+  return g.finalised_at !== null && g.fleet_revealed === 1;
+}
+
+/** Enforces the leaderboard visibility setting; returns the Cache-Control value to use. */
+async function leaderboardCache(c: RequestContext): Promise<string> {
+  const s = await loadSettings(c.env.DB);
+  if (s.leaderboardVisibility !== 'members') return PUBLIC_CACHE;
+  if (!(await getPrincipal(c))) throw new ApiError('UNAUTHENTICATED', 'The leaderboard is visible to signed-in club members only.');
+  return 'private, max-age=30';
 }
 
 export async function currentGame(c: RequestContext): Promise<GameRow> {
@@ -88,7 +105,7 @@ export async function leaderboardEntries(db: D1Database, g: GameRow): Promise<(L
   if (g.finalised_at !== null) {
     return results
       .filter((r) => r.final_rank !== null)
-      .map((r) => toEntry(r, r.final_rank!, r.status === 'deleted' ? 'Deleted player' : (r.display_callsign ?? r.callsign)))
+      .map((r) => toEntry(r, r.final_rank!, r.status === 'deleted' ? DELETED_PLAYER : (r.display_callsign ?? r.callsign)))
       .sort((a, b) => a.rank - b.rank || (a.callsign < b.callsign ? -1 : 1));
   }
   const live = results.filter((r) => r.status === 'active');
@@ -219,13 +236,7 @@ export function registerGameRoutes(router: Router): void {
   });
 
   router.get('/games/:id/leaderboard', async (c) => {
-    const s = await loadSettings(c.env.DB);
-    let cache = PUBLIC_CACHE;
-    if (s.leaderboardVisibility === 'members') {
-      const p = await getPrincipal(c);
-      if (!p) throw new ApiError('UNAUTHENTICATED', 'The leaderboard is visible to signed-in club members only.');
-      cache = 'private, max-age=30';
-    }
+    const cache = await leaderboardCache(c);
     const g = await resolveGame(c, c.params.id!);
     const entries = (await leaderboardEntries(c.env.DB, g)).map(({ playerId: _p, ...e }) => e);
     const body: LeaderboardResponse = {
@@ -233,8 +244,45 @@ export function registerGameRoutes(router: Router): void {
       provisional: g.finalised_at === null,
       entries,
       generatedAt: isoUtc(c.now),
+      boardsAvailable: boardsAvailable(g),
     };
     return json(body, { cache });
+  });
+
+  // Another player's board, once the month is final and its fleet revealed: the squares they hit or
+  // missed, never their contacts (no worked callsigns or contact times). Same visibility as the leaderboard.
+  router.get('/games/:id/players/:callsign', async (c) => {
+    const cache = await leaderboardCache(c);
+    const g = await resolveGame(c, c.params.id!);
+    if (!boardsAvailable(g)) throw new ApiError('FORBIDDEN', "Players' boards can be viewed once the month is final and its fleet revealed.");
+    const callsign = c.params.callsign!.toUpperCase();
+    const entry = (await leaderboardEntries(c.env.DB, g)).find((e) => e.callsign.toUpperCase() === callsign && e.callsign !== DELETED_PLAYER);
+    if (!entry) throw new ApiError('NOT_FOUND', `${callsign} has no final result for ${g.id}`);
+    const sc = await scoringContext(c.env.DB, g);
+    const { result, shared } = await playerView(c.env.DB, sc, entry.playerId);
+    const destroyed = shared ? new Set(shared.hits.completedBy.keys()) : new Set(result.destroyed.map((d) => d.ordinal));
+    const cells = playerBoard(
+      result,
+      sc.fleet,
+      sc.rules,
+      shared ? { hits: shared.hits, playerId: entry.playerId, callsignOf: (id) => shared.callsigns.get(id) ?? 'another player' } : undefined,
+    ).map(({ shotBy: _by, shotAt: _at, claimedAt: _claimed, ...cell }) => cell);
+    const body: PublicPlayerBoard = {
+      callsign: entry.callsign,
+      rank: entry.rank,
+      game: toDetail(g, c.now, await loadRulesChanges(c.env.DB, g)),
+      counters: {
+        consumedQsos: entry.consumedQsos,
+        uniqueShots: entry.uniqueShots,
+        hits: entry.hits,
+        machinesDestroyed: entry.machinesDestroyed,
+        score: entry.score,
+      },
+      cells,
+      fleetStatus: sc.fleet.map((m) => ({ ordinal: m.ordinal, type: m.type, name: m.name, length: m.length, destroyed: destroyed.has(m.ordinal) })),
+      achievements: entry.achievements,
+    };
+    return json(body, { cache: cache === PUBLIC_CACHE ? 'public, max-age=3600' : cache });
   });
 
   router.get('/games/:id/fleet', async (c) => {

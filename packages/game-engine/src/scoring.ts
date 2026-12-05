@@ -50,6 +50,11 @@ export interface Shot {
   workedCallsign: string;
   hit: boolean;
   machineOrdinal: number | null;
+  /**
+   * Hits this player landed on the square (0 for a miss). Above 1 only in armoured individual
+   * months, where later contacts with other stations in a damaged square hit it again.
+   */
+  hits: number;
 }
 
 export interface PlayerResult {
@@ -83,7 +88,7 @@ function cmp(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-/** A machine square held by one player in a shared-hits month (ADR-0016). */
+/** One player's hit on a machine square in a month-wide (shared or team) month. */
 export interface Claim {
   playerId: number;
   fingerprint: string;
@@ -92,10 +97,27 @@ export interface Claim {
   ordinal: number;
 }
 
-/** Who holds each machine square, and which claim completed each machine, for one month. */
+/**
+ * The month-wide hits of a shared (ADR-0016) or team (ADR-0021) month: who hit each machine square,
+ * and which hit completed each machine.
+ */
 export interface SharedHits {
+  /** The first hit on each machine square (shared months: its only hit, the square's holder). */
   claims: Map<number, Claim>;
+  /** Every hit on each machine square in claim order: at most `armour`, each from a different player. */
+  hitsByCell: Map<number, Claim[]>;
+  /** The hit that destroyed each destroyed machine (its square's last hit, latest across the machine). */
   completedBy: Map<number, Claim>;
+}
+
+/** Hits needed to knock out one machine square (rule `armour`; absent means 1). */
+export function armourOf(rules: GameRules): number {
+  return rules.armour ?? 1;
+}
+
+/** Shared and team months are computed for the whole month at once; individual months per player. */
+export function isMonthWide(rules: GameRules): boolean {
+  return rules.hitMode === 'shared' || rules.hitMode === 'team';
 }
 
 /** Total order for claims: earlier QSO time first, then fingerprint, then player id. */
@@ -137,8 +159,14 @@ function cellOf(q: EngineQso, rules: GameRules): number | null {
 }
 
 /**
- * One player's result. With `shared` (a shared-hits month), a machine square scores only for the
- * player holding its claim, and the destroy bonus only for the claim that completed the machine.
+ * One player's result.
+ * - Individual months: every machine square needs `armour` hits (1 unless the rule is set); after
+ *   the first, each hit must come from a contact with a station not yet used on that square.
+ * - Shared months (`shared` given, ADR-0016): a machine square scores only for the player holding
+ *   its claim, and the destroy bonus only for the claim that completed the machine.
+ * - Team months (`shared` given, ADR-0021): a machine square scores for each of the players whose
+ *   hit it took (up to `armour`), and every player who hit a destroyed machine gets its bonus, on
+ *   their own last hit on it.
  */
 export function computePlayerResult(
   input: { qsos: readonly EngineQso[]; rules: GameRules; fleet: readonly FleetMachine[]; window: GameWindow },
@@ -146,12 +174,32 @@ export function computePlayerResult(
 ): PlayerResult {
   const { rules, fleet } = input;
   const { ordered, consumed, ignoredNoLocator } = selectConsumed(input);
+  const team = shared !== undefined && rules.hitMode === 'team';
+  const armour = armourOf(rules);
 
   const machineAt = new Map<number, number>();
   for (const m of fleet) for (const c of m.cells) machineAt.set(c, m.ordinal);
   const remainingCells = new Map<number, number>(fleet.map((m) => [m.ordinal, m.cells.length]));
+  // Team months: this player's own hits in the month-wide result, and which of them earns each
+  // destroyed machine's bonus (their latest hit on that machine).
+  const myHits = new Set<string>();
+  const bonusFor = new Map<string, number>();
+  if (team) {
+    const latest = new Map<number, Claim>();
+    for (const list of shared.hits.hitsByCell.values())
+      for (const c of list) {
+        if (c.playerId !== shared.playerId) continue;
+        myHits.add(c.fingerprint);
+        const held = latest.get(c.ordinal);
+        if (!held || claimBefore(held, c)) latest.set(c.ordinal, c);
+      }
+    for (const [ordinal, c] of latest) if (shared.hits.completedBy.has(ordinal)) bonusFor.set(c.fingerprint, ordinal);
+  }
 
   const shotCells = new Set<number>();
+  const shotAt = new Map<number, Shot>();
+  /** Individual armoured months: stations already used to hit each square. */
+  const stationsOn = new Map<number, Set<string>>();
   const shots: Shot[] = [];
   const destroyed: PlayerResult['destroyed'] = [];
   const outcomes: QsoOutcome[] = [];
@@ -186,15 +234,18 @@ export function computePlayerResult(
     }
     onBoard++;
     const cell = cellIndex(cellPos, rules.region);
-    if (shotCells.has(cell)) {
+    const ordinal = machineAt.get(cell);
+    const previous = shotAt.get(cell);
+    // Individual armoured months: a damaged square can be hit again by a contact with another station.
+    const rehit = !shared && previous !== undefined && previous.hit && previous.hits < armour && !stationsOn.get(cell)!.has(q.workedCallsign);
+    if (previous && !rehit) {
       duplicates++;
       outcomes.push({ ...base, kind: 'duplicate_square', cell, points: 0 });
       return;
     }
-    const ordinal = machineAt.get(cell);
     if (shared && ordinal !== undefined) {
-      const claim = shared.hits.claims.get(cell);
-      if (!claim || claim.playerId !== shared.playerId || claim.fingerprint !== q.fingerprint) {
+      const mine = team ? myHits.has(q.fingerprint) : isClaimOf(shared.hits.claims.get(cell), shared.playerId, q.fingerprint);
+      if (!mine) {
         taken++;
         outcomes.push({ ...base, kind: 'taken', cell, points: 0 });
         return;
@@ -202,18 +253,25 @@ export function computePlayerResult(
     }
     shotCells.add(cell);
     if (ordinal === undefined) {
-      shots.push({ cell, qsoIndex: index, qsoAt: q.qsoAt, workedCallsign: q.workedCallsign, hit: false, machineOrdinal: null });
+      const shot: Shot = { cell, qsoIndex: index, qsoAt: q.qsoAt, workedCallsign: q.workedCallsign, hit: false, machineOrdinal: null, hits: 0 };
+      shots.push(shot);
+      shotAt.set(cell, shot);
       outcomes.push({ ...base, kind: 'shot_miss', cell, points: 0 });
       return;
     }
     hits++;
     let points = rules.scoring.hitPoints;
-    const left = remainingCells.get(ordinal)! - 1;
-    remainingCells.set(ordinal, left);
     let destroyedOrdinal: number | undefined;
-    const completes = shared
-      ? shared.hits.completedBy.get(ordinal)?.fingerprint === q.fingerprint && shared.hits.completedBy.get(ordinal)?.playerId === shared.playerId
-      : left === 0;
+    let completes: boolean;
+    if (shared) {
+      completes = team ? bonusFor.get(q.fingerprint) === ordinal : isClaimOf(shared.hits.completedBy.get(ordinal), shared.playerId, q.fingerprint);
+    } else {
+      // The square is knocked out once it has taken `armour` hits; the machine when all its squares are.
+      const squareHits = (previous?.hits ?? 0) + 1;
+      const left = squareHits === armour ? remainingCells.get(ordinal)! - 1 : remainingCells.get(ordinal)!;
+      remainingCells.set(ordinal, left);
+      completes = squareHits === armour && left === 0;
+    }
     if (completes) {
       points += rules.scoring.destroyBonus;
       destroyed.push({ ordinal, qsoIndex: index, at: q.qsoAt });
@@ -224,7 +282,15 @@ export function computePlayerResult(
       qsosToFinalScore = index;
       lastScoringAt = q.qsoAt;
     }
-    shots.push({ cell, qsoIndex: index, qsoAt: q.qsoAt, workedCallsign: q.workedCallsign, hit: true, machineOrdinal: ordinal });
+    if (previous) {
+      previous.hits++;
+      stationsOn.get(cell)!.add(q.workedCallsign);
+    } else {
+      const shot: Shot = { cell, qsoIndex: index, qsoAt: q.qsoAt, workedCallsign: q.workedCallsign, hit: true, machineOrdinal: ordinal, hits: 1 };
+      shots.push(shot);
+      shotAt.set(cell, shot);
+      stationsOn.set(cell, new Set([q.workedCallsign]));
+    }
     outcomes.push({ ...base, kind: 'shot_hit', cell, points, ...(destroyedOrdinal !== undefined ? { destroyedOrdinal } : {}) });
   });
 
@@ -261,11 +327,63 @@ export interface GamePlayerInput {
   qsos: readonly EngineQso[];
 }
 
+function isClaimOf(c: Claim | undefined, playerId: number, fingerprint: string): boolean {
+  return c !== undefined && c.playerId === playerId && c.fingerprint === fingerprint;
+}
+
 /**
- * Results for every player of a month. Individual months score each player on their own; in a
- * shared-hits month (rules.hitMode 'shared', ADR-0016) each machine square belongs to the earliest
- * consumed contact of any player (claimBefore), and a machine's destroy bonus to its latest claim.
- * Callers pass only players whose contacts may claim squares (active accounts).
+ * The month-wide hits of a shared or team month. Each player's earliest consumed contact with a
+ * machine square is their candidate hit on it; each square takes the earliest candidates (claimBefore)
+ * up to its armour (shared months: 1), so every hit comes from a different player. A machine is
+ * destroyed when all its squares are full; the latest of those hits completed it.
+ */
+export function computeSharedHits(input: {
+  players: readonly GamePlayerInput[];
+  rules: GameRules;
+  fleet: readonly FleetMachine[];
+  window: GameWindow;
+}): SharedHits {
+  const { players, rules, fleet, window } = input;
+  const needed = rules.hitMode === 'team' ? armourOf(rules) : 1;
+  const machineAt = new Map<number, number>();
+  for (const m of fleet) for (const c of m.cells) machineAt.set(c, m.ordinal);
+  const candidates = new Map<number, Claim[]>();
+  for (const p of players) {
+    const firstOnCell = new Map<number, Claim>();
+    for (const q of selectConsumed({ qsos: p.qsos, rules, window }).consumed) {
+      const cell = cellOf(q, rules);
+      if (cell === null) continue;
+      const ordinal = machineAt.get(cell);
+      if (ordinal === undefined) continue;
+      const candidate: Claim = { playerId: p.playerId, fingerprint: q.fingerprint, qsoAt: q.qsoAt, cell, ordinal };
+      const held = firstOnCell.get(cell);
+      if (!held || claimBefore(candidate, held)) firstOnCell.set(cell, candidate);
+    }
+    for (const [cell, c] of firstOnCell) candidates.set(cell, [...(candidates.get(cell) ?? []), c]);
+  }
+  const claims = new Map<number, Claim>();
+  const hitsByCell = new Map<number, Claim[]>();
+  for (const [cell, list] of candidates) {
+    const taken = list.sort((a, b) => (claimBefore(a, b) ? -1 : 1)).slice(0, needed);
+    hitsByCell.set(cell, taken);
+    claims.set(cell, taken[0]!);
+  }
+  const completedBy = new Map<number, Claim>();
+  for (const m of fleet) {
+    const lists = m.cells.map((c) => hitsByCell.get(c) ?? []);
+    if (lists.some((l) => l.length < needed)) continue;
+    completedBy.set(
+      m.ordinal,
+      lists.map((l) => l[l.length - 1]!).reduce((a, b) => (claimBefore(a, b) ? b : a)),
+    );
+  }
+  return { claims, hitsByCell, completedBy };
+}
+
+/**
+ * Results for every player of a month. Individual months score each player on their own; shared
+ * (ADR-0016) and team (ADR-0021) months score everyone against the month-wide hits
+ * (computeSharedHits). Callers pass only players whose contacts may claim squares (active accounts).
  */
 export function computeGameResults(input: { players: readonly GamePlayerInput[]; rules: GameRules; fleet: readonly FleetMachine[]; window: GameWindow }): {
   results: Map<number, PlayerResult>;
@@ -273,34 +391,11 @@ export function computeGameResults(input: { players: readonly GamePlayerInput[];
 } {
   const { players, rules, fleet, window } = input;
   const results = new Map<number, PlayerResult>();
-  if (rules.hitMode !== 'shared') {
+  if (!isMonthWide(rules)) {
     for (const p of players) results.set(p.playerId, computePlayerResult({ qsos: p.qsos, rules, fleet, window }));
     return { results, shared: null };
   }
-  const machineAt = new Map<number, number>();
-  for (const m of fleet) for (const c of m.cells) machineAt.set(c, m.ordinal);
-  const claims = new Map<number, Claim>();
-  for (const p of players) {
-    for (const q of selectConsumed({ qsos: p.qsos, rules, window }).consumed) {
-      const cell = cellOf(q, rules);
-      if (cell === null) continue;
-      const ordinal = machineAt.get(cell);
-      if (ordinal === undefined) continue;
-      const candidate: Claim = { playerId: p.playerId, fingerprint: q.fingerprint, qsoAt: q.qsoAt, cell, ordinal };
-      const held = claims.get(cell);
-      if (!held || claimBefore(candidate, held)) claims.set(cell, candidate);
-    }
-  }
-  const completedBy = new Map<number, Claim>();
-  for (const m of fleet) {
-    const mine = m.cells.map((c) => claims.get(c));
-    if (mine.some((c) => !c)) continue;
-    completedBy.set(
-      m.ordinal,
-      mine.reduce((a, b) => (claimBefore(a!, b!) ? b : a))!,
-    );
-  }
-  const shared: SharedHits = { claims, completedBy };
+  const shared = computeSharedHits(input);
   for (const p of players) results.set(p.playerId, computePlayerResult({ qsos: p.qsos, rules, fleet, window }, { playerId: p.playerId, hits: shared }));
   return { results, shared };
 }

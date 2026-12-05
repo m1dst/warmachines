@@ -1,6 +1,6 @@
 import type { DestroyedMachine, MyQsosResponse, PlayerGameState } from '@war-machines/shared';
 import { isMonthId, isoUtc, monthIdOf } from '@war-machines/shared';
-import { playerBoard } from '@war-machines/game-engine';
+import { isMonthWide, playerBoard } from '@war-machines/game-engine';
 import { assertSameOrigin, auditStatement } from '../auth/guards.js';
 import { requirePrincipal } from '../auth/session.js';
 import { ApiError } from '../http/errors.js';
@@ -58,7 +58,10 @@ async function myGame(c: RequestContext): Promise<Response> {
       shared ? { hits: shared.hits, playerId: p.playerId, callsignOf: (id) => shared.callsigns.get(id) ?? 'another player' } : undefined,
     ),
     destroyed,
-    fleetStatus: sc.fleet.map((m) => ({ ordinal: m.ordinal, type: m.type, name: m.name, length: m.length, destroyed: destroyedSet.has(m.ordinal) })),
+    // Hidden fleet (ADR-0021): until the month is finalised, only destroyed machines are listed.
+    fleetStatus: sc.fleet
+      .filter((m) => !sc.rules.hideFleet || g.finalised_at !== null || destroyedSet.has(m.ordinal))
+      .map((m) => ({ ordinal: m.ordinal, type: m.type, name: m.name, length: m.length, destroyed: destroyedSet.has(m.ordinal) })),
     achievements: result.achievements,
     qsosToFinalScore: result.qsosToFinalScore,
     lastScoringAt: result.lastScoringAt === null ? null : isoUtc(result.lastScoringAt),
@@ -87,7 +90,7 @@ async function rebuild(c: RequestContext): Promise<Response> {
       stored.consumed_qsos === result.consumedQsos;
     return json({ gameId: g.id, rebuilt: false, verified: matches, score: result.score });
   }
-  if (sc.rules.hitMode === 'shared') await recomputeGame(c.env.DB, g, c.now, sc);
+  if (isMonthWide(sc.rules)) await recomputeGame(c.env.DB, g, c.now, sc);
   else await upsertResultStatement(c.env.DB, g.id, p.playerId, result, c.now).run();
   return json({ gameId: g.id, rebuilt: true, verified: true, score: result.score });
 }

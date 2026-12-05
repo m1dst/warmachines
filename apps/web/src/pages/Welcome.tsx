@@ -93,6 +93,12 @@ export function Welcome() {
       {rules ? (
         <section aria-labelledby="fleet">
           <h2 id="fleet">This month's enemy fleet</h2>
+          {rules.fleet.length === 0 && rules.hideFleet ? (
+            <p>
+              Secret this month: nobody knows how many machines are out there or how big they are. Each one is identified when it is destroyed, and the whole
+              fleet is revealed when the results are final.
+            </p>
+          ) : null}
           <ul className="fleet">
             {rules.fleet.map((m) => (
               <li key={m.type} className="fleet__item">

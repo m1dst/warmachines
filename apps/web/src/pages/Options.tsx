@@ -1,7 +1,11 @@
 /**
- * Every setting a month can use, so members can see what is possible and ask the organisers for a
- * scenario. Choices come from the engine (fleet presets, limits); "This month" from the current
- * game's frozen rules.
+ * Every setting a month can use, how they combine, and scenario ideas, so members can see what is
+ * possible and ask the organisers for a scenario. Choices come from the engine (fleet presets,
+ * limits); "This month" from the current game's frozen rules.
+ *
+ * Keep this page up to date: every new playing option gets a row in ROWS, an entry in
+ * OPTION_FOR_RULE (enforced by the typecheck and web.test.tsx), its combinations in PLAY_STYLES or
+ * the notes below it, and ideally a scenario.
  */
 import { FLEET_PRESETS } from '@war-machines/game-engine';
 import { describeBands, describeModes, type GameRules } from '@war-machines/shared';
@@ -66,18 +70,34 @@ const ROWS: Row[] = [
   },
   {
     name: 'Hits',
-    what: 'Whether players hunt the fleet separately or race for the same squares.',
+    what: 'Whether players hunt the fleet separately, race for the same squares, or work together.',
     choices:
-      'Individual: everyone has their own board. First come, first served: the earliest contact on the air with a machine square hits it for everyone, and everyone sees who.',
+      'Individual: everyone has their own board. First come, first served: the earliest contact on the air with a machine square hits it for everyone, and everyone sees who. Team: everyone fires at one shared board, hits from different operators add up, everyone who hits scores, and everyone who hit a machine shares its destroy bonus.',
     standard: 'Individual',
-    current: (r) => (r.hitMode === 'shared' ? 'First come, first served' : 'Individual'),
+    current: (r) => (r.hitMode === 'shared' ? 'First come, first served' : r.hitMode === 'team' ? 'Team' : 'Individual'),
+  },
+  {
+    name: 'Armour',
+    what: 'How many hits each machine square needs before it is knocked out.',
+    choices:
+      '1 to 5 hits. In individual games each extra hit needs a contact with another station in that square; in team games each must come from a different operator. Not available with first come, first served.',
+    standard: '1 hit',
+    current: (r) => `${r.armour ?? 1} hit${(r.armour ?? 1) === 1 ? '' : 's'}`,
   },
   {
     name: 'Fleet',
     what: 'How many machines are hidden and how big they are.',
     choices: Object.entries(FLEET_PRESETS).map(([k, f]) => `${FLEET_LABELS[k] ?? k}: ${fleetText(f)}`),
     standard: 'Standard',
-    current: (r) => presetName(r.fleet),
+    current: (r) => (r.hideFleet && r.fleet.length === 0 ? 'Secret this month' : presetName(r.fleet)),
+  },
+  {
+    name: 'Hidden fleet',
+    what: 'Whether players know what they are looking for.',
+    choices:
+      'Shown: the fleet is listed from the start. Hidden: its size and make-up stay secret; each machine appears once destroyed, and all are revealed when results are final.',
+    standard: 'Shown',
+    current: (r) => (r.hideFleet ? 'Hidden' : 'Shown'),
   },
   {
     name: 'Scoring',
@@ -116,6 +136,54 @@ const ROWS: Row[] = [
   },
 ];
 
+/**
+ * Where each rules field is explained on this page (the option's row name), or null for internal
+ * fields players never choose. Typed against every field of GameRules, so adding a rule without
+ * documenting it here fails the typecheck: keep this page in step with the game (ADR-0021).
+ */
+export const OPTION_FOR_RULE: Record<keyof GameRules, string | null> = {
+  rulesVersion: null,
+  engineVersion: null,
+  qsoAllowance: 'QSO allowance',
+  modes: 'Modes that count',
+  bands: 'Bands that count',
+  locatorRequired: 'Contacts without a locator',
+  hitMode: 'Hits',
+  armour: 'Armour',
+  hideFleet: 'Hidden fleet',
+  fleet: 'Fleet',
+  scoring: 'Scoring',
+  placement: 'Machine placement',
+  submissionGraceDays: 'Upload grace period',
+  revealFleetOnCompletion: 'Fleet reveal',
+  region: 'Board area',
+  mask: null,
+};
+
+export const OPTION_NAMES = ROWS.map((r) => r.name);
+
+/** How the three play styles combine with armour and a hidden fleet. */
+const PLAY_STYLES: { style: string; armour: string; hidden: string; bonus: string }[] = [
+  {
+    style: 'Individual',
+    armour: 'Yes: each extra hit on a square must be a contact with a different station there.',
+    hidden: 'Yes',
+    bonus: 'You, when you knock out a machine’s last square on your own board.',
+  },
+  {
+    style: 'First come, first served',
+    armour: 'No: each square has only one hit, held by whoever was first.',
+    hidden: 'Yes',
+    bonus: 'Whoever hits the machine’s last square.',
+  },
+  {
+    style: 'Team',
+    armour: 'Yes: each hit on a square must come from a different operator.',
+    hidden: 'Yes',
+    bonus: 'Everyone who hit the machine.',
+  },
+];
+
 const SCENARIOS: { name: string; settings: string }[] = [
   { name: 'CW month', settings: 'CW only, 100 QSOs, Standard fleet.' },
   { name: 'Digital sprint', settings: 'FT8 and FT4 only, 100 QSOs, first come, first served.' },
@@ -123,6 +191,10 @@ const SCENARIOS: { name: string; settings: string }[] = [
   { name: '20m month', settings: '20m only, any mode, 250 QSOs.' },
   { name: 'Big fleet', settings: 'Any mode, 250 QSOs, Classic (hard) fleet, machines never touch.' },
   { name: 'Newcomers’ month', settings: 'Any mode, 250 QSOs, Skirmish (easy) fleet, 7-day grace period.' },
+  { name: 'Club team night', settings: 'Team game, armour 2, Light fleet: every square needs two members, and everyone who helps shares the bonus.' },
+  { name: 'Armoured assault', settings: 'Individual, armour 2, Skirmish (easy) fleet, 250 QSOs: work two different stations in each machine square.' },
+  { name: 'Fog of war', settings: 'Hidden fleet, Standard fleet, any mode: nobody knows what is out there until it is destroyed.' },
+  { name: 'Secret siege', settings: 'Team game, armour 3, hidden fleet, Skirmish (easy) fleet: the whole club against an unknown enemy.' },
 ];
 
 export function Options() {
@@ -188,6 +260,50 @@ export function Options() {
         </table>
       </div>
 
+      <h2>How the options combine</h2>
+      <p>
+        Most options are independent and work together in any combination: modes, bands, the QSO allowance, contacts without a locator, the fleet, scoring,
+        machine placement, the grace period and the fleet reveal can all be mixed freely, with any play style.
+      </p>
+      <p>The play style (the Hits option) decides how armour and a hidden fleet behave:</p>
+      <div className="tablewrap" tabIndex={0} role="region" aria-label="How play styles combine with armour and a hidden fleet">
+        <table className="table options-table">
+          <thead>
+            <tr>
+              <th scope="col">Play style</th>
+              <th scope="col">With armour</th>
+              <th scope="col">With a hidden fleet</th>
+              <th scope="col">Destroy bonus goes to</th>
+            </tr>
+          </thead>
+          <tbody>
+            {PLAY_STYLES.map((p) => (
+              <tr key={p.style}>
+                <th scope="row">{p.style}</th>
+                <td data-label="With armour">{p.armour}</td>
+                <td data-label="With a hidden fleet">{p.hidden}</td>
+                <td data-label="Destroy bonus goes to">{p.bonus}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <ul>
+        <li>
+          <strong>Armour multiplies the work:</strong> armour 2 doubles the hits a fleet needs, so it pairs well with a lighter fleet or a larger allowance.
+        </li>
+        <li>
+          <strong>Team games share the work:</strong> with armour, nobody can knock out a square alone, so the club has to cover the board together.
+        </li>
+        <li>
+          <strong>A hidden fleet with &quot;kept secret&quot; reveal:</strong> machines you destroy are still shown, but the rest of the fleet is never
+          published.
+        </li>
+        <li>
+          <strong>First come, first served cannot use armour:</strong> for several hits from different players on the same square, use a team game instead.
+        </li>
+      </ul>
+
       <h2>Scenario ideas</h2>
       <ul className="cards cards--list">
         {SCENARIOS.map((s) => (
@@ -197,6 +313,12 @@ export function Options() {
           </li>
         ))}
       </ul>
+
+      <h2>Want to try something?</h2>
+      <p>
+        Pick an option or scenario above and ask the organisers to run it for a month: each month is set up before it starts, so ask early. Have an idea for
+        something new? Suggest it too. New options are added to this page as soon as they are available.
+      </p>
     </section>
   );
 }

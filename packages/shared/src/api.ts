@@ -60,9 +60,22 @@ export interface GameRules {
   locatorRequired?: boolean;
   /**
    * 'shared' ("first come, first served", ADR-0016): the first contact by QSO time to hit a machine
-   * square claims it for everyone. Absent or 'individual': every player hunts the fleet separately.
+   * square claims it for everyone. 'team' (ADR-0021): one board for everyone; each machine square
+   * takes `armour` hits from different players, all of whom score, and everyone who hit a machine
+   * gets its destroy bonus. Absent or 'individual': every player hunts the fleet separately.
    */
-  hitMode?: 'individual' | 'shared';
+  hitMode?: 'individual' | 'shared' | 'team';
+  /**
+   * Hits each machine square needs before it is knocked out (ADR-0021), 1–5; absent means 1.
+   * Individual months: after the first hit, each must be a contact with a station not yet used on
+   * that square. Team months: each from a different player. Not allowed with 'shared'.
+   */
+  armour?: number;
+  /**
+   * Keep the fleet's make-up secret until the month is finalised (ADR-0021): public rules carry an
+   * empty `fleet`, and players see only machines that have been destroyed. Absent means false.
+   */
+  hideFleet?: boolean;
   fleet: MachineSpec[];
   scoring: { hitPoints: number; destroyBonus: number };
   placement: { noTouch: boolean };
@@ -88,7 +101,12 @@ export interface GameSummary {
 
 export interface GameDetail extends GameSummary {
   rules: GameRules;
-  rulesHash: string;
+  /**
+   * SHA-256 of the full rules snapshot. Null while a hidden fleet is secret (ADR-0021): the hash
+   * covers the fleet's make-up, which could otherwise be guessed and checked against it. The fleet
+   * commitment, salted with the secret seed, still binds the fleet in the meantime.
+   */
+  rulesHash: string | null;
   engineVersion: string;
   /** SHA-256 commitment to the secret fleet published at creation. */
   fleetCommitment: string;
@@ -140,6 +158,22 @@ export interface LeaderboardResponse {
   provisional: boolean;
   entries: LeaderboardEntry[];
   generatedAt: string;
+  /** Each ranked player's board can be opened (`GET /games/:id/players/:callsign`): the month is final and its fleet revealed. */
+  boardsAvailable: boolean;
+}
+
+/**
+ * Another player's board for a finished month (final and fleet revealed). Shows which squares they
+ * hit or missed, never their contacts: cells carry no worked callsign or contact time.
+ */
+export interface PublicPlayerBoard {
+  callsign: string;
+  rank: number;
+  game: GameDetail;
+  counters: Pick<PlayerCounters, 'consumedQsos' | 'uniqueShots' | 'hits' | 'machinesDestroyed' | 'score'>;
+  cells: BoardCell[];
+  fleetStatus: PlayerGameState['fleetStatus'];
+  achievements: Achievement[];
 }
 
 export interface PublicConfig {
@@ -184,6 +218,10 @@ export interface BoardCell {
   /** Shared-hits months: callsign of the player whose hit claimed this square, when it is not yours. */
   claimedBy?: string;
   claimedAt?: string;
+  /** Team months: callsigns of everyone who hit this machine square, in order. */
+  hitBy?: string[];
+  /** Armoured months (rule `armour` above 1): hits the square has taken and hits it needs. */
+  damage?: { hits: number; needed: number };
 }
 
 export interface PlayerCounters {

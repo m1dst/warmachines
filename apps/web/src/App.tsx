@@ -6,7 +6,7 @@ import { Link, RouterProvider, matchPath, useRouter } from './lib/router.js';
 import { LogoMark } from './components/Art.js';
 import { Welcome } from './pages/Welcome.js';
 import { Join, Recover, SignIn } from './pages/Auth.js';
-import { History, HistoryGame, Leaderboard, MyBoard, UploadPage } from './pages/Game.js';
+import { History, HistoryGame, Leaderboard, MyBoard, PlayerBoardPage, UploadPage } from './pages/Game.js';
 import { Profile } from './pages/Profile.js';
 import { Help } from './pages/Help.js';
 import { Options } from './pages/Options.js';
@@ -23,6 +23,8 @@ function Routes() {
   if (path === '/history') return <History />;
   const h = matchPath('/history/:id', path);
   if (h && /^\d{4}-\d{2}$/.test(h.id!)) return <HistoryGame id={h.id!} />;
+  const pb = matchPath('/history/:id/:callsign', path);
+  if (pb && /^\d{4}-\d{2}$/.test(pb.id!)) return <PlayerBoardPage key={path} id={pb.id!} callsign={pb.callsign!} />;
   if (path === '/profile') return <Profile />;
   if (path === '/help') return <Help />;
   if (path === '/options') return <Options />;

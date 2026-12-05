@@ -82,6 +82,7 @@ session tokens or verifiers.
 | `game require-locator <YYYY-MM> <yes\|no>` | Whether contacts without a valid locator use allowance in a game that is not completed (see §4.8). Typed confirmation |
 | `game set-bands <YYYY-MM> <all\|20m,40m,...>` | Changes which bands count, only before the month starts (see §4.8a) |
 | `game prepare <YYYY-MM> --hit-mode shared` | Creates a month in shared-hits ("first come, first served") mode (see §4.9) |
+| `game prepare <YYYY-MM> [--hit-mode team] [--armour N] [--hide-fleet]` | Creates a team month, armoured machines and/or a secret fleet (see §4.9a) |
 | `game regenerate <YYYY-MM>` | New hidden fleet — only before the game starts and while it has no QSOs |
 | `game rebuild <YYYY-MM>` | Recomputes every player's provisional result from stored QSOs |
 | `game load <YYYY-MM> <file> [--merge FROM=TO] [--dry-run]` | Uploads a club log export into an open month on members' behalf (see §4.10) |
@@ -370,7 +371,7 @@ npm run admin -- --env remote game set-bands 2026-12 all               # back to
 ```
 
 Bands cannot change once a month has started. `game prepare` also takes `--modes` (e.g. `--modes CW`)
-and `--hit-mode shared`, all for that month only.
+and `--hit-mode shared|team`, `--armour N` and `--hide-fleet` (§4.9a), all for that month only.
 
 ### 4.9 Shared-hits ("first come, first served") months
 
@@ -390,6 +391,39 @@ rules. To make it the default for every new month instead, set `"hitMode": "shar
 `game.defaultRules`. In a shared month one player's upload can change other players' scores while
 uploads are open; `game rebuild`, `game verify` and `game dispute` all compute the month as a whole.
 Suspended players' contacts claim nothing.
+
+### 4.9a Armoured machines, team months and secret fleets
+
+Three more options for a month, which can be combined (ADR-0021):
+
+- **`--armour N`** (1 to 5): every machine square needs N hits before it is knocked out, so a
+  machine is destroyed only when all its squares have taken N hits. Every hit scores. In a normal
+  month each extra hit on a square must be a contact with a different station; the board shows the
+  damage, e.g. `1/2`.
+- **`--hit-mode team`**: a team event on one shared board. Each machine square takes its hits from
+  different operators (the earliest contacts on the air win, as in §4.9), everyone whose hit counts
+  scores it, and when a machine is destroyed everyone who hit it gets the destroy bonus. With
+  `--armour 2` every square needs two operators. Contacts with a square that already has all its
+  hits use allowance but score nothing ("too late").
+- **`--hide-fleet`**: players are not told how many machines there are or how big they are. Each
+  machine appears in their fleet list once destroyed, and everything is revealed when the month is
+  finalised. The public rules hash is withheld until then (the fleet commitment still binds the
+  fleet).
+
+```text
+npm run admin -- --env remote game prepare 2027-01 --hit-mode team --armour 2 --hide-fleet
+npm run admin -- --env remote game prepare 2027-02 --armour 2       # individual, armoured
+```
+
+As with §4.9, prepare the month before it starts, or set `"hitMode": "team"`, `"armour": 2` or
+`"hideFleet": true` in `game.defaultRules` to use them for every new month. `--armour` above 1 cannot
+be combined with `--hit-mode shared`. Armour multiplies the hits a fleet needs, so consider a smaller
+fleet or more generous scoring for such months.
+
+Players can browse every option, how they combine and some scenario ideas on the site's **Game
+options** page (`/options`, linked from the footer and the rules page), and ask you for a month to
+try. Developers: every new rules option must be added there too; the typecheck enforces it
+(`OPTION_FOR_RULE` in `apps/web/src/pages/Options.tsx`).
 
 ### 4.10 Loading a club log export for members
 

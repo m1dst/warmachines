@@ -52,11 +52,28 @@ export function toSummary(g: GameRow, now: number): GameSummary {
   };
 }
 
+/**
+ * The rules as the public may see them. With `hideFleet` (ADR-0021) the fleet's make-up stays secret
+ * until the month is finalised: `fleet` is sent empty. The rules hash still covers the full rules, so
+ * anyone can check it once the fleet is published.
+ */
+export function publicRules(g: GameRow): GameRules {
+  const rules = JSON.parse(g.rules_json) as GameRules;
+  return fleetSecret(g, rules) ? { ...rules, fleet: [] } : rules;
+}
+
+/** A hidden fleet stays secret until the month is finalised (ADR-0021). */
+function fleetSecret(g: GameRow, rules: GameRules): boolean {
+  return rules.hideFleet === true && g.finalised_at === null;
+}
+
 export function toDetail(g: GameRow, now: number, rulesChanges: RulesChange[] = []): GameDetail {
+  const secret = fleetSecret(g, JSON.parse(g.rules_json) as GameRules);
   return {
     ...toSummary(g, now),
-    rules: JSON.parse(g.rules_json) as GameRules,
-    rulesHash: g.rules_hash,
+    rules: publicRules(g),
+    // The full rules hash would let anyone test guesses of the hidden fleet; withheld until it is published.
+    rulesHash: secret ? null : g.rules_hash,
     engineVersion: g.engine_version,
     fleetCommitment: g.fleet_commitment,
     rulesChanges,

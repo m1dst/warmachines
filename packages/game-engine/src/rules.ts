@@ -92,8 +92,13 @@ export function validateRules(rules: GameRules): void {
       if (typeof b !== 'string' || normalizeBand(b) !== b) throw new RulesError(`Unknown band "${String(b)}" (use ADIF bands such as 20m, 40m, 2m, 70cm)`);
     if (new Set(rules.bands).size !== rules.bands.length) throw new RulesError('bands must not repeat');
   }
-  if (rules.hitMode !== undefined && rules.hitMode !== 'individual' && rules.hitMode !== 'shared')
-    throw new RulesError('hitMode must be "individual" or "shared"');
+  if (rules.hitMode !== undefined && rules.hitMode !== 'individual' && rules.hitMode !== 'shared' && rules.hitMode !== 'team')
+    throw new RulesError('hitMode must be "individual", "shared" or "team"');
+  if (rules.armour !== undefined && (!Number.isInteger(rules.armour) || rules.armour < 1 || rules.armour > 5))
+    throw new RulesError('armour must be an integer 1–5');
+  if ((rules.armour ?? 1) > 1 && rules.hitMode === 'shared')
+    throw new RulesError('armour above 1 cannot be used with hitMode "shared" (use "team" for hits from several players)');
+  if (rules.hideFleet !== undefined && typeof rules.hideFleet !== 'boolean') throw new RulesError('hideFleet must be boolean');
   if (!Array.isArray(rules.fleet) || rules.fleet.length < 1 || rules.fleet.length > 12) throw new RulesError('fleet must contain 1–12 machines');
   const types = new Set<string>();
   for (const m of rules.fleet) {

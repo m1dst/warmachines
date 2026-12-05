@@ -6,6 +6,7 @@ import type { GameRules } from '@war-machines/shared';
 import {
   computeGameResults,
   computePlayerResult,
+  isMonthWide,
   type EngineQso,
   type FleetMachine,
   type GamePlayerInput,
@@ -153,12 +154,12 @@ export async function loadGamePlayers(
   return { players: [...byPlayer.entries()].map(([playerId, qsos]) => ({ playerId, qsos })), callsigns, basis: { count: b.n, maxId: b.m } };
 }
 
-/** Whole-month computation for a shared-hits game (ADR-0016). */
+/** Whole-month computation for a shared-hits (ADR-0016) or team (ADR-0021) game. */
 export function computeGame(sc: ScoringContext, players: GamePlayerInput[]): { results: Map<number, PlayerResult>; shared: SharedHits | null } {
   return computeGameResults({ players, rules: sc.rules, fleet: sc.fleet, window: { start: sc.game.starts_at, end: sc.game.ends_at } });
 }
 
-/** Recomputes and stores every active player's result in a shared-hits game. */
+/** Recomputes and stores every active player's result in a shared-hits or team game. */
 export async function recomputeGame(
   db: D1Database,
   game: GameRow,
@@ -182,7 +183,7 @@ export async function playerView(
   sc: ScoringContext,
   playerId: number,
 ): Promise<{ result: PlayerResult; shared: { hits: SharedHits; callsigns: Map<number, string> } | null }> {
-  if (sc.rules.hitMode !== 'shared') return { result: computeFor(sc, await loadPlayerQsos(db, sc.game.id, playerId)), shared: null };
+  if (!isMonthWide(sc.rules)) return { result: computeFor(sc, await loadPlayerQsos(db, sc.game.id, playerId)), shared: null };
   const { players, callsigns } = await loadGamePlayers(db, sc.game.id);
   const { results, shared } = computeGame(sc, players);
   const window = { start: sc.game.starts_at, end: sc.game.ends_at };
@@ -192,10 +193,10 @@ export async function playerView(
   return { result, shared: { hits: shared!, callsigns } };
 }
 
-/** Recomputes and stores one player's result for an open game (the whole month in shared-hits games). */
+/** Recomputes and stores one player's result for an open game (the whole month in shared-hits and team games). */
 export async function recomputePlayer(db: D1Database, game: GameRow, playerId: number, now: number): Promise<PlayerResult> {
   const sc = await scoringContext(db, game);
-  if (sc.rules.hitMode === 'shared') {
+  if (isMonthWide(sc.rules)) {
     const { results } = await recomputeGame(db, game, now, sc);
     return results.get(playerId) ?? computeFor(sc, await loadPlayerQsos(db, game.id, playerId));
   }

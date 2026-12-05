@@ -26,6 +26,24 @@ export function sharedHitsText(): string {
   return "First come, first served: the earliest contact on the air with a machine square hits it for everyone, whenever it is uploaded. Later contacts with that square use allowance but score nothing, and the destroy bonus goes to whoever hits a machine's last square. Everyone sees who hit each square.";
 }
 
+/** Team months (ADR-0021): hits from different operators add up on one board. */
+export function teamHitsText(rules: GameRules): string {
+  const armour = rules.armour ?? 1;
+  return armour > 1
+    ? `Team game: everyone fires at the same fleet. Each machine square needs ${armour} hits from ${armour} different operators, and everyone who hits it scores. When a machine is destroyed, every operator who hit it gets the destroy bonus. Everyone sees who hit each square.`
+    : 'Team game: everyone fires at the same fleet. The first contact on the air with a machine square hits it for everyone, and when a machine is destroyed every operator who hit it gets the destroy bonus. Everyone sees who hit each square.';
+}
+
+/** Armoured months (ADR-0021), individual play: how a square takes several hits. */
+export function armourText(rules: GameRules): string {
+  return `Armoured machines: each machine square needs ${rules.armour} hits to knock out. After the first hit, work another station in that square to hit it again (the same station twice does not count). Every hit scores.`;
+}
+
+/** Hidden-fleet months (ADR-0021). */
+export function hiddenFleetText(): string {
+  return "Hidden fleet: how many machines there are, and their sizes, stay secret. Each machine appears in your fleet list once it is destroyed, and the whole fleet is revealed when the month's results are final.";
+}
+
 function scoringText(rules: GameRules): string {
   const { hitPoints, destroyBonus } = rules.scoring;
   return `${hitPoints} point${hitPoints === 1 ? '' : 's'} per hit, plus ${destroyBonus} for each machine destroyed`;
@@ -60,6 +78,23 @@ export function RulesSummary({ game, heading }: { game: SummaryGame; heading?: s
           <div className="details__wide">
             <dt>Hits</dt>
             <dd>{sharedHitsText()}</dd>
+          </div>
+        ) : null}
+        {r.hitMode === 'team' ? (
+          <div className="details__wide">
+            <dt>Hits</dt>
+            <dd>{teamHitsText(r)}</dd>
+          </div>
+        ) : (r.armour ?? 1) > 1 ? (
+          <div className="details__wide">
+            <dt>Armour</dt>
+            <dd>{armourText(r)}</dd>
+          </div>
+        ) : null}
+        {r.hideFleet ? (
+          <div className="details__wide">
+            <dt>Fleet</dt>
+            <dd>{hiddenFleetText()}</dd>
           </div>
         ) : null}
         <div>
@@ -132,6 +167,8 @@ function sameCounting(a: GameRules, b: GameRules): boolean {
     JSON.stringify(a.bands ?? 'all') === JSON.stringify(b.bands ?? 'all') &&
     !!a.locatorRequired === !!b.locatorRequired &&
     (a.hitMode ?? 'individual') === (b.hitMode ?? 'individual') &&
+    (a.armour ?? 1) === (b.armour ?? 1) &&
+    !!a.hideFleet === !!b.hideFleet &&
     a.qsoAllowance === b.qsoAllowance &&
     a.scoring.hitPoints === b.scoring.hitPoints &&
     a.scoring.destroyBonus === b.scoring.destroyBonus

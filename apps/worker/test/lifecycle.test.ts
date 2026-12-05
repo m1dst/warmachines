@@ -84,6 +84,49 @@ describe('game lifecycle', () => {
     expect(lb.entries[0].callsign).toBe('Deleted player');
   });
 
+  it("shows each player's board once the month is final, without their contacts", async () => {
+    const a = await register('M0BRD');
+    const b = await register('M0OTH');
+    await a.client.get('/games/current');
+    const { rules, machines } = await secretFleet('2026-11');
+    const tank = machines.find((m) => m.type === 'tank')!;
+    const miss = emptyCells(rules, machines)[0]!;
+    await a.client.post(
+      '/imports',
+      importBody([
+        qso({ day: 2, call: 'DL1ABC', grid: squareOf(tank.cells[0]!, rules) }),
+        qso({ day: 3, call: 'DL2XYZ', grid: squareOf(tank.cells[1]!, rules) }),
+        qso({ day: 4, call: 'F5SEC', grid: squareOf(miss, rules) }),
+      ]),
+    );
+    await b.client.post('/imports', importBody([qso({ grid: squareOf(miss, rules) })]));
+
+    // While the month is open: no boards, and the leaderboard says so.
+    const anon = new Client();
+    expect((await anon.json(await anon.get('/games/2026-11/leaderboard'))).boardsAvailable).toBe(false);
+    expect((await anon.get('/games/2026-11/players/M0BRD')).status).toBe(403);
+
+    const later = new Client(DEC_10);
+    const lb = await later.json(await later.get('/games/2026-11/leaderboard'));
+    expect(lb.boardsAvailable).toBe(true);
+    const res = await later.get('/games/2026-11/players/m0brd');
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    // The worked callsigns and contact times stay private.
+    expect(text).not.toMatch(/DL1ABC|DL2XYZ|F5SEC|shotBy|shotAt/);
+    const board = JSON.parse(text);
+    expect(board).toMatchObject({ callsign: 'M0BRD', rank: 1, counters: { score: 7, hits: 2, machinesDestroyed: 1, uniqueShots: 3 } });
+    expect(board.cells[tank.cells[0]!]).toMatchObject({ state: 'destroyed', machineType: 'tank' });
+    expect(board.cells[miss].state).toBe('miss');
+    expect(board.fleetStatus.find((m: { type: string }) => m.type === 'tank').destroyed).toBe(true);
+    expect((await later.get('/games/2026-11/players/M0NONE')).status).toBe(404);
+
+    // Hidden fleet: no boards, since hits would give away where the machines were.
+    await env.DB.prepare("UPDATE games SET fleet_revealed = 0 WHERE id = '2026-11'").run();
+    expect((await later.json(await later.get('/games/2026-11/leaderboard'))).boardsAvailable).toBe(false);
+    expect((await later.get('/games/2026-11/players/M0BRD')).status).toBe(403);
+  });
+
   it('runs the daily cron idempotently: creates the month, finalises closed games, cleans up', async () => {
     const p = await register('M0CRON');
     await p.client.get('/games/current');

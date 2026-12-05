@@ -120,6 +120,17 @@ Fleet generation fails with `FLEET_PLACEMENT_IMPOSSIBLE` if no legal layout exis
 ```
 Rules are validated by `validateRules()`; a rules hash (SHA-256 of canonical JSON) is stored.
 
+Optional fields added later (absent means the original behaviour, so older snapshots replay unchanged):
+
+| Field | Since | Meaning |
+|---|---|---|
+| `modes` | 1.1.0 | `"all"` or a list of modes that count (absent: FT8 only, ADR-0014) |
+| `locatorRequired` | 1.1.0 | contacts without a valid locator are ignored instead of using allowance |
+| `hitMode` | 1.2.0 / 1.4.0 | `individual` (default), `shared` (first come, first served, ADR-0016) or `team` (ADR-0021) |
+| `bands` | 1.3.0 | `"all"` (default) or a list of bands that count |
+| `armour` | 1.4.0 | hits each machine square needs, 1–5 (default 1, ADR-0021) |
+| `hideFleet` | 1.4.0 | the fleet's make-up stays secret until the month is finalised (ADR-0021) |
+
 ### 3.4 QSO eligibility (consumes allowance)
 
 A normalised QSO is an **eligible FT8 contact** for game *G* when: `qso_at ∈ [G.start, G.end)`
@@ -143,6 +154,19 @@ ADR-0018).
   (+`destroyBonus`, once).
 * Ineligible (mask-blocked) on-board cells can still be shot (always misses) — the mask only
   constrains placement. *(Clarification C-3.)*
+* **Armour** (`armour` > 1, ADR-0021): a machine square is knocked out after `armour` hits, and a
+  machine is destroyed when all its squares are. In individual months a later contact in a damaged
+  square is another hit if it is with a station not yet used on that square; otherwise it stays a
+  `duplicate_square`. Every hit scores `hitPoints`.
+* **Shared and team months** are computed for the whole month (`computeSharedHits`): each player's
+  earliest consumed contact with a machine square is a candidate hit; each square takes the earliest
+  candidates by `(qso_at, fingerprint, player id)`, one in shared months and up to `armour` (from
+  different players) in team months. Other contacts with a full square are `taken`. Shared: the
+  destroy bonus goes to the hit that completed the machine. Team: every player with a hit on a
+  destroyed machine gets the bonus, counted on their own last hit on it.
+* **Hidden fleet** (`hideFleet`): until finalisation, public rules carry an empty `fleet`,
+  `rulesHash` is sent as null (it could be used to test guesses of the fleet), and boards list only
+  destroyed machines. The fleet commitment still binds the fleet.
 * Results: score, hits, machinesDestroyed, uniqueShots, consumed, eligibleTotal, remaining,
   counters, `qsosToFinalScore` (1-based index of the last score-changing consumed QSO),
   `lastScoringAt`, achievements (`first_destroyed`, `three_destroyed`, `fleet_destroyed`).
@@ -256,6 +280,7 @@ Errors: `{ "error": { "code": "UPPER_SNAKE", "message": "...", "details"?: {} },
 | GET | `/games/current`, `/games/history`, `/games/:id`, `/games/:id/rules` | public |
 | GET | `/games/:id/leaderboard` | public or member (setting) |
 | GET | `/games/:id/fleet` | public, completed + revealed games only |
+| GET | `/games/:id/players/:callsign` | a ranked player's board (squares hit and missed, no contact details); completed + revealed games only, same visibility as the leaderboard |
 | POST | `/auth/register`, `/auth/login`, `/auth/recover` | public, rate-limited |
 | POST | `/auth/logout` (`{all?: boolean}`), `/auth/rotate-key` | session |
 | GET | `/auth/me` | optional session |

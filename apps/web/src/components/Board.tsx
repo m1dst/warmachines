@@ -62,8 +62,10 @@ function cellDescription(c: BoardCell, heard?: number): string {
   const parts = [`${c.label}, square ${c.square}: ${STATE_TEXT[c.state]}`];
   if (c.machineName) parts.push(c.machineName);
   if (c.blocked) parts.push('machines cannot deploy here');
+  if (c.damage && c.state === 'hit') parts.push(`damaged: ${c.damage.hits} of ${c.damage.needed} hits`);
   if (c.shotBy) parts.push(`shot by contact with ${c.shotBy}`);
-  if (c.claimedBy) parts.push(`hit by ${c.claimedBy}`);
+  if (c.hitBy) parts.push(`hit by ${c.hitBy.join(', ')}`);
+  else if (c.claimedBy) parts.push(`hit by ${c.claimedBy}`);
   if (heard !== undefined) parts.push(`${heard} station${heard === 1 ? '' : 's'} heard live in the last 15 minutes`);
   return parts.join(', ');
 }
@@ -208,7 +210,7 @@ export function Board({ rules, cells, caption, initialGeo = true, compact = fals
                           refs.current[index] = el;
                         }}
                         tabIndex={index === focus ? 0 : -1}
-                        className={`cell cell--${cell.state}${cell.claimedBy ? ' cell--claimed' : ''}${cell.blocked ? ' cell--blocked' : ''}${selected === index ? ' cell--selected' : ''}`}
+                        className={`cell cell--${cell.state}${isDamaged(cell) ? ' cell--damaged' : ''}${cell.claimedBy ? ' cell--claimed' : ''}${cell.blocked ? ' cell--blocked' : ''}${selected === index ? ' cell--selected' : ''}`}
                         aria-label={cellDescription(cell, heardIn(cell.square))}
                         aria-pressed={selected === index}
                         onFocus={() => setFocus(index)}
@@ -216,6 +218,11 @@ export function Board({ rules, cells, caption, initialGeo = true, compact = fals
                         onKeyDown={(e) => move(e, index)}
                       >
                         <CellSymbol cell={cell} />
+                        {isDamaged(cell) ? (
+                          <span className="cell__damage" aria-hidden="true">
+                            {cell.damage!.hits}/{cell.damage!.needed}
+                          </span>
+                        ) : null}
                         <span className="cell__locator" aria-hidden="true">
                           {cell.square}
                         </span>
@@ -268,11 +275,26 @@ export function Board({ rules, cells, caption, initialGeo = true, compact = fals
                 </dd>
               </div>
             ) : null}
-            {sel.claimedBy ? (
+            {sel.damage && sel.state === 'hit' ? (
+              <div>
+                <dt>Damage</dt>
+                <dd>
+                  {sel.damage.hits} of {sel.damage.needed} hits
+                  {sel.damage.hits < sel.damage.needed ? ` - needs ${sel.damage.needed - sel.damage.hits} more` : ' - knocked out'}
+                </dd>
+              </div>
+            ) : null}
+            {sel.hitBy ? (
+              <div>
+                <dt>Hit by</dt>
+                <dd className="mono">{sel.hitBy.join(', ')}</dd>
+              </div>
+            ) : sel.claimedBy ? (
               <div>
                 <dt>Hit by</dt>
                 <dd>
-                  <span className="mono">{sel.claimedBy}</span> at {utc(sel.claimedAt)}
+                  <span className="mono">{sel.claimedBy}</span>
+                  {sel.claimedAt ? ` at ${utc(sel.claimedAt)}` : ''}
                 </dd>
               </div>
             ) : null}
@@ -286,6 +308,11 @@ export function Board({ rules, cells, caption, initialGeo = true, compact = fals
       </div>
     </figure>
   );
+}
+
+/** An armoured machine square that has been hit but still needs more hits. */
+function isDamaged(c: BoardCell): boolean {
+  return c.state === 'hit' && c.damage !== undefined && c.damage.hits < c.damage.needed;
 }
 
 function CellSymbol({ cell }: { cell: BoardCell }) {
@@ -305,8 +332,11 @@ function CellSymbol({ cell }: { cell: BoardCell }) {
   return null;
 }
 
-/** Board key. `shared`: the month uses shared hits, so other players' hits are shown too. */
-export function Legend({ shared = false }: { shared?: boolean }) {
+/**
+ * Board key. `shared`: the month uses shared or team hits, so other players' hits are shown too.
+ * `armour` above 1: machine squares need several hits, so damaged squares are explained.
+ */
+export function Legend({ shared = false, armour = 1 }: { shared?: boolean; armour?: number }) {
   return (
     <ul className="legend" aria-label="Board legend">
       <li>
@@ -324,6 +354,15 @@ export function Legend({ shared = false }: { shared?: boolean }) {
         </span>{' '}
         Hit
       </li>
+      {armour > 1 ? (
+        <li>
+          <span className="cell cell--hit cell--damaged legend__swatch" aria-hidden="true">
+            <CellSymbol cell={{ index: 0, label: '', square: '', state: 'hit', blocked: false }} />
+            <span className="cell__damage">1/{armour}</span>
+          </span>{' '}
+          Damaged: needs {armour} hits
+        </li>
+      ) : null}
       {shared ? (
         <li>
           <span className="cell cell--hit cell--claimed legend__swatch" aria-hidden="true">

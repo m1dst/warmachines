@@ -693,7 +693,30 @@ input[aria-invalid='true'] {
   background-color: rgba(242, 177, 52, 0.35);
   color: var(--c-amber);
 }
-/* Shared-hits months: a square another player hit. The dashed outline tells it apart without colour. */
+/* Armoured months: a machine square hit but not yet knocked out. Paler than a full hit, with diagonal
+   bands so it reads as "partly done" without relying on colour; the badge gives the count. */
+.cell--damaged {
+  background-color: rgba(242, 177, 52, 0.16);
+  background-image: repeating-linear-gradient(-45deg, rgba(242, 177, 52, 0.22) 0 4px, transparent 4px 9px);
+}
+.cell__damage {
+  position: absolute;
+  top: 1px;
+  left: 3px;
+  font: 700 0.62rem/1 var(--font-mono);
+  color: var(--c-amber);
+  text-shadow:
+    0 0 2px #000,
+    0 0 2px #000;
+  pointer-events: none;
+}
+.board--compact .cell__damage {
+  font-size: 0.55rem;
+}
+.legend__swatch .cell__damage {
+  font-size: 0.5rem;
+}
+/* Shared-hits and team months: a square another player hit. The dashed outline tells it apart without colour. */
 .cell--claimed {
   outline: 2px dashed var(--c-amber);
   outline-offset: -5px;

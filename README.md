@@ -19,8 +19,17 @@ Each club runs its **own independent installation** in its own Cloudflare accoun
   default (organisers can restrict modes). Each new on-board locator square you contact fires one
   shot; contacts without a locator are ignored.
 - **Scoring:** 1 point per hit; destroying a whole machine adds 5.
-- **Optional "first come, first served" months:** the first contact on the air with a machine square
-  hits it for everyone, and everyone sees who hit it.
+- **Optional rules for special months**, which organisers can combine:
+  - **First come, first served:** the first contact on the air with a machine square hits it for
+    everyone, and everyone sees who hit it.
+  - **Team game:** the whole club fires at one board; hits from different operators add up,
+    everyone who hits scores, and everyone who hit a machine shares its destroy bonus.
+  - **Armoured machines:** every machine square needs 2 to 5 hits; work another station in a
+    damaged square to hit it again.
+  - **Hidden fleet:** nobody knows how many machines there are or how big they are until each one
+    is destroyed.
+- **See other players' boards** once a month's results are final: select a callsign in the final
+  standings to see the squares they hit and missed (never their contacts).
 - **Upload as often as you like.** Logs are parsed in your browser; only this month's contacts that
   count are sent, and duplicates never count twice. Uploads stay open for a few days' grace after the
   month ends, then results are final.
@@ -32,8 +41,9 @@ Each club runs its **own independent installation** in its own Cloudflare accoun
 - **Verifiable.** When a month is finalised the fleet and its seed are revealed so anyone can
   recompute the layout and check it against the commitment published at the start.
 
-Fleet sizes, scoring, QSO allowance, counting modes and the board's eligible squares are configurable and
-versioned per game. Results are on the honour system, intended for a small, trusted club trial.
+Fleet sizes, scoring, QSO allowance, counting modes and bands, hit mode, armour, a hidden fleet and
+the board's eligible squares are configurable and versioned per game (see the
+[operations guide](docs/OPERATIONS.md) and the in-app Game options page). Results are on the honour system, intended for a small, trusted club trial.
 
 ## Running it for your club
 

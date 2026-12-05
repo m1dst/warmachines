@@ -8,6 +8,7 @@ import { RulesChangedNotice, RulesSummary, describeRulesChange } from './compone
 import { SquareActivityPanel } from './components/Activity.js';
 import { forgetKey, isRemembered, loadRememberedKey, rememberKey } from './lib/remembered-key.js';
 import { InfoTip } from './components/InfoTip.js';
+import { OPTION_FOR_RULE, OPTION_NAMES } from './pages/Options.js';
 
 afterEach(cleanup);
 
@@ -280,5 +281,21 @@ describe('shared-hits board', () => {
     cleanup();
     render(<Legend shared />);
     expect(screen.getByText('Hit by another player')).toBeTruthy();
+  });
+});
+
+describe('Game options page', () => {
+  it('explains every playing option the rules can carry', () => {
+    // OPTION_FOR_RULE is typed against every GameRules field, so a new rule cannot be added without
+    // an entry; this checks each entry points at a row that exists on the page.
+    for (const [field, row] of Object.entries(OPTION_FOR_RULE)) {
+      if (row !== null) expect(OPTION_NAMES, `rules field "${field}"`).toContain(row);
+    }
+    for (const field of Object.keys(DEFAULT_RULES)) expect(OPTION_FOR_RULE).toHaveProperty(field);
+  });
+
+  it('shows damage and armour in the board legend', () => {
+    render(<Legend armour={3} />);
+    expect(screen.getByText('Damaged: needs 3 hits')).toBeTruthy();
   });
 });

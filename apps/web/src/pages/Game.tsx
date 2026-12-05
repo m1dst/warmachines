@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import type { FleetRevealResponse, GameDetail, GameRules, GameSummary, LeaderboardResponse, PlayerGameState } from '@war-machines/shared';
+import type { FleetRevealResponse, GameDetail, GameRules, GameSummary, LeaderboardResponse, PlayerGameState, PublicPlayerBoard } from '@war-machines/shared';
 import { computeFleetCommitment, generateFleet, revealedBoard } from '@war-machines/game-engine';
 import { ApiClientError, errorText, get } from '../lib/api.js';
 import { useApp } from '../lib/app-state.js';
@@ -99,6 +99,8 @@ export function MyBoard() {
   const { search, navigate } = useRouter();
   const gameId = search.get('game') ?? config?.currentGameId ?? null;
   const { data, error, loading } = useFetch<PlayerGameState>(principal && gameId ? `/me/games/${gameId}` : null);
+  // Hidden-fleet months (ADR-0021): the server sends no fleet until the month is final.
+  const fleetHidden = !!data?.game.rules.hideFleet && data.game.rules.fleet.length === 0;
   if (!principal) return <RequireSignIn next="/board" />;
   return (
     <section>
@@ -130,7 +132,7 @@ export function MyBoard() {
               activity={!!config?.activityEnabled && data.game.id === config.currentGameId}
               live={!!config?.liveActivityEnabled && data.game.id === config.currentGameId}
             />
-            <Legend shared={data.game.rules.hitMode === 'shared'} />
+            <Legend shared={data.game.rules.hitMode === 'shared' || data.game.rules.hitMode === 'team'} armour={data.game.rules.armour} />
             <RulesSummary game={data.game} />
             {data.game.id === config?.currentGameId ? <NextMonthRules current={data.game} /> : null}
           </div>
@@ -178,7 +180,11 @@ export function MyBoard() {
               <Counter
                 label="Repeat squares"
                 value={data.counters.duplicateSquareContacts}
-                info="Contacts in a square you had already fired at. They use allowance but do not fire a new shot."
+                info={
+                  data.game.rules.hitMode !== 'team' && (data.game.rules.armour ?? 1) > 1
+                    ? 'Contacts in a square you had already fired at that could not hit it again: a miss, a square already knocked out, or the same station twice. They use allowance but do not fire.'
+                    : 'Contacts in a square you had already fired at. They use allowance but do not fire a new shot.'
+                }
               />
               <Counter
                 label="Missing locator"
@@ -202,15 +208,32 @@ export function MyBoard() {
                   hint="squares already hit by another player"
                   info="Contacts in a machine square that another player hit first (first come, first served). They use allowance but score nothing."
                 />
+              ) : data.game.rules.hitMode === 'team' ? (
+                <Counter
+                  label="Too late"
+                  value={data.counters.takenSquares}
+                  hint="squares other players had already finished"
+                  info={`Contacts in a machine square that already had all ${data.game.rules.armour ?? 1} of its hits from other operators. They use allowance but score nothing.`}
+                />
               ) : null}
             </dl>
             <h2 className="h4 infotip-host">
               Enemy fleet
               <InfoTip label="the enemy fleet">
-                The machines hidden on the battlefield this month. The number is how many squares each one covers. Hit every square of a machine to destroy it.
-                The whole fleet is revealed when the month is finalised.
+                {fleetHidden
+                  ? 'The fleet is secret this month: nobody knows how many machines there are or how big they are. Each machine appears here once it is destroyed.'
+                  : 'The machines hidden on the battlefield this month. The number is how many squares each one covers. Hit every square of a machine to destroy it.'}
+                {(data.game.rules.armour ?? 1) > 1 ? ` Every machine square needs ${data.game.rules.armour} hits.` : ''} The whole fleet is revealed when the
+                month is finalised.
               </InfoTip>
             </h2>
+            {fleetHidden ? (
+              <p className="small muted">
+                {data.fleetStatus.length
+                  ? 'More machines may still be out there: the rest of the fleet is secret until the month is final.'
+                  : 'Secret fleet: no machine has been destroyed yet, so nobody knows what is out there.'}
+              </p>
+            ) : null}
             <ul className="fleet fleet--status">
               {data.fleetStatus.map((m) => (
                 <li key={m.ordinal} className={`fleet__item${m.destroyed ? ' fleet__item--destroyed' : ''}`}>
@@ -263,6 +286,13 @@ function stateInfo(g: GameSummary): string {
 const FLEET_REVEALED_INFO =
   'The hidden fleet has been published for this month. Open the month to see where the machines were and to check that the fleet was not moved during the month.';
 
+/** How finalised standings show a player who has since deleted their account (no board to show). */
+const DELETED_PLAYER = 'Deleted player';
+
+export function playerBoardPath(gameId: string, callsign: string): string {
+  return `/history/${gameId}/${encodeURIComponent(callsign)}`;
+}
+
 function LeaderboardTable({ lb, scoring }: { lb: LeaderboardResponse; scoring?: GameRules['scoring'] }) {
   if (lb.entries.length === 0) return <p className="muted">No scores yet for {lb.game.name}. Be the first to upload!</p>;
   return (
@@ -278,7 +308,10 @@ function LeaderboardTable({ lb, scoring }: { lb: LeaderboardResponse; scoring?: 
               label="Rank"
               info="Place this month, by points. Ties are decided by machines destroyed, then hits, then fewer QSOs needed to reach the final score, then the earlier last scoring contact. Exact ties share a rank."
             />
-            <ColumnHeader label="Callsign" />
+            <ColumnHeader
+              label="Callsign"
+              info={lb.boardsAvailable ? "Select a callsign to see that operator's board: the squares they hit and missed this month." : undefined}
+            />
             <ColumnHeader
               label="Points"
               num
@@ -303,7 +336,13 @@ function LeaderboardTable({ lb, scoring }: { lb: LeaderboardResponse; scoring?: 
             <tr key={`${e.rank}-${e.callsign}`}>
               <td>{e.rank}</td>
               <th scope="row" className="mono">
-                {e.callsign}
+                {lb.boardsAvailable && e.callsign !== DELETED_PLAYER ? (
+                  <Link to={playerBoardPath(lb.game.id, e.callsign)} aria-label={`${e.callsign}'s board`}>
+                    {e.callsign}
+                  </Link>
+                ) : (
+                  e.callsign
+                )}
               </th>
               <td className="num strong">{e.score}</td>
               <td className="num">{e.uniqueShots}</td>
@@ -461,9 +500,15 @@ export function HistoryGame({ id }: { id: string }) {
           engine v{g.engineVersion}
         </Explained>{' '}
         ·{' '}
-        <Explained label="the fleet" info="The size of each machine in this month's hidden fleet, in squares.">
-          fleet {g.rules.fleet.map((m) => m.length).join('/')}
-        </Explained>{' '}
+        {g.rules.hideFleet && g.rules.fleet.length === 0 ? (
+          <Explained label="the fleet" info="The fleet is secret this month: its size and make-up are revealed when the month is finalised.">
+            fleet secret
+          </Explained>
+        ) : (
+          <Explained label="the fleet" info="The size of each machine in this month's hidden fleet, in squares.">
+            fleet {g.rules.fleet.map((m) => m.length).join('/')}
+          </Explained>
+        )}{' '}
         ·{' '}
         <Explained
           label="the region"
@@ -502,6 +547,92 @@ export function HistoryGame({ id }: { id: string }) {
       ) : (
         <Loading what="standings" />
       )}
+    </section>
+  );
+}
+
+/** Another operator's board for a finished month: the squares they hit and missed, not their contacts. */
+export function PlayerBoardPage({ id, callsign }: { id: string; callsign: string }) {
+  const { data, error, loading } = useFetch<PublicPlayerBoard>(`/games/${id}/players/${encodeURIComponent(callsign)}`);
+  const back = (
+    <p className="small">
+      <Link to={`/history/${id}`}>← Back to the month</Link>
+    </p>
+  );
+  if (error)
+    return (
+      <section>
+        <h1 tabIndex={-1}>{callsign}</h1>
+        {back}
+        {error instanceof ApiClientError && error.code === 'UNAUTHENTICATED' ? (
+          <p className="notice">
+            Results are visible to club members only. <Link to={`/signin?next=${encodeURIComponent(playerBoardPath(id, callsign))}`}>Sign in</Link>.
+          </p>
+        ) : (
+          <ErrorNote error={error} />
+        )}
+      </section>
+    );
+  if (loading || !data) return <Loading what={`${callsign}'s board`} />;
+  const scoring = data.game.rules.scoring;
+  return (
+    <section>
+      <h1 tabIndex={-1}>
+        <span className="mono">{data.callsign}</span>&apos;s board
+      </h1>
+      {back}
+      <div className="boardpage">
+        <div className="boardpage__main">
+          <Board rules={data.game.rules} cells={data.cells} caption={`${data.callsign} · ${data.game.name}`} />
+          <Legend shared={data.game.rules.hitMode === 'shared' || data.game.rules.hitMode === 'team'} armour={data.game.rules.armour} />
+        </div>
+        <aside className="boardpage__side" aria-label="Result">
+          <div className="scorecard infotip-host">
+            <p className="scorecard__score">
+              <span className="scorecard__value">{data.counters.score}</span> points
+              <InfoTip label="points">
+                {plural(scoring.hitPoints, 'point')} for each hit, plus {scoring.destroyBonus} for each machine destroyed. These are the final results for{' '}
+                {data.game.name}.
+              </InfoTip>
+            </p>
+            <p className="muted">Rank {data.rank} · final</p>
+          </div>
+          <dl className="counters">
+            <Counter
+              label="QSOs used"
+              value={`${data.counters.consumedQsos} / ${data.game.rules.qsoAllowance}`}
+              info={`The operator's earliest counting contacts of the month, up to the allowance of ${data.game.rules.qsoAllowance}.`}
+            />
+            <Counter label="Distinct shots" value={data.counters.uniqueShots} info="Different squares the operator fired at." />
+            <Counter label="Hits" value={data.counters.hits} info="Shots that landed on a square hiding part of an enemy machine." />
+            <Counter label="Destroyed" value={data.counters.machinesDestroyed} info="Machines with every one of their squares hit." />
+          </dl>
+          <h2 className="h4">Enemy fleet</h2>
+          <ul className="fleet fleet--status">
+            {data.fleetStatus.map((m) => (
+              <li key={m.ordinal} className={`fleet__item${m.destroyed ? ' fleet__item--destroyed' : ''}`}>
+                <MachineIcon type={m.type} size={32} />
+                <span>
+                  <strong>{m.name}</strong> ({m.length}) - {m.destroyed ? 'Destroyed ✓' : 'Survived'}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {data.achievements.length ? (
+            <>
+              <h2 className="h4">Achievements</h2>
+              <ul className="badges">
+                {data.achievements.map((a) => (
+                  <li key={a} className="badge">
+                    ★ {ACHIEVEMENT_LABELS[a]}
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+          <p className="small muted">The contacts behind each shot stay private; only the squares are shown.</p>
+        </aside>
+      </div>
     </section>
   );
 }

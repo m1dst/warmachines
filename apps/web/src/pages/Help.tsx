@@ -3,7 +3,7 @@ import { Link } from '../lib/router.js';
 import { MachineIcon } from '../components/Art.js';
 import { utc } from '../lib/format.js';
 import { describeBands, describeModes } from '@war-machines/shared';
-import { NextMonthRules, RulesChangedNotice, RulesSummary, sharedHitsText } from '../components/Rules.js';
+import { NextMonthRules, RulesChangedNotice, RulesSummary, armourText, hiddenFleetText, sharedHitsText, teamHitsText } from '../components/Rules.js';
 
 /** Rules and FAQ. All numbers come from the active game's immutable rules snapshot. */
 export function Help() {
@@ -13,6 +13,7 @@ export function Help() {
   const east = r.region.west + r.region.cols * 2;
   const south = r.region.north - r.region.rows;
   const fleetCells = r.fleet.reduce((a, m) => a + m.length, 0);
+  const fleetHidden = !!r.hideFleet && r.fleet.length === 0;
   return (
     <section className="prose">
       <h1 tabIndex={-1}>Rules &amp; help</h1>
@@ -49,12 +50,18 @@ export function Help() {
         </li>
         {r.bands && r.bands !== 'all' ? <li>Only contacts on {describeBands(r)} count this month.</li> : null}
         {r.hitMode === 'shared' ? <li>{sharedHitsText()}</li> : null}
+        {r.hitMode === 'team' ? <li>{teamHitsText(r)}</li> : (r.armour ?? 1) > 1 ? <li>{armourText(r)}</li> : null}
         <li>Only the contacted station's locator (GRIDSQUARE) is used - never your own (MY_GRIDSQUARE).</li>
-        <li>Each square can be shot only once per month. Working the same square again (any band) uses allowance but scores nothing.</li>
+        <li>
+          {r.hitMode !== 'team' && (r.armour ?? 1) > 1
+            ? 'A square that is a miss, or a machine square already knocked out, cannot be shot again. Working it again (any band) uses allowance but scores nothing.'
+            : 'Each square can be shot only once per month. Working the same square again (any band) uses allowance but scores nothing.'}
+        </li>
         <li>{r.modes === 'all' ? 'Every mode counts: FT8, FT4, SSB, CW and the rest.' : `Only ${describeModes(r)} count this month; other modes don't.`}</li>
       </ul>
 
-      <h2>The enemy fleet ({fleetCells} squares)</h2>
+      <h2>The enemy fleet{fleetHidden ? '' : ` (${fleetCells} squares)`}</h2>
+      {fleetHidden ? <p>{hiddenFleetText()}</p> : null}
       <ul className="fleet">
         {r.fleet.map((m) => (
           <li key={m.type} className="fleet__item">
@@ -151,8 +158,10 @@ export function Help() {
       <p>
         {config?.clubName ?? 'The club'} stores your callsign, the minimum details of your eligible contacts (time, band, mode, worked callsign and locator) and
         hashed credentials. Your ADIF file is never stored. The leaderboard is{' '}
-        {config?.leaderboardVisibility === 'members' ? 'visible to signed-in members only' : 'public'}. You can download your data or request deletion on your
-        profile page. The optional live heatmap connects your browser to a third-party feed only while you have it switched on (see the FAQ).
+        {config?.leaderboardVisibility === 'members' ? 'visible to signed-in members only' : 'public'}. Once a month is finalised and its fleet revealed, each
+        player&apos;s board for that month (the squares they hit and missed) can be opened from the standings with the same visibility; the contacts behind the
+        shots are never shown to anyone else. You can download your data or request deletion on your profile page. The optional live heatmap connects your
+        browser to a third-party feed only while you have it switched on (see the FAQ).
       </p>
     </section>
   );

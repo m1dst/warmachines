@@ -41,6 +41,7 @@ import {
   computeGameResults,
   computePlayerResult,
   generateFleet,
+  isMonthWide,
   prepareQsos,
   rankResults,
   rulesHash,
@@ -249,9 +250,19 @@ function compute(g: GameRow, rules: GameRules, fleet: FleetMachine[], qsos: Engi
   return computePlayerResult({ qsos, rules, fleet, window: { start: g.starts_at, end: g.ends_at } });
 }
 
+/** How `game prepare` describes a month's special rules, e.g. " in team mode, armour 2 (hits per machine square)". */
+export function describeSpecialRules(rules: GameRules): string {
+  const parts: string[] = [];
+  if (rules.hitMode === 'shared') parts.push('in shared-hits (first come, first served) mode');
+  if (rules.hitMode === 'team') parts.push('in team mode');
+  if ((rules.armour ?? 1) > 1) parts.push(`armour ${rules.armour} (hits per machine square)`);
+  if (rules.hideFleet) parts.push('fleet hidden until finalised');
+  return parts.length ? ' ' + parts.join(', ') : '';
+}
+
 /**
  * Results for the given players exactly as the Worker computes them: each player on their own, or in
- * a shared-hits month (ADR-0016) the whole month across active players, with anyone else (e.g.
+ * a shared-hits (ADR-0016) or team (ADR-0021) month the whole month across active players, with anyone else (e.g.
  * suspended) scored against those claims.
  */
 async function computeMonth(
@@ -264,7 +275,7 @@ async function computeMonth(
 ): Promise<Map<number, PlayerResult>> {
   const all = [...new Set([...ids, ...qsos.keys()])];
   const out = new Map<number, PlayerResult>();
-  if (rules.hitMode !== 'shared') {
+  if (!isMonthWide(rules)) {
     for (const pid of all) out.set(pid, compute(g, rules, fleet, qsos.get(pid) ?? []));
     return out;
   }
@@ -1112,10 +1123,19 @@ async function cmdGame(ctx: Ctx, sub: string | undefined, rest: string[]): Promi
         ctx.print(`Game ${id} already exists (${gameState(existing, ctx.now)}); nothing changed.`);
         return { created: false, id };
       }
-      // --hit-mode shared|individual: this month only, without changing the default rules (ADR-0016).
+      // --hit-mode individual|shared|team, --armour N, --hide-fleet: this month only, without changing
+      // the default rules (ADR-0016, ADR-0021).
       const hitMode = ctx.args.flags['hit-mode'];
-      if (hitMode !== undefined && hitMode !== 'shared' && hitMode !== 'individual')
-        throw new CliError('INVALID_RULES', '--hit-mode must be "shared" or "individual"', EXIT.USAGE);
+      if (hitMode !== undefined && hitMode !== 'shared' && hitMode !== 'individual' && hitMode !== 'team')
+        throw new CliError('INVALID_RULES', '--hit-mode must be "individual", "shared" or "team"', EXIT.USAGE);
+      const armourFlag = ctx.args.flags.armour;
+      const armour = typeof armourFlag === 'string' ? Number(armourFlag) : undefined;
+      if (armourFlag !== undefined && !Number.isInteger(armour))
+        throw new CliError('INVALID_RULES', '--armour must be a whole number from 1 to 5, e.g. --armour 2', EXIT.USAGE);
+      const hideFleetFlag = ctx.args.flags['hide-fleet'];
+      if (typeof hideFleetFlag === 'string')
+        throw new CliError('INVALID_RULES', `--hide-fleet takes no value; put the month first, e.g. game prepare ${id} --hide-fleet`, EXIT.USAGE);
+      const hideFleet = hideFleetFlag === true;
       const defaults = await effectiveDefaultRules(ctx);
       // --modes / --bands: this month only, e.g. --bands 20m or --modes CW (same values as set-modes).
       const modesFlag = ctx.args.flags.modes;
@@ -1123,6 +1143,8 @@ async function cmdGame(ctx: Ctx, sub: string | undefined, rest: string[]): Promi
       const rules: GameRules = {
         ...defaults,
         ...(hitMode ? { hitMode } : {}),
+        ...(armour !== undefined ? { armour } : {}),
+        ...(hideFleet ? { hideFleet: true } : {}),
         ...(typeof modesFlag === 'string' ? { modes: parseModesArg(modesFlag) } : {}),
         ...(typeof bandsFlag === 'string' ? { bands: parseBandsArg(bandsFlag) } : {}),
       };
@@ -1143,7 +1165,7 @@ async function cmdGame(ctx: Ctx, sub: string | undefined, rest: string[]): Promi
       const created = after?.fleet_seed === built.seed;
       ctx.print(
         created
-          ? `✔ Game ${id} prepared${rules.hitMode === 'shared' ? ' in shared-hits (first come, first served) mode' : ''}: ${describeModes(rules)}, ${describeBands(rules)}. Rules hash ${built.hash}, fleet commitment ${built.commitment}.`
+          ? `✔ Game ${id} prepared${describeSpecialRules(rules)}: ${describeModes(rules)}, ${describeBands(rules)}. Rules hash ${built.hash}, fleet commitment ${built.commitment}.`
           : `Game ${id} was created concurrently by the Worker; nothing changed.`,
       );
       return { created, id, rulesHash: built.hash, fleetCommitment: built.commitment };
@@ -1216,7 +1238,7 @@ async function cmdGame(ctx: Ctx, sub: string | undefined, rest: string[]): Promi
       return dispute(ctx, parseGameIdArg(rest[0]), parseCallsignArg(rest[1]));
     default:
       return usage(
-        'game list|inspect <ID> [--show-fleet]|load <ID> <file> [--merge FROM=TO,...] [--dry-run]|prepare [ID] [--hit-mode shared] [--modes LIST] [--bands LIST]|regenerate <ID>|set-modes <ID> <all|MODE,...>|require-locator <ID> <yes|no>|set-bands <ID> <all|BAND,...>|finalise <ID> [--allow-early]|rebuild <ID>|verify <ID>|dispute <ID> <CALL>',
+        'game list|inspect <ID> [--show-fleet]|load <ID> <file> [--merge FROM=TO,...] [--dry-run]|prepare [ID] [--hit-mode shared|team] [--armour N] [--hide-fleet] [--modes LIST] [--bands LIST]|regenerate <ID>|set-modes <ID> <all|MODE,...>|require-locator <ID> <yes|no>|set-bands <ID> <all|BAND,...>|finalise <ID> [--allow-early]|rebuild <ID>|verify <ID>|dispute <ID> <CALL>',
       );
   }
 }
@@ -1649,7 +1671,7 @@ async function dispute(ctx: Ctx, id: string, call: string): Promise<unknown> {
   const rules = JSON.parse(g.rules_json) as GameRules;
   const [fleetRows, qsoRows, storedRows] = await ctx.db.queryMany([
     fleetSql(id),
-    rules.hitMode === 'shared' ? qsosSql(id) : qsosSql(id, p.id),
+    isMonthWide(rules) ? qsosSql(id) : qsosSql(id, p.id),
     sql`SELECT * FROM game_results WHERE game_id = ${id} AND player_id = ${p.id}`,
   ]);
   const fleet = fleetFromRows(fleetRows!);
@@ -1768,7 +1790,7 @@ Usage: npm run admin -- <group> <command> [args] [--env local|remote] [--json] [
   settings get [key] | set <key> <json|@file.json> | set-logo <file.png|.jpg|.webp> | clear-logo
   recovery issue <CALL>
   sessions revoke <CALL>
-  game list | inspect <YYYY-MM> [--show-fleet] | prepare [YYYY-MM] [--hit-mode shared|individual] [--modes FT8,CW] [--bands 20m,40m] | regenerate <YYYY-MM> | set-modes <YYYY-MM> <all|FT8,FT4,...>
+  game list | inspect <YYYY-MM> [--show-fleet] | prepare [YYYY-MM] [--hit-mode individual|shared|team] [--armour 1-5] [--hide-fleet] [--modes FT8,CW] [--bands 20m,40m] | regenerate <YYYY-MM> | set-modes <YYYY-MM> <all|FT8,FT4,...>
        require-locator <YYYY-MM> <yes|no> | set-bands <YYYY-MM> <all|20m,40m,...> (before the month starts)
        finalise <YYYY-MM> [--allow-early] | rebuild <YYYY-MM> | verify <YYYY-MM>|--all | dispute <YYYY-MM> <CALL>
        load <YYYY-MM> <club.csv|log.adi|dir> [--merge FROM=TO,...] [--dry-run]  (organiser upload on members' behalf)

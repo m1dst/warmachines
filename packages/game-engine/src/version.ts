@@ -3,4 +3,6 @@
  * would change; keep old behaviour reachable for games that recorded the old version.
  */
 export const ENGINE_VERSION = '1.0.0';
-export const RULES_VERSION = '1.3.0'; // 1.1.0: optional `modes`, `locatorRequired`; 1.2.0: `hitMode`; 1.3.0: `bands` (absent = all)
+// 1.1.0: optional `modes`, `locatorRequired`; 1.2.0: `hitMode`; 1.3.0: `bands` (absent = all);
+// 1.4.0: `hitMode` 'team', `armour`, `hideFleet` (absent = previous behaviour)
+export const RULES_VERSION = '1.4.0';
