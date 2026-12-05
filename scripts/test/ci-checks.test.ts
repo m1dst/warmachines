@@ -299,6 +299,16 @@ describe('CI workflow (ci.yml)', () => {
   });
 
   it('pins third-party actions to full commit SHAs', () => expectActionsPinned(ci));
+
+  // Worked All 018 release: a checkout that keeps its token sends it to github.com for the private
+  // radio-kit too, and npm ci can't install the kit (PR #1's first run).
+  it('every job that runs npm ci checks out without keeping credentials', () => {
+    for (const name of ['validate', 'scripts-tests', 'e2e']) {
+      const j = job(ci, name);
+      expect(j, name).toContain('npm ci');
+      expect(j, name).toMatch(/actions\/checkout@[0-9a-f]{40}[^\n]*\n\s+with:\n(?:\s+[\w-]+: [^\n]*\n|\s+#[^\n]*\n)*?\s+persist-credentials: false/);
+    }
+  });
 });
 
 describe('Deploy workflow (deploy.yml)', () => {
