@@ -360,6 +360,7 @@ export function UploadFlow({ identity, submitLabel, beforeSend, onComplete, disa
               </li>
             ))}
           </ul>
+          {outcome.results.length ? <p className="small">Your battle board plays in what is new since you last looked at it.</p> : null}
           <Link className="btn" to="/board">
             View my battle board
           </Link>

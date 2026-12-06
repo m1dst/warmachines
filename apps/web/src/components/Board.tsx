@@ -12,6 +12,7 @@ import { heatLevel } from '../lib/live-spots.js';
 import { cellBounds, cellLabel, cellSquare, columnLabel } from '@war-machines/game-engine';
 import { MachineIcon } from './Art.js';
 import { utc } from '../lib/format.js';
+import type { FreshCell } from '../lib/seen-board.js';
 
 interface GeoData {
   regionId: string;
@@ -82,6 +83,37 @@ export interface BoardProps {
   activity?: boolean;
   /** Offer the live heatmap from the PSKReporter feed (current game only, ADR-0017). */
   live?: boolean;
+  /** Squares that changed since the viewer last looked: they play in once (see seen-board.ts). */
+  fresh?: ReadonlyMap<number, FreshCell>;
+  /** Changes on every replay, so the squares in `fresh` are redrawn and play in again. */
+  freshRun?: number;
+  /** Offers a Replay button in the caption (hidden with a reduced-motion preference). */
+  onReplay?: () => void;
+}
+
+/** Once listening this long, a square whose heat rises gets a radar ping (earlier, everything is rising). */
+const PING_AFTER_MS = 2 * 60_000;
+
+/**
+ * Squares whose heat level just rose to 2 or more, each with a counter that changes on every rise so
+ * the ping element is replaced and its one-off animation plays again.
+ */
+function useHeatPings(levels: readonly number[] | null, settled: boolean): ReadonlyMap<number, number> {
+  const prev = useRef<readonly number[] | null>(null);
+  const [pings, setPings] = useState<ReadonlyMap<number, number>>(() => new Map());
+  useEffect(() => {
+    const before = prev.current;
+    prev.current = levels;
+    if (!levels || !before || before.length !== levels.length || !settled) return;
+    const rose = levels.flatMap((l, i) => (l >= 2 && l > before[i]! ? [i] : []));
+    if (!rose.length) return;
+    setPings((p) => {
+      const next = new Map(p);
+      for (const i of rose) next.set(i, (p.get(i) ?? 0) + 1);
+      return next;
+    });
+  }, [levels, settled]);
+  return pings;
 }
 
 /** What the month counts, for the live status line, or null when everything counts. */
@@ -92,7 +124,18 @@ function liveFilterText(rules: GameRules): string | null {
   return parts.length ? `${parts.join(', ')} only, as this month counts` : null;
 }
 
-export function Board({ rules, cells, caption, initialGeo = true, compact = false, activity = false, live = false }: BoardProps) {
+export function Board({
+  rules,
+  cells,
+  caption,
+  initialGeo = true,
+  compact = false,
+  activity = false,
+  live = false,
+  fresh,
+  freshRun = 0,
+  onReplay,
+}: BoardProps) {
   const { cols, rows, west, north } = rules.region;
   const geo = useGeo(rules.region.id);
   const [showGeo, setShowGeo] = useState(initialGeo);
@@ -105,6 +148,13 @@ export function Board({ rules, cells, caption, initialGeo = true, compact = fals
   const liveSquares = useMemo(() => cells.filter((c) => !c.blocked).map((c) => c.square), [cells]);
   const snap = useLiveActivity(live && liveOn, liveSquares, { modes: rules.modes ?? ['FT8'], bands: rules.bands });
   const heardIn = (square: string): number | undefined => (snap ? (snap.squares.get(square)?.stations ?? 0) : undefined);
+  // Glow only behind squares not yet targeted: on a miss, hit, destroyed or claimed square the state
+  // matters more than the activity, and the glow would muddy its colour. The count stays in the cell.
+  const heatLevels = useMemo(
+    () => (snap ? cells.map((c) => (c.state === 'unplayed' && !c.claimedBy ? heatLevel(snap.squares.get(c.square)?.stations ?? 0) : 0)) : null),
+    [snap, cells],
+  );
+  const pings = useHeatPings(heatLevels, snap?.status === 'live' && snap.since !== null && Date.now() - snap.since >= PING_AFTER_MS);
 
   const move = (e: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const r = Math.floor(index / cols);
@@ -133,18 +183,25 @@ export function Board({ rules, cells, caption, initialGeo = true, compact = fals
     <figure className={`board${compact ? ' board--compact' : ''}`}>
       <figcaption className="board__caption">
         <span>{caption}</span>
-        {geo ? (
-          <label className="toggle">
-            <input type="checkbox" checked={showGeo} onChange={(e) => setShowGeo(e.target.checked)} />
-            <span>Map layer</span>
-          </label>
-        ) : null}
-        {live ? (
-          <label className="toggle">
-            <input type="checkbox" checked={liveOn} onChange={(e) => setLiveOn(e.target.checked)} />
-            <span>Live heatmap</span>
-          </label>
-        ) : null}
+        <span className="board__controls">
+          {geo ? (
+            <label className="toggle">
+              <input type="checkbox" checked={showGeo} onChange={(e) => setShowGeo(e.target.checked)} />
+              <span>Map layer</span>
+            </label>
+          ) : null}
+          {live ? (
+            <label className="toggle">
+              <input type="checkbox" checked={liveOn} onChange={(e) => setLiveOn(e.target.checked)} />
+              <span>Live heatmap</span>
+            </label>
+          ) : null}
+          {onReplay ? (
+            <button type="button" className="board__replay" onClick={onReplay}>
+              Replay
+            </button>
+          ) : null}
+        </span>
       </figcaption>
       {snap ? <LiveStatusLine snap={snap} filterText={liveFilterText(rules)} /> : null}
       <div className="board__frame" style={{ ['--cols' as string]: cols, ['--rows' as string]: rows }}>
@@ -183,13 +240,12 @@ export function Board({ rules, cells, caption, initialGeo = true, compact = fals
               </>
             ) : null}
           </svg>
-          {snap ? (
+          {heatLevels ? (
             <div className="board__heat" aria-hidden="true">
-              {cells.map((c) => (
-                // Glow only behind squares not yet targeted: on a miss, hit, destroyed or claimed square
-                // the state matters more than the activity, and the glow would muddy its colour. The
-                // station count stays in the cell either way.
-                <span key={c.index} className={`heat--${c.state === 'unplayed' && !c.claimedBy ? heatLevel(heardIn(c.square) ?? 0) : 0}`} />
+              {cells.map((c, i) => (
+                <span key={c.index} className={`heat--${heatLevels[i]}`}>
+                  {pings.has(i) ? <i key={pings.get(i)} className="heat-ping" /> : null}
+                </span>
               ))}
             </div>
           ) : null}
@@ -203,15 +259,19 @@ export function Board({ rules, cells, caption, initialGeo = true, compact = fals
                 {Array.from({ length: cols }, (_, c) => {
                   const index = r * cols + c;
                   const cell = byIndex.get(index)!;
+                  const f = fresh?.get(index);
                   return (
                     <div role="gridcell" key={index} className="board__gridcell">
                       <button
+                        // A new key on each replay redraws the square, so its animation starts again.
+                        key={f ? `run-${freshRun}` : 'still'}
                         type="button"
                         ref={(el) => {
                           refs.current[index] = el;
                         }}
                         tabIndex={index === focus ? 0 : -1}
-                        className={`cell cell--${cell.state}${isDamaged(cell) ? ' cell--damaged' : ''}${cell.claimedBy ? ' cell--claimed' : ''}${cell.blocked ? ' cell--blocked' : ''}${selected === index ? ' cell--selected' : ''}`}
+                        className={`cell cell--${cell.state}${isDamaged(cell) ? ' cell--damaged' : ''}${cell.claimedBy ? ' cell--claimed' : ''}${cell.blocked ? ' cell--blocked' : ''}${selected === index ? ' cell--selected' : ''}${f ? ` cell--fresh cell--fresh-${f.kind}` : ''}`}
+                        style={f ? { ['--fresh-delay' as string]: `${f.delay}ms` } : undefined}
                         aria-label={cellDescription(cell, heardIn(cell.square))}
                         aria-pressed={selected === index}
                         onFocus={() => setFocus(index)}

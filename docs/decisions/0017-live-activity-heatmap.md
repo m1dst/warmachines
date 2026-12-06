@@ -39,6 +39,9 @@ by a community member rather than PSKReporter itself. Checked on 2026-11-27:
   off, or different squares or filter). A pause (page hidden) or an outage keeps the spots already
   heard, so the line instead names the gap ("paused between 14:03 and 14:05 UTC while the page was
   hidden") and when the picture is complete again, until the gap is older than 15 minutes.
+- The glow fades between levels rather than jumping, and a square whose level rises to 2 or more gives
+  one radar ping. Pings start only after two minutes of listening, when the window has stopped filling
+  everywhere at once; drops never ping. Both are off with a reduced-motion preference.
 - When the month counts only some bands or modes, spots outside them are ignored (one band is also
   narrowed in the subscription itself), so the heat matches what can score. Beacon (one-way) modes
   (WSPR, FST4W, PI4, OPERA) are always ignored: those stations cannot be worked.

@@ -10,6 +10,7 @@ import { NextMonthRules, RulesChangedNotice, RulesSummary } from '../components/
 import { MachineIcon } from '../components/Art.js';
 import { ColumnHeader, Explained, InfoTip } from '../components/InfoTip.js';
 import { UploadFlow } from '../features/upload/UploadFlow.js';
+import { freshSince, freshSummary, useFreshSince, type FreshSince } from '../lib/seen-board.js';
 
 function useFetch<T>(path: string | null, deps: unknown[] = []): { data: T | null; error: unknown; loading: boolean; reload: () => void } {
   const [data, setData] = useState<T | null>(null);
@@ -101,6 +102,14 @@ export function MyBoard() {
   const { data, error, loading } = useFetch<PlayerGameState>(principal && gameId ? `/me/games/${gameId}` : null);
   // Hidden-fleet months (ADR-0021): the server sends no fleet until the month is final.
   const fleetHidden = !!data?.game.rules.hideFleet && data.game.rules.fleet.length === 0;
+  const fresh = useFreshSince(principal?.callsign ?? '', principal ? (data?.game.id ?? null) : null, data?.cells ?? null, data?.fleetStatus ?? null);
+  const freshText = fresh ? freshSummary(fresh) : null;
+  // A replay asked for by the player: the whole board, or just what was new. It belongs to the board
+  // it was made from, so a reload of the data drops it.
+  const [replay, setReplay] = useState<{ fresh: FreshSince; cells: unknown; run: number } | null>(null);
+  const shown = replay && replay.cells === data?.cells ? replay : null;
+  const play = (f: FreshSince) => data && setReplay((r) => ({ fresh: f, cells: data.cells, run: (r?.run ?? 0) + 1 }));
+  const activeFresh = shown?.fresh ?? fresh;
   if (!principal) return <RequireSignIn next="/board" />;
   return (
     <section>
@@ -122,6 +131,14 @@ export function MyBoard() {
       {loading && !data ? <Loading what="your board" /> : null}
       {error ? <ErrorNote error={error} /> : null}
       {data ? <RulesChangedNotice game={data.game} /> : null}
+      {freshText ? (
+        <p className="notice notice--ok" role="status">
+          {freshText}{' '}
+          <button type="button" className="linkbtn board__replay-link" onClick={() => fresh && play(fresh)}>
+            Show again
+          </button>
+        </p>
+      ) : null}
       {data ? (
         <div className="boardpage">
           <div className="boardpage__main">
@@ -131,6 +148,9 @@ export function MyBoard() {
               caption={`${principal.callsign} · ${data.game.name}`}
               activity={!!config?.activityEnabled && data.game.id === config.currentGameId}
               live={!!config?.liveActivityEnabled && data.game.id === config.currentGameId}
+              fresh={activeFresh?.cells}
+              freshRun={shown?.run ?? 0}
+              onReplay={() => play(freshSince(null, data.cells, data.fleetStatus))}
             />
             <Legend shared={data.game.rules.hitMode === 'shared' || data.game.rules.hitMode === 'team'} armour={data.game.rules.armour} />
             <RulesSummary game={data.game} />
@@ -243,14 +263,25 @@ export function MyBoard() {
               </p>
             ) : null}
             <ul className="fleet fleet--status">
-              {data.fleetStatus.map((m) => (
-                <li key={m.ordinal} className={`fleet__item${m.destroyed ? ' fleet__item--destroyed' : ''}`}>
-                  <MachineIcon type={m.type} size={32} />
-                  <span>
-                    <strong>{m.name}</strong> ({m.length}) - {m.destroyed ? 'Destroyed ✓' : 'Hidden'}
-                  </span>
-                </li>
-              ))}
+              {data.fleetStatus.map((m) => {
+                const stampAt = activeFresh?.machines.get(m.ordinal);
+                return (
+                  <li
+                    key={stampAt !== undefined ? `${m.ordinal}-run-${shown?.run ?? 0}` : m.ordinal}
+                    className={`fleet__item${m.destroyed ? ' fleet__item--destroyed' : ''}${stampAt !== undefined ? ' fleet__item--fresh' : ''}`}
+                    style={stampAt !== undefined ? { ['--fresh-delay' as string]: `${stampAt}ms` } : undefined}
+                  >
+                    <MachineIcon type={m.type} size={32} />
+                    <span>
+                      <strong>{m.name}</strong>
+                      {/* One flex row, as before: the stamp is a span inside it. */}
+                      <span>
+                        ({m.length}) - {m.destroyed ? <span className="fleet__stamp">Destroyed ✓</span> : 'Hidden'}
+                      </span>
+                    </span>
+                  </li>
+                );
+              })}
             </ul>
             {data.achievements.length ? (
               <>
