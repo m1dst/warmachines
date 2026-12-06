@@ -35,7 +35,10 @@ by a community member rather than PSKReporter itself. Checked on 2026-11-27:
   the count written in the corner of the square and in its accessible name, so heat is never shown by
   colour alone. A key and a status line ("Live: N stations ... in the last 15 minutes", connecting,
   retrying, paused) sit with the board. The window starts empty, so the status line says how long it
-  has been listening while it fills.
+  has been listening while it fills. The start time holds until the feed restarts (reload, switched
+  off, or different squares or filter). A pause (page hidden) or an outage keeps the spots already
+  heard, so the line instead names the gap ("paused between 14:03 and 14:05 UTC while the page was
+  hidden") and when the picture is complete again, until the gap is older than 15 minutes.
 - When the month counts only some bands or modes, spots outside them are ignored (one band is also
   narrowed in the subscription itself), so the heat matches what can score. Beacon (one-way) modes
   (WSPR, FST4W, PI4, OPERA) are always ignored: those stations cannot be worked.

@@ -241,11 +241,22 @@ export type LiveStatus = 'off' | 'connecting' | 'live' | 'retrying' | 'paused';
 
 export interface LiveSnapshot {
   status: LiveStatus;
-  /** When the current run of listening started (ms), or null. */
+  /** When listening started (ms), or null. Kept across pauses; reset when the feed restarts. */
   since: number | null;
+  /**
+   * The most recent stretch with nothing heard (page hidden, or the feed unreachable) once listening
+   * has resumed. Overlapping gaps inside one window merge, so `from` is the earliest still relevant.
+   */
+  gap: LiveGap | null;
   /** When the next reconnect is due (ms), while retrying. */
   retryAt: number | null;
   squares: Map<string, SquareLive>;
+}
+
+export interface LiveGap {
+  from: number;
+  to: number;
+  reason: 'hidden' | 'dropped';
 }
 
 type SocketCtor = new (url: string, protocols?: string | string[]) => WebSocket;
@@ -271,7 +282,9 @@ export class LiveFeed {
   private pinger: ReturnType<typeof setInterval> | null = null;
   private lastTraffic = 0;
   private listeners = new Set<() => void>();
-  private snapshot: LiveSnapshot = { status: 'off', since: null, retryAt: null, squares: new Map() };
+  private snapshot: LiveSnapshot = { status: 'off', since: null, gap: null, retryAt: null, squares: new Map() };
+  /** When listening last stopped while wanted, and why; null while listening. */
+  private lost: { at: number; reason: LiveGap['reason'] } | null = null;
   private refresher: ReturnType<typeof setInterval> | null = null;
 
   constructor(
@@ -300,7 +313,8 @@ export class LiveFeed {
       this.window.clear();
       this.close();
       this.failures = 0;
-      this.publish({ status: 'connecting', since: null, retryAt: null });
+      this.lost = null;
+      this.publish({ status: 'connecting', since: null, gap: null, retryAt: null });
       this.open();
     } else if (!this.socket && !this.hidden && this.snapshot.status !== 'retrying') this.open();
     if (!this.refresher) this.refresher = setInterval(() => this.publish({}), 2_000);
@@ -319,10 +333,11 @@ export class LiveFeed {
     this.hidden = hidden;
     if (!this.wanted) return;
     if (hidden) {
+      this.markLost('hidden');
       this.close();
       this.publish({ status: 'paused', retryAt: null });
     } else {
-      this.publish({ status: 'connecting', since: null });
+      this.publish({ status: 'connecting' });
       this.open();
     }
   }
@@ -337,9 +352,10 @@ export class LiveFeed {
     this.key = '';
     this.close();
     this.window.clear();
+    this.lost = null;
     if (this.refresher) clearInterval(this.refresher);
     this.refresher = null;
-    this.publish({ status: 'off', since: null, retryAt: null });
+    this.publish({ status: 'off', since: null, gap: null, retryAt: null });
   }
 
   private later(fn: () => void, ms: number): void {
@@ -396,7 +412,7 @@ export class LiveFeed {
             return;
           }
           this.failures = 0;
-          this.publish({ status: 'live', since: this.snapshot.since ?? this.now(), retryAt: null });
+          this.publish({ status: 'live', since: this.snapshot.since ?? this.now(), gap: this.resumedGap(), retryAt: null });
         } else if (p.type === 3) {
           const msg = decodePublish(p);
           const spot = msg ? parseSpot(msg.payload, this.squareSet, this.filter, this.now()) : null;
@@ -414,8 +430,26 @@ export class LiveFeed {
     };
   }
 
+  /** Notes when listening stopped, if it was live (a later stop inside the same gap keeps the start). */
+  private markLost(reason: LiveGap['reason']): void {
+    if (this.snapshot.status === 'live') this.lost = { at: this.now(), reason };
+    else if (this.lost) this.lost.reason = reason;
+  }
+
+  /** The gap to show once live again: the one just ended, merged with an earlier one still in the window. */
+  private resumedGap(): LiveGap | null {
+    const prev = this.snapshot.gap;
+    const now = this.now();
+    const lost = this.lost;
+    this.lost = null;
+    if (!lost) return prev;
+    const from = prev && now - prev.to < LIVE_WINDOW_MS ? prev.from : lost.at;
+    return { from, to: now, reason: lost.reason };
+  }
+
   private retry(): void {
     if (!this.wanted || this.hidden) return;
+    this.markLost('dropped');
     this.failures++;
     const delay = Math.min(RETRY_MAX_MS, RETRY_MIN_MS * 2 ** Math.min(this.failures - 1, 6));
     this.publish({ status: 'retrying', retryAt: this.now() + delay });

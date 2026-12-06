@@ -13,6 +13,7 @@ import {
   parseSpot,
   type Spot,
 } from './live-spots.js';
+import { listeningNote } from '../components/LiveActivity.js';
 
 const enc = new TextEncoder();
 
@@ -212,6 +213,61 @@ describe('LiveFeed', () => {
     feed.stop();
   });
 
+  it('keeps the listening start across a hidden tab and reports the gap', () => {
+    vi.useFakeTimers();
+    let clock = NOW;
+    const feed = new LiveFeed('wss://example.test/mqtt', FakeSocket as unknown as typeof WebSocket, () => clock);
+    const connack = () => {
+      FakeSocket.last!.open();
+      FakeSocket.last!.receive(new Uint8Array([0x20, 2, 0, 0]));
+    };
+    feed.attach(['JO31'], {});
+    connack();
+    FakeSocket.last!.receive(publishPacket('x', spotJson()));
+    clock = NOW + 60_000;
+    feed.setHidden(true);
+    clock = NOW + 3 * 60_000;
+    feed.setHidden(false);
+    expect(feed.getSnapshot()).toMatchObject({ status: 'connecting', since: NOW });
+    connack();
+    const snap = feed.getSnapshot();
+    expect(snap).toMatchObject({ status: 'live', since: NOW, gap: { from: NOW + 60_000, to: NOW + 3 * 60_000, reason: 'hidden' } });
+    // Spots heard before the pause are still counted.
+    expect(snap.squares.get('JO31')).toMatchObject({ stations: 1 });
+
+    // A second pause inside the same window widens the gap rather than replacing it.
+    clock = NOW + 5 * 60_000;
+    feed.setHidden(true);
+    clock = NOW + 6 * 60_000;
+    feed.setHidden(false);
+    connack();
+    expect(feed.getSnapshot().gap).toEqual({ from: NOW + 60_000, to: NOW + 6 * 60_000, reason: 'hidden' });
+
+    // Changing the squares restarts the feed: a new start time and no gap.
+    clock = NOW + 7 * 60_000;
+    feed.attach(['JO32'], {});
+    connack();
+    expect(feed.getSnapshot()).toMatchObject({ since: NOW + 7 * 60_000, gap: null });
+    feed.stop();
+  });
+
+  it('records a gap when a live connection drops and comes back', () => {
+    vi.useFakeTimers();
+    let clock = NOW;
+    const feed = new LiveFeed('wss://example.test/mqtt', FakeSocket as unknown as typeof WebSocket, () => clock);
+    feed.attach(['JO31'], {});
+    FakeSocket.last!.open();
+    FakeSocket.last!.receive(new Uint8Array([0x20, 2, 0, 0]));
+    clock = NOW + 60_000;
+    FakeSocket.last!.onclose?.();
+    clock = NOW + 65_000;
+    vi.advanceTimersByTime(5_000);
+    FakeSocket.last!.open();
+    FakeSocket.last!.receive(new Uint8Array([0x20, 2, 0, 0]));
+    expect(feed.getSnapshot()).toMatchObject({ since: NOW, gap: { from: NOW + 60_000, to: NOW + 65_000, reason: 'dropped' } });
+    feed.stop();
+  });
+
   it('treats a refused CONNACK as a failure', () => {
     vi.useFakeTimers();
     const feed = new LiveFeed('wss://example.test/mqtt', FakeSocket as unknown as typeof WebSocket, () => NOW);
@@ -220,5 +276,25 @@ describe('LiveFeed', () => {
     FakeSocket.last!.receive(new Uint8Array([0x20, 2, 0, 5]));
     expect(feed.getSnapshot().status).toBe('retrying');
     feed.stop();
+  });
+});
+
+describe('listeningNote', () => {
+  const min = 60_000;
+  it('says how long it has been listening while the window fills', () => {
+    expect(listeningNote({ since: NOW, gap: null }, NOW + 5 * min)).toBe(' Listening since 2026-11-27 20:00 UTC, so the picture fills in over 15 minutes.');
+    expect(listeningNote({ since: NOW, gap: null }, NOW + 15 * min)).toBe('');
+    expect(listeningNote({ since: null, gap: null }, NOW)).toBe('');
+  });
+
+  it('keeps the original start and names a gap until it ages out', () => {
+    const snap = { since: NOW, gap: { from: NOW + min, to: NOW + 3 * min, reason: 'hidden' as const } };
+    expect(listeningNote(snap, NOW + 4 * min)).toBe(
+      ' Listening since 2026-11-27 20:00 UTC, but paused between 20:01 and 20:03 UTC while the page was hidden, so the picture is incomplete until 20:18 UTC.',
+    );
+    expect(listeningNote(snap, NOW + 18 * min)).toBe('');
+    expect(listeningNote({ ...snap, gap: { ...snap.gap, reason: 'dropped' } }, NOW + 4 * min)).toContain(
+      'but the feed was unreachable between 20:01 and 20:03 UTC',
+    );
   });
 });

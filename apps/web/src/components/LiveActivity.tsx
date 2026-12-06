@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import {
   HEAT_LEVELS,
+  LIVE_WINDOW_MS,
   liveActivityPreferred,
   liveFeed,
   setLiveActivityPreferred,
@@ -55,12 +56,11 @@ export function LiveStatusLine({ snap, filterText }: { snap: LiveSnapshot; filte
   if (snap.status === 'live') {
     let stations = 0;
     for (const s of snap.squares.values()) stations += s.stations;
-    const filling = snap.since !== null && now - snap.since < 15 * 60_000;
     text =
       `Live: ${stations} station${stations === 1 ? '' : 's'} heard transmitting from ${snap.squares.size} square${snap.squares.size === 1 ? '' : 's'} in the last 15 minutes` +
       (filterText ? ` (${filterText})` : '') +
       '.' +
-      (filling && snap.since !== null ? ` Listening since ${utc(new Date(snap.since).toISOString())}, so the picture fills in over 15 minutes.` : '');
+      listeningNote(snap, now);
   } else if (snap.status === 'connecting') text = 'Connecting to the live PSKReporter feed…';
   else if (snap.status === 'paused') text = 'Live feed paused while this page is hidden.';
   else if (snap.status === 'retrying') {
@@ -72,6 +72,25 @@ export function LiveStatusLine({ snap, filterText }: { snap: LiveSnapshot; filte
       <span className={`live-dot live-dot--${snap.status}`} aria-hidden="true" /> {text}
     </p>
   );
+}
+
+const hhmm = (ms: number) => new Date(ms).toISOString().slice(11, 16);
+
+/**
+ * While the 15-minute window is not yet a full picture, says why: listening started recently, or
+ * there was a gap (page hidden, feed unreachable) that has not yet aged out. Empty otherwise.
+ */
+export function listeningNote(snap: Pick<LiveSnapshot, 'since' | 'gap'>, now: number): string {
+  if (snap.since === null) return '';
+  const since = `Listening since ${utc(new Date(snap.since).toISOString())}`;
+  const { gap } = snap;
+  if (gap && now - gap.to < LIVE_WINDOW_MS) {
+    const span = `between ${hhmm(gap.from)} and ${hhmm(gap.to)} UTC`;
+    const what = gap.reason === 'hidden' ? `paused ${span} while the page was hidden` : `the feed was unreachable ${span}`;
+    return ` ${since}, but ${what}, so the picture is incomplete until ${hhmm(gap.to + LIVE_WINDOW_MS)} UTC.`;
+  }
+  if (now - snap.since < LIVE_WINDOW_MS) return ` ${since}, so the picture fills in over 15 minutes.`;
+  return '';
 }
 
 export function HeatLegend() {
