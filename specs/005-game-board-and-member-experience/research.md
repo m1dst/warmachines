@@ -39,12 +39,13 @@ Related ADRs: [`0010-svg-geographic-rendering`](../../docs/decisions/0010-svg-ge
 | State | Shape | Text | Colour token |
 |---|---|---|---|
 | unplayed | none (empty square) | "Unplayed" | `--cell-unplayed` |
-| miss | hollow ring ○ | "Miss" | `--cell-miss` |
-| hit | diagonal cross ✕ | "Hit" | `--cell-hit` |
+| miss | thin diagonal cross ✕ | "Miss" | `--cell-miss` |
+| hit | explosion burst (12-point star, pale core) | "Hit" | `--cell-hit` |
 | destroyed | filled square ■ + cross + machine silhouette | "Destroyed" | `--cell-destroyed` |
 | blocked marker | diagonal hatching + ⊘ corner badge | "Blocked (no machines)" | `--cell-blocked` |
 
 - **Rationale**: Each indication differs in shape (SC-505) and has a text label (FR-512). Hatching combines with any state.
+- **Update 2026-12-06 (user choice)**: hits changed from a cross to an explosion burst and misses from a ring to a thin cross, picked from a side-by-side comparison. Damage dots on armoured squares were enlarged (9px desktop, 7px phone, 6px compact board and legend) and empty dots given a dark fill; on a damaged square the burst is drawn smaller and lower to leave room for them.
 
 ## R7 — Upload pipeline in the browser
 

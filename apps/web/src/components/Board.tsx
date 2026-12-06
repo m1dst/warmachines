@@ -327,18 +327,24 @@ function isDamaged(c: BoardCell): boolean {
   return c.state === 'hit' && c.damage !== undefined && c.damage.hits < c.damage.needed;
 }
 
+/** 12-point explosion burst with uneven spikes, centred in a 20x20 box. */
+const BURST =
+  'M10 0.4L11.1 5.9L13.7 3.6L13 7L17.8 5.5L14.1 8.9L17.8 10L14.1 11.1L18.5 14.9L13 13L13.6 16.2L11.1 14.1L10 19.2L8.9 14.1L6 16.9L7 13L1.7 14.8L5.9 11.1L2.6 10L5.9 8.9L2.2 5.5L7 7L6.2 3.4L8.9 5.9Z';
+
 function CellSymbol({ cell }: { cell: BoardCell }) {
   if (cell.state === 'destroyed') return <MachineIcon type={cell.machineType ?? 'tank'} size={22} />;
+  // Hit: an explosion burst with a pale core. Miss: a thin X. Shapes differ, not just colours.
   if (cell.state === 'hit')
     return (
-      <svg viewBox="0 0 20 20" aria-hidden="true" className="sym">
-        <path d="M4 4l12 12M16 4L4 16" />
+      <svg viewBox="0 0 20 20" aria-hidden="true" className="sym sym--burst">
+        <path d={BURST} fill="currentColor" stroke="none" />
+        <circle cx="10" cy="10" r="2.6" fill="#fff3c4" stroke="none" />
       </svg>
     );
   if (cell.state === 'miss')
     return (
-      <svg viewBox="0 0 20 20" aria-hidden="true" className="sym">
-        <circle cx="10" cy="10" r="4.5" />
+      <svg viewBox="0 0 20 20" aria-hidden="true" className="sym sym--miss">
+        <path d="M5.5 5.5l9 9M14.5 5.5l-9 9" />
       </svg>
     );
   return null;

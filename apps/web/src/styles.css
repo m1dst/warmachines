@@ -720,28 +720,37 @@ input[aria-invalid='true'] {
   left: 50%;
   transform: translateX(-50%);
   display: flex;
-  gap: 2px;
+  gap: 3px;
   pointer-events: none;
 }
+/* Hollow dots get a dark fill so "still needed" reads clearly against the striped square. */
 .cell__pip {
-  width: 6px;
-  height: 6px;
-  border: 1px solid var(--c-amber);
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--c-amber);
   border-radius: 50%;
-  box-shadow: 0 0 2px #000;
+  background: rgba(0, 0, 0, 0.55);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.7);
 }
 .cell__pip--on {
   background: var(--c-amber);
 }
+/* Make room for the larger dots: a smaller burst, nudged down. */
+.cell--damaged > .sym {
+  width: 50%;
+  height: 50%;
+  transform: translateY(22%);
+}
 .board--compact .cell__damage,
 .legend__swatch .cell__damage {
   top: 2px;
-  gap: 1px;
+  gap: 2px;
 }
 .board--compact .cell__pip,
 .legend__swatch .cell__pip {
-  width: 4px;
-  height: 4px;
+  width: 6px;
+  height: 6px;
+  border-width: 1px;
 }
 /* The legend swatch is smaller than a board square: keep the dots clear of its symbol. */
 .legend__swatch .cell__damage {
@@ -750,11 +759,12 @@ input[aria-invalid='true'] {
 @media (max-width: 560px) {
   .cell__damage {
     top: 2px;
-    gap: 1px;
+    gap: 2px;
   }
   .cell__pip {
-    width: 4px;
-    height: 4px;
+    width: 7px;
+    height: 7px;
+    border-width: 1px;
   }
 }
 /* Shared-hits and team months: a square another player hit. The dashed outline tells it apart without colour. */
@@ -781,6 +791,9 @@ input[aria-invalid='true'] {
   stroke: currentColor;
   stroke-width: 3;
   stroke-linecap: round;
+}
+.sym--miss {
+  stroke-width: 2.3;
 }
 /* ---- Live heatmap (ADR-0017): a glow under the cells, plus a station count in each cell so the
    heat is never shown by colour alone. Green -> yellow -> orange -> red; the middle level is lemon,
