@@ -42,6 +42,9 @@ Each club runs its **own independent installation** in its own Cloudflare accoun
 - **Find someone to work.** An optional live heatmap shows, square by square, how many stations
   have been heard transmitting in the last 15 minutes, from the [PSKReporter](https://pskreporter.info/)
   live feed, with the callsigns in each square's details.
+- **The end of the month is marked.** A stamp when you destroy the whole fleet, a counter as your
+  contacts run out, a countdown while uploads are still open, and once results are final: the
+  machines you never found, a debrief of your month, a podium and the month in numbers.
 - **Verifiable.** When a month is finalised the fleet and its seed are revealed so anyone can
   recompute the layout and check it against the commitment published at the start.
 

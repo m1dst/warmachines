@@ -29,6 +29,12 @@
   --c-focus: #ffd75e;
   --c-radar-rgb: 94, 230, 140;
   --c-radar-ink: #a8f5c4;
+  /* Dispatch paper for the end-of-month debrief (spec 014): field-message buff with dark ink and a
+     deep red stamp, so the card reads as paper while every text pair stays AA. */
+  --c-paper: #e6dec2;
+  --c-paper-ink: #1f2023;
+  --c-paper-muted: #4b4a40;
+  --c-paper-stamp: #9b2318;
   /* Board and logo */
   --c-scope: #101215;
   --c-sea: #161d22;
@@ -1629,6 +1635,458 @@ details summary {
   }
   * {
     scroll-behavior: auto !important;
+  }
+}
+
+/* ---- End-of-game moments (spec 014) ----
+   Stamps, a radar sweep, dispatch paper, a shell casing and podium steps. Only elements with a
+   "--play" class animate; at rest (seen before, or reduced motion) everything is simply shown.
+   Every animation here is switched off under prefers-reduced-motion at the end of this block. */
+.moment {
+  position: relative;
+  margin: 12px 0;
+}
+.moment__text {
+  margin: 6px 0 0;
+}
+.moment__skip {
+  margin-top: 8px;
+  padding: 4px 12px;
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius);
+  background: var(--c-panel2);
+  color: var(--c-text);
+  font: 600 0.85rem var(--font-body);
+  cursor: pointer;
+}
+.moment__skip:hover {
+  border-color: var(--c-accent);
+}
+.moment__skip:focus-visible,
+.moment__again:focus-visible {
+  outline: 2px solid var(--c-focus);
+  outline-offset: 2px;
+}
+.moment__again {
+  margin-left: 8px;
+}
+
+/* Stencilled rubber stamp */
+.stamp {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 92%;
+  padding: 0.25em 0.7em 0.3em;
+  border: 3px solid currentColor;
+  border-radius: 6px;
+  background: rgba(20, 22, 25, 0.78);
+  font-family: var(--font-display);
+  font-size: clamp(1rem, 4.4vw, 1.7rem);
+  line-height: 1.1;
+  letter-spacing: 0.06em;
+  text-align: center;
+  text-transform: uppercase;
+  transform: rotate(-6deg);
+  overflow-wrap: anywhere;
+}
+.stamp--red {
+  color: var(--c-red);
+}
+.stamp--amber {
+  color: var(--c-amber);
+}
+.stamp--olive {
+  color: var(--c-accent);
+}
+.stamp__sub {
+  margin-top: 2px;
+  font: 700 0.55em var(--font-mono);
+  letter-spacing: 0;
+}
+.stamp--play {
+  animation: moment-stamp 0.45s cubic-bezier(0.3, 1.4, 0.5, 1) var(--stamp-delay, 0ms) both;
+}
+@keyframes moment-stamp {
+  0% {
+    opacity: 0;
+    transform: scale(2.4) rotate(-14deg);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(0.94) rotate(-4deg);
+  }
+  100% {
+    transform: rotate(-6deg);
+  }
+}
+
+/* Over the board: outlines of machines never found, dimming, the stamp and the sweep */
+.board--dim .cell--unplayed {
+  opacity: 0.45;
+  filter: grayscale(0.6);
+}
+.board__outlines {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.board__outline {
+  fill: rgba(242, 177, 52, 0.12);
+  stroke: var(--c-amber);
+  stroke-width: 2.5;
+  stroke-dasharray: 6 4;
+}
+.board__outlines--play .board__outline {
+  animation: moment-outline 0.7s ease-out var(--outline-delay, 0ms) both;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@keyframes moment-outline {
+  from {
+    opacity: 0;
+    transform: scale(1.25);
+  }
+}
+.board__stamp {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  overflow: hidden;
+}
+.board__stamp > * {
+  grid-area: 1 / 1;
+}
+.radar-sweep {
+  width: 140%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, rgba(var(--c-radar-rgb), 0.38), rgba(var(--c-radar-rgb), 0) 22%, rgba(var(--c-radar-rgb), 0) 100%);
+  opacity: 0;
+}
+.radar-sweep--play {
+  animation: moment-sweep 1.6s linear both;
+}
+@keyframes moment-sweep {
+  0% {
+    opacity: 1;
+    transform: rotate(0deg);
+  }
+  90% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(360deg);
+  }
+}
+.badge--stamp-play {
+  animation: moment-stamp-small 0.45s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+}
+@keyframes moment-stamp-small {
+  0% {
+    opacity: 0;
+    transform: scale(2) rotate(-10deg);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(0.95);
+  }
+}
+
+/* Debrief: a field dispatch on buff paper */
+.dispatch {
+  position: relative;
+  margin: 16px 0;
+  padding: 16px 18px 14px;
+  border-radius: 4px;
+  background: var(--c-paper);
+  color: var(--c-paper-ink);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+.dispatch__head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+  margin: 0 0 10px;
+  padding-bottom: 8px;
+  border-bottom: 2px dashed var(--c-paper-muted);
+  font: 700 1rem var(--font-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.dispatch__head .stamp {
+  color: var(--c-paper-stamp);
+  background: transparent;
+  font-size: 1rem;
+}
+.dispatch dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px 16px;
+  margin: 0;
+}
+.dispatch dt {
+  color: var(--c-paper-muted);
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.dispatch dd {
+  margin: 0;
+  font: 700 1.05rem var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.dispatch__wide {
+  grid-column: 1 / -1;
+}
+.dispatch--play {
+  animation: moment-dispatch 0.6s ease-out both;
+}
+@keyframes moment-dispatch {
+  from {
+    opacity: 0;
+    transform: translateY(18px) rotate(-1.5deg);
+  }
+}
+
+/* Honour roll, month in numbers, next battle and verification */
+.honour,
+.numbers,
+.nextbattle,
+.verify {
+  margin: 16px 0;
+  padding: 12px 16px;
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius);
+  background: var(--c-panel);
+}
+.honour__calls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+  font: 700 0.95rem var(--font-mono);
+}
+.numbers dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px 16px;
+  margin: 0;
+}
+.numbers dt {
+  color: var(--c-muted);
+  font-size: 0.85rem;
+}
+.numbers dd {
+  margin: 0;
+  font: 700 1.05rem var(--font-mono);
+}
+.verify {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.verify__seal {
+  flex: none;
+  width: 44px;
+  height: 34px;
+  color: var(--c-accent);
+}
+.verify--failed {
+  border-color: var(--c-red);
+}
+.verify--failed .verify__seal {
+  color: var(--c-red);
+}
+.verify__flap {
+  transform-box: fill-box;
+  transform-origin: top;
+}
+.verify--play .verify__flap {
+  animation: moment-flap 0.8s ease-in-out both;
+}
+@keyframes moment-flap {
+  from {
+    transform: scaleY(1);
+  }
+  to {
+    transform: scaleY(-1);
+  }
+}
+
+/* Ammunition: contacts used out of the allowance */
+.ammo {
+  margin-top: 10px;
+}
+.ammo__label {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.85rem;
+  color: var(--c-muted);
+}
+.ammo__count {
+  color: var(--c-text);
+  font: 700 0.95rem var(--font-mono);
+}
+.ammo__bar {
+  height: 8px;
+  margin-top: 4px;
+  border: 1px solid var(--c-line);
+  border-radius: 4px;
+  background: var(--c-input);
+  overflow: hidden;
+}
+.ammo__fill {
+  height: 100%;
+  background: var(--c-accent);
+  transform-origin: left;
+}
+.ammo--spent .ammo__fill {
+  background: var(--c-amber);
+}
+.ammo__casing {
+  width: 18px;
+  height: 28px;
+  margin-right: 8px;
+  vertical-align: middle;
+  color: var(--c-amber);
+}
+.ammo--play .ammo__fill {
+  animation: moment-ammo var(--ammo-ms, 1500ms) ease-out both;
+}
+@keyframes moment-ammo {
+  from {
+    transform: scaleX(var(--ammo-from, 0));
+  }
+}
+
+/* Cease fire: a mission clock while uploads are still open */
+.ceasefire {
+  border-left-color: var(--c-amber);
+}
+.ceasefire__title {
+  margin: 0 0 4px;
+  font-family: var(--font-display);
+  letter-spacing: 0.06em;
+  color: var(--c-amber);
+}
+.ceasefire__clock {
+  display: inline-block;
+  padding: 1px 8px;
+  border: 1px solid var(--c-amber);
+  border-radius: 4px;
+  background: var(--c-input);
+  font: 700 1rem var(--font-mono);
+  color: var(--c-amber);
+}
+
+/* Final standings podium: third, second, first rise in turn */
+.podium {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+  justify-content: center;
+  margin: 16px 0;
+  padding: 0;
+  list-style: none;
+}
+.podium__step {
+  flex: 1 1 0;
+  max-width: 200px;
+  padding: 10px 8px;
+  border: 1px solid var(--c-line);
+  border-bottom: 0;
+  border-radius: var(--radius) var(--radius) 0 0;
+  background: var(--c-panel2);
+  text-align: center;
+}
+.podium__step--1 {
+  order: 2;
+  min-height: 150px;
+  border-color: var(--c-amber);
+}
+.podium__step--2 {
+  order: 1;
+  min-height: 115px;
+}
+.podium__step--3 {
+  order: 3;
+  min-height: 90px;
+}
+.podium__place {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 1.4rem;
+  color: var(--c-accent);
+}
+.podium__calls {
+  display: block;
+  font: 700 0.95rem var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.podium__points {
+  display: block;
+  font-size: 0.85rem;
+  color: var(--c-muted);
+}
+.podium__step .stamp {
+  margin-top: 6px;
+  font-size: 0.95rem;
+}
+.podium--play .podium__step {
+  animation: moment-rise 0.6s ease-out var(--rise-delay, 0ms) both;
+}
+.podium--play .podium__step .stamp {
+  animation: moment-stamp 0.45s cubic-bezier(0.3, 1.4, 0.5, 1) var(--stamp-delay, 0ms) both;
+}
+@keyframes moment-rise {
+  from {
+    opacity: 0;
+    transform: translateY(40px);
+  }
+}
+@media (max-width: 480px) {
+  .podium {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .podium__step,
+  .podium__step--1,
+  .podium__step--2,
+  .podium__step--3 {
+    order: 0;
+    min-height: 0;
+    max-width: none;
+    border-bottom: 1px solid var(--c-line);
+    border-radius: var(--radius);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stamp--play,
+  .board__outlines--play .board__outline,
+  .radar-sweep--play,
+  .badge--stamp-play,
+  .dispatch--play,
+  .verify--play .verify__flap,
+  .ammo--play .ammo__fill,
+  .podium--play .podium__step,
+  .podium--play .podium__step .stamp {
+    animation: none;
+  }
+  .radar-sweep {
+    display: none;
   }
 }
 

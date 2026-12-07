@@ -8,6 +8,7 @@ import { ENGINE_VERSION, RULES_VERSION, computeFleetCommitment, generateFleet, r
 import { auditStatement } from '../auth/guards.js';
 import type { RequestContext } from '../http/router.js';
 import { loadSettings } from './settings.js';
+import { summaryStatements } from './summary.js';
 
 export interface GameRow {
   id: string;
@@ -76,6 +77,7 @@ export function toDetail(g: GameRow, now: number, rulesChanges: RulesChange[] = 
     rulesHash: secret ? null : g.rules_hash,
     engineVersion: g.engine_version,
     fleetCommitment: g.fleet_commitment,
+    committedAt: isoUtc(g.created_at),
     rulesChanges,
   };
 }
@@ -196,7 +198,7 @@ export async function maybeFinalise(db: D1Database, g: GameRow, now: number): Pr
   if (g.finalised_at !== null || now < g.submission_closes_at) return g;
   const { results } = await db
     .prepare(
-      `SELECT r.player_id, p.callsign, r.score, r.machines_destroyed, r.hits, r.qsos_to_final_score, r.last_scoring_at
+      `SELECT r.player_id, p.callsign, r.score, r.machines_destroyed, r.hits, r.qsos_to_final_score, r.last_scoring_at, r.shots_json
          FROM game_results r JOIN players p ON p.id = r.player_id
         WHERE r.game_id = ?1 AND r.eligible_qsos > 0 AND p.status = 'active'`,
     )
@@ -209,6 +211,7 @@ export async function maybeFinalise(db: D1Database, g: GameRow, now: number): Pr
       hits: number;
       qsos_to_final_score: number | null;
       last_scoring_at: number | null;
+      shots_json: string | null;
     }>();
   const ranked = rankResults(
     results.map((r) => ({ ...r, machinesDestroyed: r.machines_destroyed, qsosToFinalScore: r.qsos_to_final_score, lastScoringAt: r.last_scoring_at })),
@@ -216,6 +219,7 @@ export async function maybeFinalise(db: D1Database, g: GameRow, now: number): Pr
   );
   const payload = JSON.stringify(ranked.map((r) => ({ p: r.player_id, r: r.rank, c: r.callsign })));
   const rules = JSON.parse(g.rules_json) as GameRules;
+  const fleet = await loadFleet(db, g.id);
   await db.batch([
     db
       .prepare(
@@ -228,6 +232,8 @@ export async function maybeFinalise(db: D1Database, g: GameRow, now: number): Pr
     db
       .prepare('UPDATE games SET finalised_at = ?2, fleet_revealed = ?3 WHERE id = ?1 AND finalised_at IS NULL')
       .bind(g.id, now, rules.revealFleetOnCompletion ? 1 : 0),
+    // The month in numbers, built from the same rows as the standings; then the shot records go (ADR-0023).
+    ...summaryStatements(db, g, results, fleet, now),
     auditStatement(db, now, 'system', 'game.finalise', g.id, { players: ranked.length }),
   ]);
   return (await getGame(db, g.id)) ?? g;

@@ -43,9 +43,12 @@ import {
   computePlayerResult,
   generateFleet,
   isMonthWide,
+  parseShotRecord,
   prepareQsos,
   rankResults,
   rulesHash,
+  shotRecord,
+  summariseMonth,
   validateRules,
   type EngineQso,
   type FleetMachine,
@@ -330,15 +333,16 @@ async function computeMonth(
 /** Mirrors results.ts `upsertResultStatement` (without the concurrency basis guard). */
 export function upsertResultSql(gameId: string, playerId: number, r: PlayerResult, now: number): Statement {
   return sql`INSERT INTO game_results (game_id, player_id, eligible_qsos, consumed_qsos, on_board_contacts, unique_shots, duplicate_square_contacts,
-       missing_locator, out_of_board, hits, machines_destroyed, score, qsos_to_final_score, last_scoring_at, achievements_json, recalculated_at)
+       missing_locator, out_of_board, hits, machines_destroyed, score, qsos_to_final_score, last_scoring_at, achievements_json, recalculated_at, shots_json)
      VALUES (${gameId}, ${playerId}, ${r.eligibleQsos}, ${r.consumedQsos}, ${r.onBoardContacts}, ${r.uniqueShots}, ${r.duplicateSquareContacts},
-       ${r.missingLocator}, ${r.outOfBoard}, ${r.hits}, ${r.machinesDestroyed}, ${r.score}, ${r.qsosToFinalScore}, ${r.lastScoringAt}, ${JSON.stringify(r.achievements)}, ${now})
+       ${r.missingLocator}, ${r.outOfBoard}, ${r.hits}, ${r.machinesDestroyed}, ${r.score}, ${r.qsosToFinalScore}, ${r.lastScoringAt}, ${JSON.stringify(r.achievements)}, ${now}, ${JSON.stringify(shotRecord(r))})
      ON CONFLICT (game_id, player_id) DO UPDATE SET
        eligible_qsos = excluded.eligible_qsos, consumed_qsos = excluded.consumed_qsos, on_board_contacts = excluded.on_board_contacts,
        unique_shots = excluded.unique_shots, duplicate_square_contacts = excluded.duplicate_square_contacts,
        missing_locator = excluded.missing_locator, out_of_board = excluded.out_of_board, hits = excluded.hits,
        machines_destroyed = excluded.machines_destroyed, score = excluded.score, qsos_to_final_score = excluded.qsos_to_final_score,
-       last_scoring_at = excluded.last_scoring_at, achievements_json = excluded.achievements_json, recalculated_at = excluded.recalculated_at
+       last_scoring_at = excluded.last_scoring_at, achievements_json = excluded.achievements_json, recalculated_at = excluded.recalculated_at,
+       shots_json = excluded.shots_json
      WHERE (SELECT finalised_at FROM games WHERE id = ${gameId}) IS NULL`;
 }
 
@@ -1694,8 +1698,9 @@ async function finaliseGame(ctx: Ctx, id: string): Promise<unknown> {
     hits: number;
     qsos_to_final_score: number | null;
     last_scoring_at: number | null;
+    shots_json: string | null;
   }>(
-    sql`SELECT r.player_id, p.callsign, r.score, r.machines_destroyed, r.hits, r.qsos_to_final_score, r.last_scoring_at
+    sql`SELECT r.player_id, p.callsign, r.score, r.machines_destroyed, r.hits, r.qsos_to_final_score, r.last_scoring_at, r.shots_json
           FROM game_results r JOIN players p ON p.id = r.player_id
          WHERE r.game_id = ${id} AND r.eligible_qsos > 0 AND p.status = 'active'`,
   );
@@ -1704,11 +1709,21 @@ async function finaliseGame(ctx: Ctx, id: string): Promise<unknown> {
     (a, b) => (a.callsign < b.callsign ? -1 : 1),
   );
   const rules = JSON.parse(g.rules_json) as GameRules;
+  const summary = summariseMonth(
+    rows.map((r) => ({ playerId: r.player_id, score: r.score, shots: parseShotRecord(r.shots_json) })),
+    await loadFleet(ctx, id),
+    rules,
+    rules.revealFleetOnCompletion,
+  );
   const open = sql`(SELECT finalised_at FROM games WHERE id = ${id}) IS NULL`;
   await ctx.db.exec([
     sql`UPDATE game_results SET final_rank = NULL, display_callsign = (SELECT callsign FROM players WHERE players.id = game_results.player_id) WHERE game_id = ${id} AND ${open}`,
     ...ranked.map((r) => sql`UPDATE game_results SET final_rank = ${r.rank} WHERE game_id = ${id} AND player_id = ${r.player_id} AND ${open}`),
     sql`UPDATE games SET finalised_at = ${ctx.now}, fleet_revealed = ${rules.revealFleetOnCompletion ? 1 : 0} WHERE id = ${id} AND finalised_at IS NULL`,
+    // Mirrors the Worker's finalise step (services/summary.ts, ADR-0023): the month in numbers, then
+    // the shot records are cleared.
+    sql`INSERT OR IGNORE INTO game_summaries (game_id, summary_json, engine_version, created_at) VALUES (${id}, ${JSON.stringify(summary)}, ${ENGINE_VERSION}, ${ctx.now})`,
+    sql`UPDATE game_results SET shots_json = NULL WHERE game_id = ${id}`,
     audit(ctx.now, 'game.finalise', id, { players: ranked.length, early, ...note(ctx) }),
   ]);
   ctx.print(`✔ ${id} finalised with ${ranked.length} ranked player(s).${rules.revealFleetOnCompletion ? ' The fleet is now revealed.' : ''}`);

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GameDetail } from '@war-machines/shared';
 import { DEFAULT_RULES } from '@war-machines/game-engine';
@@ -8,7 +8,9 @@ import { RulesChangedNotice, RulesSummary, describeRulesChange } from './compone
 import { SquareActivityPanel } from './components/Activity.js';
 import { forgetKey, isRemembered, loadRememberedKey, rememberKey } from './lib/remembered-key.js';
 import { InfoTip } from './components/InfoTip.js';
-import { OPTION_FOR_RULE, OPTION_NAMES } from './pages/Options.js';
+import { OPTION_FOR_RULE, OPTION_NAMES, optionAnchor } from './pages/Options.js';
+import { CeaseFire, MomentFrame, Stamp, VerifyMoment } from './components/Moments.js';
+import { countdown, notableOptions, useNow } from './lib/moments.js';
 
 afterEach(cleanup);
 
@@ -76,6 +78,7 @@ const game = (id: string): GameDetail => ({
   engineVersion: '1.0.0',
   rulesChanges: [],
   fleetCommitment: 'c',
+  committedAt: `${id}-01T00:00:00Z`,
 });
 
 describe('Board', () => {
@@ -307,5 +310,141 @@ describe('Game options page', () => {
   it('shows damage and armour in the board legend', () => {
     render(<Legend armour={3} />);
     expect(screen.getByText('Damaged: needs 3 hits')).toBeTruthy();
+  });
+});
+
+describe('end-of-game moment frame', () => {
+  const frame = (phase: 'waiting' | 'playing' | 'rest', reducedMotion = false, onSkip = vi.fn(), onReplay = vi.fn()) =>
+    render(
+      <>
+        <MomentFrame
+          phase={phase}
+          label="Fleet destroyed"
+          text="All targets destroyed at 14 Dec 18:42 UTC."
+          reducedMotion={reducedMotion}
+          onSkip={onSkip}
+          onReplay={onReplay}
+        >
+          <Stamp text="ALL TARGETS DESTROYED" />
+        </MomentFrame>
+        <button type="button">elsewhere</button>
+      </>,
+    );
+
+  it('renders nothing while waiting its turn', () => {
+    frame('waiting');
+    expect(screen.queryByRole('region', { name: 'Fleet destroyed' })).toBeNull();
+  });
+
+  it('while playing: text in a status region, a Skip button, the rest of the page usable', () => {
+    const onSkip = vi.fn();
+    frame('playing', false, onSkip);
+    expect(screen.getByRole('status').textContent).toBe('All targets destroyed at 14 Dec 18:42 UTC.');
+    expect(screen.queryByRole('button', { name: 'Show again' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+    expect(onSkip).toHaveBeenCalledOnce();
+    // Nothing covers or disables the page.
+    expect((screen.getByRole('button', { name: 'elsewhere' }) as HTMLButtonElement).disabled).toBe(false);
+    // The stamp is visual only.
+    expect(document.querySelector('.stamp')?.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('at rest: Show again, which is hidden with reduced motion', () => {
+    const onReplay = vi.fn();
+    frame('rest', false, vi.fn(), onReplay);
+    expect(screen.queryByRole('button', { name: 'Skip' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Show again' }));
+    expect(onReplay).toHaveBeenCalledOnce();
+    cleanup();
+    frame('rest', true);
+    expect(screen.queryByRole('button', { name: 'Show again' })).toBeNull();
+    expect(screen.getByRole('status').textContent).toContain('All targets destroyed');
+  });
+});
+
+describe('board overlays', () => {
+  it('draws outlines, dimming and a stamp without changing any square description', () => {
+    const cells = emptyCells(DEFAULT_RULES);
+    const plain = render(<Board rules={DEFAULT_RULES} cells={cells} caption="Plain" initialGeo={false} />);
+    const labels = [...plain.container.querySelectorAll('.cell')].map((b) => b.getAttribute('aria-label'));
+    cleanup();
+    const { container } = render(
+      <Board
+        rules={DEFAULT_RULES}
+        cells={cells}
+        caption="Plain"
+        initialGeo={false}
+        outlines={[{ ordinal: 0, cells: [21, 22, 23], delay: 0 }]}
+        dimUnplayed
+        stamp={<Stamp text="ALL TARGETS DESTROYED" />}
+      />,
+    );
+    expect(container.querySelector('.board--dim')).not.toBeNull();
+    const rect = container.querySelector('.board__outline')!;
+    expect(Number(rect.getAttribute('width'))).toBeCloseTo(3 - 0.12);
+    expect(Number(rect.getAttribute('height'))).toBeCloseTo(1 - 0.12);
+    expect(container.querySelector('.board__outlines')?.getAttribute('aria-hidden')).toBe('true');
+    expect(container.querySelector('.board__stamp')?.getAttribute('aria-hidden')).toBe('true');
+    expect([...container.querySelectorAll('.cell')].map((b) => b.getAttribute('aria-label'))).toEqual(labels);
+  });
+});
+
+describe('cease fire clock', () => {
+  const closes = '2027-01-03T23:59:00Z';
+  function Clock() {
+    const now = useNow(60_000);
+    return <CeaseFire month="December" closesAt={closes} left={countdown(closes, now)} nudgeText="Your last upload was on 29 Dec." />;
+  }
+  let hidden = false;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2027-01-03T23:56:30Z'));
+    hidden = false;
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (hidden ? 'hidden' : 'visible') });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    delete (document as { visibilityState?: unknown }).visibilityState;
+  });
+
+  it('ticks every minute, stops while the page is hidden, and says uploads have closed at zero', () => {
+    render(<Clock />);
+    expect(screen.getByText('2 minutes')).toBeTruthy();
+    expect(screen.getByText(/Your last upload was on 29 Dec\./)).toBeTruthy();
+    expect(screen.getByText(/3 Jan 23:59 UTC/)).toBeTruthy();
+    hidden = true;
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    act(() => void vi.advanceTimersByTime(60_000));
+    expect(screen.getByText('2 minutes')).toBeTruthy(); // no tick while hidden
+    hidden = false;
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    expect(screen.getByText('1 minute')).toBeTruthy();
+    act(() => void vi.advanceTimersByTime(120_000));
+    expect(screen.getByText('Uploads have closed. Results are waiting to be finalised.')).toBeTruthy();
+    expect(screen.queryByText(/Your last upload/)).toBeNull();
+  });
+});
+
+describe('fleet check moment', () => {
+  it('says verified with the commitment date, or could not verify with the reason and never the success mark', () => {
+    const { container } = render(<VerifyMoment result={{ ok: true }} committedAt="2026-12-01T00:00:05Z" play={false} />);
+    expect(screen.getByRole('status').textContent).toBe('Fleet verified: matches the commitment published on 1 Dec 2026.');
+    expect(container.querySelector('.verify--failed')).toBeNull();
+    cleanup();
+    const failed = render(<VerifyMoment result={{ ok: false, reason: 'this browser could not run the check.' }} committedAt="2026-12-01T00:00:05Z" play />);
+    expect(screen.getByRole('status').textContent).toBe('Could not verify the fleet: this browser could not run the check.');
+    expect(failed.container.querySelector('.verify--failed')).not.toBeNull();
+    expect(failed.container.querySelector('.verify--play')).toBeNull();
+    expect(screen.queryByText(/Fleet verified/)).toBeNull();
+  });
+});
+
+describe('next battle links', () => {
+  it('point at real rows on the Game options page', () => {
+    const anchors = new Set(OPTION_NAMES.map(optionAnchor));
+    const everything = notableOptions({ ...DEFAULT_RULES, hitMode: 'team', armour: 2, hideFleet: true, uploadWithinHours: 24, modes: ['CW'], bands: ['20m'] });
+    expect(everything.length).toBeGreaterThan(5);
+    for (const o of everything) expect(anchors.has(o.anchor), o.anchor).toBe(true);
+    expect(notableOptions({ ...DEFAULT_RULES, hitMode: 'shared' })[0]!.anchor).toBe('option-hits');
   });
 });

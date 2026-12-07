@@ -62,7 +62,7 @@ interface RulesDto {                     // verbatim immutable snapshot (ARCHITE
 interface GameDto {
   id: string; state: GameState; startsAt: string; endsAt: string; submissionClosesAt: string;
   finalisedAt: string | null; rulesVersion: string; engineVersion: string; rulesHash: string;
-  fleetCommitment: string; fleetRevealed: boolean; rules: RulesDto; playerCount: number }
+  fleetCommitment: string; committedAt: string /* spec 014 */; fleetRevealed: boolean; rules: RulesDto; playerCount: number }
 interface PlayerSummary { id: number; callsign: string; displayName: string | null }
 ```
 
@@ -78,6 +78,7 @@ interface PlayerSummary { id: number; callsign: string; displayName: string | nu
 | GET | `/games/:id` | public | 200 | `public, max-age=60` | finalise if due |
 | GET | `/games/:id/rules` | public | 200 | `public, max-age=86400, immutable` + `ETag` | — |
 | GET | `/games/:id/leaderboard` | visibility | 200 | completed `public, max-age=3600`; else `public, max-age=30`; members `private, no-store` | finalise if due |
+| GET | `/games/:id/summary` | visibility | 200 | `public, max-age=3600` · members `private, max-age=30` | finalise if due |
 | GET | `/games/:id/fleet` | public | 200 | `public, max-age=86400, immutable` + `ETag` | finalise if due |
 | POST | `/auth/register` | public | 201 | `no-store` | — |
 | POST | `/auth/login` | public | 200 | `no-store` | — |
@@ -147,6 +148,9 @@ Query: `limit` (1–500, default 500), `offset` (≥ 0, default 0).
                  "achievements": ["first_destroyed","three_destroyed"] } ] }
 ```
 Rules: ordering and ranks per spec FR-612; inclusion per FR-613 (non-completed: active players with `eligible_total > 0`; completed: `final_rank IS NOT NULL`); deleted ⇒ `callsign: null, displayName: null, deleted: true`. `shots` = unique shots; `qsoCount` = consumed. No listed players ⇒ `entries: []`, `total: 0`. Scheduled game ⇒ `404`. Errors: `400`, `401 UNAUTHENTICATED` (`requirement:"members_only"`), `404`.
+
+### GET `/games/:id/summary` (spec 014)
+The month in numbers for a finalised month, built and stored when the month is finalised (ADR-0023). `200 MonthSummary` (see `packages/shared/src/api.ts` and specs/014-end-of-game-moments/contracts/api-changes.md). Not finalised ⇒ `403 FORBIDDEN`. Same visibility as the leaderboard. A player who deleted their account appears as "Deleted player". Errors: `400`, `401`, `403`, `404`.
 
 ### GET `/games/:id/fleet`
 Only when the game is completed and `fleetRevealed`:
@@ -218,7 +222,7 @@ Query `limit` (1–50, default 20), `before` (ISO timestamp, exclusive).
   "fleet": [ { "ordinal": 0, "type": "tank", "name": "Tank", "length": 2, "destroyed": true } ],
   "computedAt": "…", "engineVersion": "1.0.0", "rulesHash": "sha256:…" }
 ```
-No results yet ⇒ all counters 0 except `allowance`/`remaining`, empty arrays, `rank: null`. `rank`: provisional (non-completed, null if not listed) or `final_rank`. `destroyedMachines[].cells` only for machines this player destroyed; `fleet` never includes cells. Errors: `400`, `401`, `404` (game absent or scheduled).
+Spec 014 adds `bestContact` (the caller's own; never on public boards), `lastUploadAt`, `fleetDestroyedAt` and, in shared and team months, `destroyed[].destroyedBy`. No results yet ⇒ all counters 0 except `allowance`/`remaining`, empty arrays, `rank: null`. `rank`: provisional (non-completed, null if not listed) or `final_rank`. `destroyedMachines[].cells` only for machines this player destroyed; `fleet` never includes cells. Errors: `400`, `401`, `404` (game absent or scheduled).
 
 ### 7.6 GET `/me/qsos`
 Query `game` (required id), `cursor` (opaque), `limit` (1–500, default 200).
@@ -239,6 +243,7 @@ Body `{}` (≤ 1 KB). Recomputes the caller's results deterministically. `200` =
 
 - `games.fleet_seed` appears only in `/games/:id/fleet` after reveal. `machines.cells_json` appears only there and, filtered to destroyed machines of the caller, in `/me/games/:id` and `/me/games/:id/rebuild`.
 - No error message or `details` ever contains seeds, cells, verifiers, tokens or SQL.
+- `/games/:id/summary` with the fleet unrevealed holds no square (`mostShot` and `longestSurvivor` null, `firstHit.square` absent), and never holds a worked station's callsign (spec 014).
 
 ## 9. Versioning
 
@@ -247,3 +252,4 @@ Breaking changes require `/api/v2` alongside v1; additive optional fields are al
 ## Change log
 
 - 2026-11-27 — initial v1 contract.
+- 2026-12-07: spec 014 (end-of-game moments): `GET /games/:id/summary`; `committedAt` on games; `bestContact`, `lastUploadAt`, `fleetDestroyedAt`, `destroyedBy` on `/me/games/:id`. See specs/014-end-of-game-moments/contracts/api-changes.md.

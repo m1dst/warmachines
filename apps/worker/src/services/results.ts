@@ -7,6 +7,7 @@ import {
   computeGameResults,
   computePlayerResult,
   isMonthWide,
+  shotRecord,
   type EngineQso,
   type FleetMachine,
   type GamePlayerInput,
@@ -91,14 +92,15 @@ export function upsertResultStatement(
   return db
     .prepare(
       `INSERT INTO game_results (game_id, player_id, eligible_qsos, consumed_qsos, on_board_contacts, unique_shots, duplicate_square_contacts,
-         missing_locator, out_of_board, hits, machines_destroyed, score, qsos_to_final_score, last_scoring_at, achievements_json, recalculated_at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
+         missing_locator, out_of_board, hits, machines_destroyed, score, qsos_to_final_score, last_scoring_at, achievements_json, recalculated_at, shots_json)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)
        ON CONFLICT (game_id, player_id) DO UPDATE SET
          eligible_qsos = excluded.eligible_qsos, consumed_qsos = excluded.consumed_qsos, on_board_contacts = excluded.on_board_contacts,
          unique_shots = excluded.unique_shots, duplicate_square_contacts = excluded.duplicate_square_contacts,
          missing_locator = excluded.missing_locator, out_of_board = excluded.out_of_board, hits = excluded.hits,
          machines_destroyed = excluded.machines_destroyed, score = excluded.score, qsos_to_final_score = excluded.qsos_to_final_score,
-         last_scoring_at = excluded.last_scoring_at, achievements_json = excluded.achievements_json, recalculated_at = excluded.recalculated_at
+         last_scoring_at = excluded.last_scoring_at, achievements_json = excluded.achievements_json, recalculated_at = excluded.recalculated_at,
+         shots_json = excluded.shots_json
        WHERE (SELECT finalised_at FROM games WHERE id = ?1) IS NULL${guard}`,
     )
     .bind(
@@ -118,6 +120,8 @@ export function upsertResultStatement(
       r.lastScoringAt,
       JSON.stringify(r.achievements),
       now,
+      // While the month is open only: the finalise step builds the summary from it and clears it (ADR-0023).
+      JSON.stringify(shotRecord(r)),
     );
 }
 

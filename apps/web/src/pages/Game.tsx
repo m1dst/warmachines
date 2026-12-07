@@ -1,5 +1,15 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import type { FleetRevealResponse, GameDetail, GameRules, GameSummary, LeaderboardResponse, PlayerGameState, PublicPlayerBoard } from '@war-machines/shared';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import type {
+  FleetRevealResponse,
+  GameDetail,
+  GameRules,
+  GameSummary,
+  LeaderboardResponse,
+  MonthSummary,
+  PlayerGameState,
+  PublicPlayerBoard,
+} from '@war-machines/shared';
+import { addMonths } from '@war-machines/shared';
 import { computeFleetCommitment, generateFleet, revealedBoard } from '@war-machines/game-engine';
 import { ApiClientError, errorText, get } from '../lib/api.js';
 import { useApp } from '../lib/app-state.js';
@@ -11,6 +21,38 @@ import { MachineIcon } from '../components/Art.js';
 import { ColumnHeader, Explained, InfoTip } from '../components/InfoTip.js';
 import { UploadFlow } from '../features/upload/UploadFlow.js';
 import { freshSince, freshSummary, useFreshSince, type FreshSince } from '../lib/seen-board.js';
+import { loadSeen, useSeenMoments, type MomentId } from '../lib/seen-moments.js';
+import {
+  ammo,
+  ammoMessage,
+  boardMoments,
+  countdown,
+  debrief,
+  fleetDestroyedMessage,
+  historyMoments,
+  honourRoll,
+  nextBattle,
+  nudge,
+  podium,
+  replayLength,
+  revealCaptions,
+  shortUtc,
+  useMomentSequence,
+  useNow,
+} from '../lib/moments.js';
+import {
+  AmmoCounter,
+  CeaseFire,
+  DebriefCard,
+  HonourRollCard,
+  MomentFrame,
+  MonthInNumbers,
+  NextBattleLine,
+  Podium,
+  RadarSweep,
+  Stamp,
+  VerifyMoment,
+} from '../components/Moments.js';
 
 function useFetch<T>(path: string | null, deps: unknown[] = []): { data: T | null; error: unknown; loading: boolean; reload: () => void } {
   const [data, setData] = useState<T | null>(null);
@@ -110,7 +152,32 @@ export function MyBoard() {
   const shown = replay && replay.cells === data?.cells ? replay : null;
   const play = (f: FreshSince) => data && setReplay((r) => ({ fresh: f, cells: data.cells, run: (r?.run ?? 0) + 1 }));
   const activeFresh = shown?.fresh ?? fresh;
+  // End-of-game moments (spec 014): they play after the board's own replay, once per browser.
+  const callsign = principal?.callsign ?? null;
+  const moments = useSeenMoments(callsign, data?.game.id ?? null);
+  const specs = useMemo(() => (data ? boardMoments(data) : []), [data]);
+  const seq = useMomentSequence(specs, {
+    seen: moments.seen,
+    onSeen: moments.markSeen,
+    startAfterMs: replayLength(fresh),
+    key: data ? `${data.game.id}:${data.recalculatedAt ?? ''}` : null,
+  });
+  const due = (id: MomentId) => specs.some((s) => s.id === id) && seq.phase(id) !== 'waiting';
+  const ammoNow = data ? ammo(data.counters.consumedQsos, data.game.rules.qsoAllowance, moments.lastUsed) : null;
+  const { saveLastUsed } = moments;
+  useEffect(() => {
+    if (data) saveLastUsed(data.counters.consumedQsos);
+  }, [data, saveLastUsed]);
+  const now = useNow(60_000, data?.game.state === 'closed');
+  // The previous month's results became final: point to its debrief until it has been seen here.
+  const prevId = config?.currentGameId ? addMonths(config.currentGameId, -1) : null;
+  const prev = useFetch<PlayerGameState>(principal && prevId && gameId === config?.currentGameId ? `/me/games/${prevId}` : null);
+  const prevFinal =
+    prev.data && prev.data.game.state === 'completed' && prev.data.rank !== null && !loadSeen(callsign, prev.data.game.id).seen.has('debrief')
+      ? prev.data.game
+      : null;
   if (!principal) return <RequireSignIn next="/board" />;
+  const fdPhase = seq.phase('fleetDestroyed');
   return (
     <section>
       <div className="pagehead">
@@ -130,7 +197,20 @@ export function MyBoard() {
       </div>
       {loading && !data ? <Loading what="your board" /> : null}
       {error ? <ErrorNote error={error} /> : null}
+      {prevFinal ? (
+        <p className="notice notice--ok">
+          {prevFinal.name}&apos;s results are final: <Link to={`/history/${prevFinal.id}`}>see your debrief</Link>.
+        </p>
+      ) : null}
       {data ? <RulesChangedNotice game={data.game} /> : null}
+      {data && data.game.state === 'closed' ? (
+        <CeaseFire
+          month={data.game.name.split(' ')[0] ?? data.game.name}
+          closesAt={data.game.submissionClosesAt}
+          left={countdown(data.game.submissionClosesAt, now)}
+          nudgeText={nudge(data, now)}
+        />
+      ) : null}
       {freshText ? (
         <p className="notice notice--ok" role="status">
           {freshText}{' '}
@@ -151,7 +231,37 @@ export function MyBoard() {
               fresh={activeFresh?.cells}
               freshRun={shown?.run ?? 0}
               onReplay={() => play(freshSince(null, data.cells, data.fleetStatus))}
+              dimUnplayed={due('fleetDestroyed')}
+              stamp={
+                due('fleetDestroyed') && data.fleetDestroyedAt ? (
+                  <>
+                    <RadarSweep key={`sweep-${seq.run('fleetDestroyed')}`} play={fdPhase === 'playing'} />
+                    <Stamp
+                      key={`stamp-${seq.run('fleetDestroyed')}`}
+                      text="All targets destroyed"
+                      sub={shortUtc(data.fleetDestroyedAt)}
+                      className={fdPhase === 'playing' ? 'stamp--play' : undefined}
+                      style={{ ['--stamp-delay' as string]: '1300ms' }}
+                    />
+                  </>
+                ) : undefined
+              }
             />
+            {due('fleetDestroyed') ? (
+              <MomentFrame
+                phase={fdPhase}
+                label="Fleet destroyed"
+                text={fleetDestroyedMessage(data)}
+                reducedMotion={seq.reducedMotion}
+                onSkip={seq.skipAll}
+                onReplay={() => seq.replay('fleetDestroyed')}
+              />
+            ) : null}
+            {due('honourRoll') ? (
+              <MomentFrame phase={seq.phase('honourRoll')} label="The club destroyed the fleet" reducedMotion={seq.reducedMotion} onSkip={seq.skipAll}>
+                <HonourRollCard roll={honourRoll(data, principal.callsign)} />
+              </MomentFrame>
+            ) : null}
             <Legend shared={data.game.rules.hitMode === 'shared' || data.game.rules.hitMode === 'team'} armour={data.game.rules.armour} />
             <RulesSummary game={data.game} />
             {data.game.id === config?.currentGameId ? <NextMonthRules current={data.game} /> : null}
@@ -169,7 +279,24 @@ export function MyBoard() {
                 {data.rank ? `Rank ${data.rank}` : 'Not ranked yet'} ·{' '}
                 {data.game.state === 'completed' ? 'final' : data.game.state === 'closed' ? 'grace period' : 'in progress'}
               </p>
+              {ammoNow ? (
+                <AmmoCounter
+                  a={ammoNow}
+                  play={!seq.reducedMotion && (moments.lastUsed ?? 0) !== data.counters.consumedQsos}
+                  durationMs={Math.max(1200, replayLength(fresh))}
+                />
+              ) : null}
             </div>
+            {due('outOfAmmo') && ammoNow ? (
+              <MomentFrame
+                phase={seq.phase('outOfAmmo')}
+                label="Out of ammunition"
+                text={ammoMessage(ammoNow, data.counters.score)}
+                reducedMotion={seq.reducedMotion}
+                onSkip={seq.skipAll}
+                onReplay={() => seq.replay('outOfAmmo')}
+              />
+            ) : null}
             <dl className="counters">
               <Counter
                 label="QSOs used"
@@ -288,7 +415,10 @@ export function MyBoard() {
                 <h2 className="h4">Achievements</h2>
                 <ul className="badges">
                   {data.achievements.map((a) => (
-                    <li key={a} className="badge">
+                    <li
+                      key={a === 'fleet_destroyed' ? `${a}-${seq.run('badge')}` : a}
+                      className={`badge${a === 'fleet_destroyed' && seq.phase('badge') === 'playing' ? ' badge--stamp-play' : ''}`}
+                    >
                       ★ {ACHIEVEMENT_LABELS[a]}
                     </li>
                   ))}
@@ -498,10 +628,16 @@ export function History() {
 }
 
 export function HistoryGame({ id }: { id: string }) {
+  const { principal, loading: signingIn } = useApp();
   const game = useFetch<GameDetail>(`/games/${id}`);
   const lb = useFetch<LeaderboardResponse>(`/games/${id}/leaderboard`);
+  const final = game.data?.state === 'completed';
+  // Spec 014: the signed-in player's own month, the month in numbers and what comes next.
+  const me = useFetch<PlayerGameState>(principal && final ? `/me/games/${id}` : null);
+  const summary = useFetch<MonthSummary>(final ? `/games/${id}/summary` : null);
+  const following = useFetch<GameDetail>(final ? `/games/${addMonths(id, 1)}` : null);
   const [fleet, setFleet] = useState<FleetRevealResponse | null>(null);
-  const [verified, setVerified] = useState<boolean | null>(null);
+  const [check, setCheck] = useState<{ ok: true } | { ok: false; reason: string } | null>(null);
   useEffect(() => {
     const g = game.data;
     if (!g || !g.fleetRevealed) return;
@@ -511,15 +647,35 @@ export function HistoryGame({ id }: { id: string }) {
       try {
         const regenerated = generateFleet(f.seed, g.rules);
         const same = JSON.stringify(regenerated.map((m) => m.cells)) === JSON.stringify(f.machines.map((m) => m.cells));
-        setVerified(same && (await computeFleetCommitment(f.seed, regenerated)) === g.fleetCommitment);
+        if (!same) setCheck({ ok: false, reason: 'the fleet rebuilt from the revealed seed is not the fleet that was published.' });
+        else if ((await computeFleetCommitment(f.seed, regenerated)) !== g.fleetCommitment)
+          setCheck({ ok: false, reason: 'the revealed fleet does not match the commitment published when the month started.' });
+        else setCheck({ ok: true });
       } catch {
-        setVerified(false);
+        setCheck({ ok: false, reason: 'this browser could not run the check.' });
       }
     });
   }, [game.data, id]);
+
+  const own = !!principal && final && !!me.data && me.data.rank !== null;
+  const reveal = useMemo(() => (own && fleet && me.data ? revealCaptions(fleet.machines, me.data.cells) : null), [own, fleet, me.data]);
+  const steps = useMemo(() => (lb.data ? podium(lb.data) : []), [lb.data]);
+  // Plan the moments once sign-in is known and everything they show has loaded, so they never restart.
+  const loaded = final && !signingIn && !!lb.data && (!principal || !!me.data || !!me.error) && (!game.data?.fleetRevealed || !!fleet);
+  const moments = useSeenMoments(principal?.callsign ?? null, final ? id : null);
+  const specs = useMemo(
+    () => (loaded ? historyMoments({ own, revealed: !!fleet, revealDurationMs: reveal?.durationMs ?? 0, podium: steps.length > 0 }) : []),
+    [loaded, own, fleet, reveal, steps.length],
+  );
+  const seq = useMomentSequence(specs, { seen: moments.seen, onSeen: moments.markSeen, key: loaded ? `${id}:${own}` : null });
+  const shown = (mid: MomentId) => specs.some((s) => s.id === mid) && seq.phase(mid) !== 'waiting';
+
   if (game.error) return <ErrorNote error={game.error} />;
   if (!game.data) return <Loading what="game" />;
   const g = game.data;
+  const mine = own ? me.data : null;
+  const revealPhase = seq.phase('reveal');
+  const next = nextBattle(following.data, Date.now());
   return (
     <section>
       <h1 tabIndex={-1}>{g.name}</h1>
@@ -562,27 +718,91 @@ export function HistoryGame({ id }: { id: string }) {
       </p>
       <RulesChangedNotice game={g} />
       <RulesSummary game={g} heading="What counted" />
-      {fleet ? (
+      {mine && fleet && reveal ? (
         <>
-          <Board rules={g.rules} cells={revealedBoard(fleet.machines, g.rules)} caption={`${g.name} - revealed fleet`} />
-          <p className={`notice ${verified ? 'notice--ok' : verified === false ? 'notice--error' : ''}`}>
-            {verified === null
-              ? 'Verifying fleet commitment…'
-              : verified
-                ? 'Fleet verified ✓ - recomputed from the revealed seed and matching the commitment published when the game started.'
-                : 'Fleet verification failed.'}
-            <InfoTip label="fleet verification" floating>
-              When the month started, a fingerprint of the secret fleet (a SHA-256 commitment) was published. Your browser has now rebuilt the fleet from the
-              revealed seed and compared it with that fingerprint. A match proves the fleet was not moved during the month.
-            </InfoTip>
+          <Board
+            rules={g.rules}
+            cells={mine.cells}
+            caption={`${mine.game.name} - your board and the fleet you did not destroy`}
+            outlines={shown('reveal') ? reveal.outlines : undefined}
+            outlinesRun={seq.run('reveal')}
+            outlinesPlay={revealPhase === 'playing'}
+          />
+          {shown('reveal') ? (
+            <MomentFrame
+              phase={revealPhase}
+              label="Fleet revealed"
+              text={
+                reveal.captions.length ? (
+                  <>
+                    <p className="small">The fleet you did not destroy, outlined on your board:</p>
+                    <ul className="small">
+                      {reveal.captions.map((c) => (
+                        <li key={c}>{c}</li>
+                      ))}
+                    </ul>
+                  </>
+                ) : (
+                  'You destroyed every machine in the fleet.'
+                )
+              }
+              reducedMotion={seq.reducedMotion}
+              onSkip={seq.skipAll}
+              onReplay={() => seq.replay('reveal')}
+            />
+          ) : null}
+        </>
+      ) : fleet ? (
+        <Board rules={g.rules} cells={revealedBoard(fleet.machines, g.rules)} caption={`${g.name} - revealed fleet`} />
+      ) : (
+        <>
+          {mine ? <Board rules={g.rules} cells={mine.cells} caption={`${mine.game.name} - your board`} /> : null}
+          <p className="notice">
+            {g.state === 'completed' ? 'The organiser chose not to reveal this fleet.' : 'The fleet is revealed after the month is finalised.'}
           </p>
         </>
-      ) : (
-        <p className="notice">
-          {g.state === 'completed' ? 'The organiser chose not to reveal this fleet.' : 'The fleet is revealed after the month is finalised.'}
-        </p>
       )}
+      {fleet ? (
+        shown('verify') ? (
+          <MomentFrame phase={seq.phase('verify')} label="Fleet verification" reducedMotion={seq.reducedMotion} onSkip={seq.skipAll}>
+            <VerifyMoment result={check} committedAt={g.committedAt} play={seq.phase('verify') === 'playing'} />
+          </MomentFrame>
+        ) : !specs.length ? (
+          <VerifyMoment result={check} committedAt={g.committedAt} play={false} />
+        ) : null
+      ) : null}
+      {mine && shown('debrief') ? (
+        <MomentFrame phase={seq.phase('debrief')} label="Debrief" reducedMotion={seq.reducedMotion} onSkip={seq.skipAll}>
+          <DebriefCard
+            month={g.name}
+            callsign={principal!.callsign}
+            play={seq.phase('debrief') === 'playing'}
+            rows={debrief(
+              {
+                rank: mine.rank,
+                of: summary.data?.players ?? lb.data?.entries.length ?? null,
+                score: mine.counters.score,
+                average: summary.data?.averageScore ?? null,
+                hits: mine.counters.hits,
+                shots: mine.counters.uniqueShots,
+                destroyed: mine.counters.machinesDestroyed,
+                best: mine.bestContact,
+              },
+              true,
+            )}
+          />
+        </MomentFrame>
+      ) : null}
+      {mine && mine.fleetDestroyedAt && (g.rules.hitMode === 'shared' || g.rules.hitMode === 'team') ? (
+        <HonourRollCard roll={honourRoll(mine, principal!.callsign)} />
+      ) : null}
+      {next ? <NextBattleLine next={next} /> : null}
       <h2>{lb.data?.provisional === false ? 'Final standings' : 'Standings'}</h2>
+      {steps.length && shown('podium') ? (
+        <MomentFrame phase={seq.phase('podium')} label="Podium" reducedMotion={seq.reducedMotion} onSkip={seq.skipAll} onReplay={() => seq.replay('podium')}>
+          <Podium steps={steps} play={seq.phase('podium') === 'playing'} />
+        </MomentFrame>
+      ) : null}
       {lb.data ? (
         <LeaderboardTable lb={lb.data} scoring={game.data?.rules.scoring} />
       ) : lb.error ? (
@@ -590,6 +810,7 @@ export function HistoryGame({ id }: { id: string }) {
       ) : (
         <Loading what="standings" />
       )}
+      {summary.data ? <MonthInNumbers s={summary.data} /> : null}
     </section>
   );
 }
@@ -597,6 +818,8 @@ export function HistoryGame({ id }: { id: string }) {
 /** Another operator's board for a finished month: the squares they hit and missed, not their contacts. */
 export function PlayerBoardPage({ id, callsign }: { id: string; callsign: string }) {
   const { data, error, loading } = useFetch<PublicPlayerBoard>(`/games/${id}/players/${encodeURIComponent(callsign)}`);
+  // Their debrief, without the best contact: that stays with the player it belongs to (spec 014).
+  const summary = useFetch<MonthSummary>(`/games/${id}/summary`);
   const back = (
     <p className="small">
       <Link to={`/history/${id}`}>← Back to the month</Link>
@@ -628,6 +851,23 @@ export function PlayerBoardPage({ id, callsign }: { id: string; callsign: string
         <div className="boardpage__main">
           <Board rules={data.game.rules} cells={data.cells} caption={`${data.callsign} · ${data.game.name}`} />
           <Legend shared={data.game.rules.hitMode === 'shared' || data.game.rules.hitMode === 'team'} armour={data.game.rules.armour} />
+          <DebriefCard
+            month={data.game.name}
+            callsign={data.callsign}
+            play={false}
+            rows={debrief(
+              {
+                rank: data.rank,
+                of: summary.data?.players ?? null,
+                score: data.counters.score,
+                average: summary.data?.averageScore ?? null,
+                hits: data.counters.hits,
+                shots: data.counters.uniqueShots,
+                destroyed: data.counters.machinesDestroyed,
+              },
+              false,
+            )}
+          />
         </div>
         <aside className="boardpage__side" aria-label="Result">
           <div className="scorecard infotip-host">

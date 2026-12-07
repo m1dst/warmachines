@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { addMonths, monthIdOf, monthWindow, type GameRules } from '@war-machines/shared';
-import { cellSquare, rulesHash } from '@war-machines/game-engine';
+import { cellSquare, parseShotRecord, rulesHash, summariseMonth } from '@war-machines/game-engine';
 import { accessKeyVerifier, recoveryCodeVerifier } from '../../apps/worker/src/auth/crypto.js';
 import { D1, sql } from '../lib/d1.js';
 import { main as admin, type VerifyReport } from '../admin.js';
@@ -259,10 +259,34 @@ describe('organiser workflow on isolated local D1', () => {
   }, 60_000);
 
   it('finalises early, refuses rebuild, deletes a player per C-14 and reports them as not replayable', async () => {
+    // Spec 014: the admin tool's copy of the result upsert saves shot records too.
+    expect((await run('game', 'rebuild', gameId)).exitCode).toBe(0);
+    const before = await dbA.query<{ player_id: number; score: number; shots_json: string | null }>(
+      sql`SELECT r.player_id, r.score, r.shots_json FROM game_results r JOIN players p ON p.id = r.player_id
+           WHERE r.game_id = ${gameId} AND r.eligible_qsos > 0 AND p.status = 'active'`,
+    );
+    expect(before.length).toBeGreaterThan(0);
+    for (const r of before) expect(parseShotRecord(r.shots_json)).not.toBeNull();
+    const rules = JSON.parse((await dbA.first<{ rules_json: string }>(sql`SELECT rules_json FROM games WHERE id = ${gameId}`))!.rules_json) as GameRules;
+    const fleetRows = await dbA.query<{ ordinal: number; type: string; name: string; length: number; cells_json: string }>(
+      sql`SELECT ordinal, type, name, length, cells_json FROM machines WHERE game_id = ${gameId} ORDER BY ordinal`,
+    );
+    const expected = summariseMonth(
+      before.map((r) => ({ playerId: r.player_id, score: r.score, shots: parseShotRecord(r.shots_json) })),
+      fleetRows.map((m) => ({ ordinal: m.ordinal, type: m.type, name: m.name, length: m.length, cells: JSON.parse(m.cells_json) as number[] })),
+      rules,
+      rules.revealFleetOnCompletion,
+    );
+
     expect((await run('game', 'finalise', gameId)).exitCode).toBe(3); // window still open
     expect((await run('game', 'finalise', gameId, '--allow-early', '--confirm', 'wrong')).exitCode).toBe(3);
     const fin = await run('game', 'finalise', gameId, '--allow-early', '--confirm', gameId);
     expect(fin.exitCode).toBe(0);
+    // The same summary the Worker's finalise step builds, and no shot records left behind (ADR-0023).
+    const summary = await dbA.first<{ summary_json: string }>(sql`SELECT summary_json FROM game_summaries WHERE game_id = ${gameId}`);
+    expect(JSON.parse(summary!.summary_json)).toEqual(expected);
+    const kept = await dbA.first<{ n: number }>(sql`SELECT COUNT(*) AS n FROM game_results WHERE game_id = ${gameId} AND shots_json IS NOT NULL`);
+    expect(kept?.n).toBe(0);
     expect((await run('game', 'rebuild', gameId)).exitCode).toBe(3);
 
     expect((await run('player', 'delete', 'DL1ABC', '--yes')).exitCode).toBe(3); // no typed confirmation

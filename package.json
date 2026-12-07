@@ -22,6 +22,7 @@
     "backup": "tsx scripts/backup.ts",
     "restore": "tsx scripts/restore.ts",
     "simulate": "tsx scripts/simulate.ts",
+    "bench:summary": "tsx scripts/bench-summary.ts",
     "mask:generate": "tsx scripts/mask-generate.ts",
     "geo:build": "tsx scripts/geo-build.ts",
     "test": "vitest run",

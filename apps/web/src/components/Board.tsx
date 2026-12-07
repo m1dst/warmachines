@@ -4,7 +4,7 @@
  * 2°×1° Maidenhead square is drawn as a square and the grid aligns exactly with the map
  * (ADR-0010). State is conveyed by symbol + text, never colour alone.
  */
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { SquareActivityPanel } from './Activity.js';
 import { HeatLegend, LiveStatusLine, useLiveActivity, useLivePreference } from './LiveActivity.js';
 import { describeBands, describeModes, type BoardCell, type GameRules } from '@war-machines/shared';
@@ -13,6 +13,7 @@ import { cellBounds, cellLabel, cellSquare, columnLabel } from '@war-machines/ga
 import { MachineIcon } from './Art.js';
 import { utc } from '../lib/format.js';
 import type { FreshCell } from '../lib/seen-board.js';
+import { usePrefersReducedMotion } from '../lib/moments.js';
 
 interface GeoData {
   regionId: string;
@@ -89,6 +90,26 @@ export interface BoardProps {
   freshRun?: number;
   /** Offers a Replay button in the caption (hidden with a reduced-motion preference). */
   onReplay?: () => void;
+  /**
+   * Machine outlines drawn over the board (the end-of-month reveal, spec 014). Each fades in after
+   * its delay; with reduced motion they are simply shown. Purely visual: cells keep their own text.
+   */
+  outlines?: readonly BoardOutline[];
+  /** Changes on every replay of the outlines, so they are redrawn and play in again. */
+  outlinesRun?: number;
+  /** The outlines play in (at their delays); otherwise they are simply shown. */
+  outlinesPlay?: boolean;
+  /** Dim squares nobody targeted (the fleet is destroyed, spec 014). */
+  dimUnplayed?: boolean;
+  /** Drawn over the board, centred (a stamp such as ALL TARGETS DESTROYED). Visual only. */
+  stamp?: ReactNode;
+}
+
+export interface BoardOutline {
+  ordinal: number;
+  cells: readonly number[];
+  /** When it appears, in ms after the reveal starts. */
+  delay: number;
 }
 
 /** Once listening this long, a square whose heat rises gets a radar ping (earlier, everything is rising). */
@@ -135,7 +156,13 @@ export function Board({
   fresh,
   freshRun = 0,
   onReplay,
+  outlines,
+  outlinesRun = 0,
+  outlinesPlay = false,
+  dimUnplayed = false,
+  stamp,
 }: BoardProps) {
+  const reducedMotion = usePrefersReducedMotion();
   const { cols, rows, west, north } = rules.region;
   const geo = useGeo(rules.region.id);
   const [showGeo, setShowGeo] = useState(initialGeo);
@@ -180,7 +207,7 @@ export function Board({
   const viewBox = `${west * X_SCALE} ${-north} ${cols} ${rows}`;
 
   return (
-    <figure className={`board${compact ? ' board--compact' : ''}`}>
+    <figure className={`board${compact ? ' board--compact' : ''}${dimUnplayed ? ' board--dim' : ''}`}>
       <figcaption className="board__caption">
         <span>{caption}</span>
         <span className="board__controls">
@@ -196,7 +223,7 @@ export function Board({
               <span>Live heatmap</span>
             </label>
           ) : null}
-          {onReplay ? (
+          {onReplay && !reducedMotion ? (
             <button type="button" className="board__replay" onClick={onReplay}>
               Replay
             </button>
@@ -295,6 +322,37 @@ export function Board({
               </div>
             ))}
           </div>
+          {outlines?.length ? (
+            <svg
+              className={`board__outlines${outlinesPlay ? ' board__outlines--play' : ''}`}
+              viewBox={`0 0 ${cols} ${rows}`}
+              preserveAspectRatio="none"
+              aria-hidden="true"
+              focusable="false"
+            >
+              {outlines.map((o) => {
+                const box = outlineBox(o.cells, cols);
+                return (
+                  <rect
+                    key={`${o.ordinal}-${outlinesRun}`}
+                    className="board__outline"
+                    x={box.x + 0.06}
+                    y={box.y + 0.06}
+                    width={box.w - 0.12}
+                    height={box.h - 0.12}
+                    rx={0.12}
+                    vectorEffect="non-scaling-stroke"
+                    style={{ ['--outline-delay' as string]: `${o.delay}ms` }}
+                  />
+                );
+              })}
+            </svg>
+          ) : null}
+          {stamp ? (
+            <div className="board__stamp" aria-hidden="true">
+              {stamp}
+            </div>
+          ) : null}
         </div>
       </div>
       {snap ? <HeatLegend /> : null}
@@ -380,6 +438,15 @@ function DamagePips({ hits, needed }: { hits: number; needed: number }) {
       ))}
     </span>
   );
+}
+
+/** The rectangle (in cells) covering a machine's squares. */
+function outlineBox(cells: readonly number[], cols: number): { x: number; y: number; w: number; h: number } {
+  const xs = cells.map((c) => c % cols);
+  const ys = cells.map((c) => Math.floor(c / cols));
+  const x = Math.min(...xs);
+  const y = Math.min(...ys);
+  return { x, y, w: Math.max(...xs) - x + 1, h: Math.max(...ys) - y + 1 };
 }
 
 /** An armoured machine square that has been hit but still needs more hits. */

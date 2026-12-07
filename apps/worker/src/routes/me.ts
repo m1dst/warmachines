@@ -1,6 +1,6 @@
-import type { DestroyedMachine, MyQsosResponse, PlayerGameState } from '@war-machines/shared';
+import type { BestContact, DestroyedMachine, MyQsosResponse, PlayerGameState } from '@war-machines/shared';
 import { isMonthId, isoUtc, monthIdOf } from '@war-machines/shared';
-import { isMonthWide, playerBoard } from '@war-machines/game-engine';
+import { cellSquare, isMonthWide, playerBoard, type FleetMachine, type PlayerResult } from '@war-machines/game-engine';
 import { assertSameOrigin, auditStatement } from '../auth/guards.js';
 import { requirePrincipal } from '../auth/session.js';
 import { ApiError } from '../http/errors.js';
@@ -24,12 +24,31 @@ async function myGame(c: RequestContext): Promise<Response> {
   const { result, shared } = await playerView(c.env.DB, sc, p.playerId);
   // Shared-hits months: machines destroyed by anyone are shown to everyone (ADR-0016).
   const destroyedSet = shared
-    ? new Map([...shared.hits.completedBy.entries()].map(([ordinal, claim]) => [ordinal, { ordinal, at: claim.qsoAt }]))
-    : new Map(result.destroyed.map((d) => [d.ordinal, d]));
+    ? new Map([...shared.hits.completedBy.entries()].map(([ordinal, claim]) => [ordinal, { ordinal, at: claim.qsoAt, by: claim.playerId }]))
+    : new Map(result.destroyed.map((d) => [d.ordinal, { ...d, by: undefined as number | undefined }]));
   // Only destroyed machines are described — never positions of machines still hidden.
   const destroyed: DestroyedMachine[] = sc.fleet
     .filter((m) => destroyedSet.has(m.ordinal))
-    .map((m) => ({ ordinal: m.ordinal, type: m.type, name: m.name, length: m.length, cells: m.cells, destroyedAt: isoUtc(destroyedSet.get(m.ordinal)!.at) }));
+    .map((m) => {
+      const d = destroyedSet.get(m.ordinal)!;
+      // Shared and team months: who is credited with the destroying hit (spec 014 honour roll).
+      const by = shared && d.by !== undefined ? (shared.callsigns.get(d.by) ?? 'another player') : undefined;
+      return {
+        ordinal: m.ordinal,
+        type: m.type,
+        name: m.name,
+        length: m.length,
+        cells: m.cells,
+        destroyedAt: isoUtc(d.at),
+        ...(by ? { destroyedBy: by } : {}),
+      };
+    });
+  // Every machine on the board the player sees is destroyed (spec 014): when the last one fell.
+  const fleetDestroyedAt =
+    sc.fleet.length > 0 && destroyedSet.size === sc.fleet.length ? isoUtc(Math.max(...[...destroyedSet.values()].map((d) => d.at))) : null;
+  const lastUpload = await c.env.DB.prepare("SELECT MAX(completed_at) AS at FROM imports WHERE player_id = ?1 AND status = 'completed'")
+    .bind(p.playerId)
+    .first<{ at: number | null }>();
   const entries = await leaderboardEntries(c.env.DB, g);
   const mine = entries.find((e) => e.playerId === p.playerId);
   const stored = await c.env.DB.prepare('SELECT recalculated_at FROM game_results WHERE game_id = ?1 AND player_id = ?2')
@@ -68,8 +87,29 @@ async function myGame(c: RequestContext): Promise<Response> {
     lastScoringAt: result.lastScoringAt === null ? null : isoUtc(result.lastScoringAt),
     rank: mine?.rank ?? null,
     recalculatedAt: stored ? isoUtc(stored.recalculated_at) : null,
+    // The player's own; never sent on public boards (spec 014 clarification 2).
+    bestContact: bestContact(result, sc.fleet, sc.rules.region),
+    lastUploadAt: lastUpload?.at ? isoUtc(lastUpload.at) : null,
+    fleetDestroyedAt,
   };
   return json(body);
+}
+
+/**
+ * The contact that destroyed the player's first machine, otherwise their first hit (spec 014).
+ * From the player's own result only.
+ */
+export function bestContact(result: PlayerResult, fleet: readonly FleetMachine[], region: Parameters<typeof cellSquare>[1]): BestContact | null {
+  const first = [...result.destroyed].sort((a, b) => a.at - b.at || a.qsoIndex - b.qsoIndex)[0];
+  if (first) {
+    const o = result.outcomes.find((x) => x.index === first.qsoIndex);
+    if (o && o.cell !== undefined) {
+      const machine = fleet.find((m) => m.ordinal === first.ordinal);
+      return { workedCallsign: o.workedCallsign, square: cellSquare(o.cell, region), at: isoUtc(o.qsoAt), ...(machine ? { machineName: machine.name } : {}) };
+    }
+  }
+  const hit = result.shots.find((s) => s.hit);
+  return hit ? { workedCallsign: hit.workedCallsign, square: cellSquare(hit.cell, region), at: isoUtc(hit.qsoAt) } : null;
 }
 
 async function rebuild(c: RequestContext): Promise<Response> {

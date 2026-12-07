@@ -5,6 +5,7 @@ import type {
   HealthResponse,
   LeaderboardEntry,
   LeaderboardResponse,
+  MonthSummary,
   PublicConfig,
   PublicPlayerBoard,
   VersionResponse,
@@ -30,6 +31,7 @@ import {
 } from '../services/games.js';
 import { loadClubLogo, loadSettings } from '../services/settings.js';
 import { getSquareActivity } from '../services/activity.js';
+import { loadSummary } from '../services/summary.js';
 
 const PUBLIC_CACHE = 'public, max-age=30';
 
@@ -282,6 +284,16 @@ export function registerGameRoutes(router: Router): void {
       fleetStatus: sc.fleet.map((m) => ({ ordinal: m.ordinal, type: m.type, name: m.name, length: m.length, destroyed: destroyed.has(m.ordinal) })),
       achievements: entry.achievements,
     };
+    return json(body, { cache: cache === PUBLIC_CACHE ? 'public, max-age=3600' : cache });
+  });
+
+  // The month in numbers (spec 014, ADR-0023): built when the month is finalised; same visibility as
+  // the leaderboard. With the fleet unrevealed it names no square; it never names a worked station.
+  router.get('/games/:id/summary', async (c) => {
+    const cache = await leaderboardCache(c);
+    const g = await resolveGame(c, c.params.id!);
+    if (g.finalised_at === null) throw new ApiError('FORBIDDEN', 'The month in numbers is available once results are final.');
+    const body: MonthSummary = await loadSummary(c.env.DB, g, await loadFleet(c.env.DB, g.id), c.now);
     return json(body, { cache: cache === PUBLIC_CACHE ? 'public, max-age=3600' : cache });
   });
 

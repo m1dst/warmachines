@@ -7,6 +7,7 @@
  * OPTION_FOR_RULE (enforced by the typecheck and web.test.tsx), its combinations in PLAY_STYLES or
  * the notes below it, and ideally a scenario.
  */
+import { useEffect } from 'react';
 import { FLEET_PRESETS } from '@war-machines/game-engine';
 import { describeBands, describeModes, type GameRules } from '@war-machines/shared';
 import { useApp } from '../lib/app-state.js';
@@ -176,6 +177,39 @@ export const OPTION_FOR_RULE: Record<keyof GameRules, string | null> = {
 
 export const OPTION_NAMES = ROWS.map((r) => r.name);
 
+/** The anchor of an option's row, such as "option-hidden-fleet" (linked from the end-of-month "Next battle" line). */
+export function optionAnchor(name: string): string {
+  return `option-${name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')}`;
+}
+
+/** How the end-of-game moments (spec 014) differ with each option. */
+const MONTH_END: { option: string; text: string }[] = [
+  {
+    option: 'Team and first come, first served',
+    text: 'Everyone shares one board, so when the last machine falls the whole club sees the fleet-destroyed moment, with an honour roll of everyone who hit a machine and who destroyed each one.',
+  },
+  {
+    option: 'Hidden fleet',
+    text: 'Destroying the whole fleet is still announced (the "Entire fleet destroyed" badge already says so). When results are final the reveal shows the whole fleet for the first time.',
+  },
+  {
+    option: 'Armoured machines',
+    text: 'A machine counts as destroyed only when every one of its squares has taken all its hits, so the fleet-destroyed moment waits for the last hit.',
+  },
+  {
+    option: 'Upload deadline',
+    text: 'During the grace period, the "you can still upload" reminder only appears while contacts from the end of the month can still be uploaded within the deadline.',
+  },
+  {
+    option: 'Fleet reveal kept secret',
+    text: 'There is no reveal and no fleet check, and the month in numbers names no square, since a square could show where a machine was. Your debrief is still shown.',
+  },
+  { option: 'Another board', text: "Every moment works the same; captions use that board's locator squares." },
+];
+
 /** How the three play styles combine with armour and a hidden fleet. */
 const PLAY_STYLES: { style: string; armour: string; hidden: string; bonus: string }[] = [
   {
@@ -218,6 +252,11 @@ const SCENARIOS: { name: string; settings: string }[] = [
 
 export function Options() {
   const { currentGame: g, config } = useApp();
+  // Links such as /options#option-armour land on that option's row.
+  useEffect(() => {
+    const hash = globalThis.location?.hash;
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView();
+  }, []);
   return (
     <section className="prose">
       <h1 tabIndex={-1}>Game options</h1>
@@ -253,7 +292,7 @@ export function Options() {
           </thead>
           <tbody>
             {ROWS.map((row) => (
-              <tr key={row.name}>
+              <tr key={row.name} id={optionAnchor(row.name)}>
                 <th scope="row">
                   {row.name}
                   <span className="small muted options-table__what">{row.what}</span>
@@ -329,6 +368,19 @@ export function Options() {
         <li>
           <strong>First come, first served cannot use armour:</strong> for several hits from different players on the same square, use a team game instead.
         </li>
+      </ul>
+
+      <h2 id="when-the-month-ends">When the month ends</h2>
+      <p>
+        When you destroy the whole fleet, use up your contacts, the month ends or the results are final, the site marks the moment: a stamp on your board, a
+        countdown to when uploads close, the fleet you never found and a debrief of your month. How these differ with the options:
+      </p>
+      <ul>
+        {MONTH_END.map((m) => (
+          <li key={m.option}>
+            <strong>{m.option}:</strong> {m.text}
+          </li>
+        ))}
       </ul>
 
       <h2>Scenario ideas</h2>

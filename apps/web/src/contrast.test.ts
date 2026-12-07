@@ -88,6 +88,19 @@ describe('theme contrast (WCAG 2.2 AA)', () => {
     expect(contrast(token('c-accent'), token('c-land'))).toBeGreaterThanOrEqual(3);
   });
 
+  it('debrief dispatch paper: ink, muted ink and stamp on paper ≥ 4.5:1 (spec 014)', () => {
+    expect(contrast(token('c-paper-ink'), token('c-paper'))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(token('c-paper-muted'), token('c-paper'))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(token('c-paper-stamp'), token('c-paper'))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('stamps on their dark backing and the mission clock ≥ 4.5:1 (spec 014)', () => {
+    // Stamps sit on rgba(20,22,25,0.78) over the board: at worst over the lightest land colour.
+    const backing = over({ rgb: [20, 22, 25], a: 0.78 }, token('c-land'));
+    for (const c of ['c-red', 'c-amber', 'c-accent']) expect(contrast(token(c), backing)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(token('c-amber'), token('c-input'))).toBeGreaterThanOrEqual(4.5);
+  });
+
   it('--c-accent-rgb matches --c-accent', () => {
     const m = /--c-accent-rgb:\s*(\d+),\s*(\d+),\s*(\d+)/.exec(root)!;
     expect([Number(m[1]), Number(m[2]), Number(m[3])]).toEqual(token('c-accent'));

@@ -116,6 +116,8 @@ export interface GameDetail extends GameSummary {
   engineVersion: string;
   /** SHA-256 commitment to the secret fleet published at creation. */
   fleetCommitment: string;
+  /** When the fleet commitment was published (the game's creation time). */
+  committedAt: string;
   /** Organiser changes to this game's counting rules after it was created, oldest first (ADR-0014). */
   rulesChanges: RulesChange[];
 }
@@ -255,6 +257,43 @@ export interface DestroyedMachine {
   length: number;
   cells: number[];
   destroyedAt: string;
+  /** Shared and team months only: callsign of the player credited with the destroying hit. */
+  destroyedBy?: string;
+}
+
+/**
+ * The player's best contact of the month (spec 014): the contact that destroyed their first
+ * machine, otherwise their first hit. Only ever sent to the player it belongs to.
+ */
+export interface BestContact {
+  workedCallsign: string;
+  square: string;
+  at: string;
+  /** Present when this contact destroyed a machine. */
+  machineName?: string;
+}
+
+/**
+ * GET /games/:id/summary: the month in numbers for a finalised month (spec 014, ADR-0023). Built
+ * when the month is finalised. With the fleet unrevealed it names no square; it never names a
+ * worked station. Months finalised before this existed carry only `players` and `averageScore`.
+ */
+export interface MonthSummary {
+  gameId: string;
+  /** Players in the final standings. */
+  players: number;
+  /** Mean points over `players`, one decimal place (the club average). */
+  averageScore: number;
+  /** Eligible squares no player shot; null when unknown (months finalised before spec 014). */
+  squaresNeverPlayed: number | null;
+  /** Null when the fleet is not revealed or nobody shot. */
+  mostShot: { square: string; players: number } | null;
+  /** `callsign` is the player, never the station worked; `square` only when the fleet is revealed. */
+  firstHit: { callsign: string; at: string; square?: string } | null;
+  /** Revealed fleets only: the machine destroyed last by anyone, or the first never found. */
+  longestSurvivor: { type: string; name: string; squares: string[]; destroyedAt?: string; neverFound: boolean } | null;
+  /** Shared and team months only: when the last machine fell and every callsign credited with a hit. */
+  fleetDestroyed: { at: string; by: string[] } | null;
 }
 
 export interface PlayerGameState {
@@ -268,6 +307,12 @@ export interface PlayerGameState {
   lastScoringAt: string | null;
   rank: number | null;
   recalculatedAt: string | null;
+  /** The player's own best contact (spec 014); null with no hits. Never on public boards. */
+  bestContact: BestContact | null;
+  /** When the player last completed an upload (any month); null with none. */
+  lastUploadAt: string | null;
+  /** When every machine on the player's board (the shared board in shared and team months) was destroyed. */
+  fleetDestroyedAt: string | null;
 }
 
 // ---------------------------------------------------------------------------

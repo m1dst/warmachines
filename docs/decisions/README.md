@@ -29,6 +29,7 @@ the old ADR's status line to `Superseded by ADR-MMMM` (the only permitted edit t
 | [0020](0020-adopt-radio-kit.md) | Adopt radio-kit for the shared foundations (supersedes ADR-0011's wire format) | Accepted |
 | [0021](0021-armour-team-hidden-fleet.md) | Armoured machines, team months and hidden fleets as per-month rules | Accepted |
 | [0022](0022-upload-deadline.md) | Upload deadline as a per-month rule | Accepted |
+| [0023](0023-end-of-month-summary.md) | End-of-month summary built at finalisation | Accepted |
 
 Template for new ADRs: copy any ADR, keep the headings
 (Status, Date, Features, Context, Decision, Alternatives, Consequences).

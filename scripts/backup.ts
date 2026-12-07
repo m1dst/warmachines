@@ -30,6 +30,7 @@ export const COUNTED_TABLES = [
   'import_batches',
   'qsos',
   'game_results',
+  'game_summaries',
   'settings',
   'audit_log',
 ] as const;

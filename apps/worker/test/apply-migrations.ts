@@ -18,6 +18,7 @@ const TABLES = [
   'audit_log',
   'rate_limits',
   'settings',
+  'game_summaries',
   'game_results',
   'import_batches',
   'qsos',

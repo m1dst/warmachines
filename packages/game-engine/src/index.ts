@@ -8,4 +8,5 @@ export * from './scoring.js';
 export * from './ranking.js';
 export * from './board.js';
 export * from './replay.js';
+export * from './summary.js';
 export * from './simulation/index.js';

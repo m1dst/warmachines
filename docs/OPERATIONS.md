@@ -286,6 +286,17 @@ ranks and display callsigns, marks the game completed and reveals the fleet if t
 `--allow-early` finalises before the window closes; **imports for that game stop immediately**, so
 use it only with the club's agreement.
 
+**Month in numbers (spec 014, ADR-0023).** The same finalise step, whether run by the cron, by a
+request after the window closes or by `game finalise`, builds the month's summary (squares nobody
+played, the most-shot square, the first hit, the machine that survived longest, and in team and
+first-come months who destroyed the fleet) and stores it in `game_summaries`. It is built from a
+compact record of each player's shots that is kept on their result only while the month is open
+and cleared as soon as the summary is written, so a finalised month keeps no per-contact data.
+The summary is never changed afterwards: no organiser command alters a finalised month, QSO
+retention does not affect it, and a player who later deletes their account shows in it as
+"Deleted player". A restore brings it back with the rest of the database. Months finalised before
+this release show only the player count and club average.
+
 ### 4.6 Replay and verification
 
 ```text
@@ -566,6 +577,11 @@ to that commit on GitHub.
 3. `npm run backup -- --env remote --encrypt` before deploying.
 4. `npm run deploy` (applies pending D1 migrations, then deploys).
 5. `npm run admin -- --env remote game verify --all`.
+
+**Upgrading to the release with end-of-game moments (spec 014, migration 0004).** After deploying,
+run `npm run admin -- --env remote game rebuild <YYYY-MM>` for each month that is not yet
+finalised (the current month, and the previous one if it is in its grace period). Results saved
+before the release then get shot records, so those months' "Month in numbers" is complete.
 
 Migrations are forward-only. To roll back a bad release: redeploy the previous git tag; if a
 migration damaged data, restore the pre-deploy backup or use D1 Time Travel
