@@ -54,6 +54,8 @@ export function writeProductionConfig(o: {
   accountId?: string;
   installationId: string;
   customDomain?: string;
+  /** Default true. Deploy passes false when a custom domain is set, so the domain is the only public address. */
+  workersDev?: boolean;
 }): string {
   writeConfig(
     PROD_CONFIG,
@@ -63,6 +65,7 @@ export function writeProductionConfig(o: {
       databaseId: o.databaseId,
       accountId: o.accountId,
       customDomain: o.customDomain,
+      ...(o.workersDev !== undefined ? { workersDev: o.workersDev } : {}),
       environment: 'production',
       installationId: o.installationId,
       appVersion: packageVersion(),
