@@ -48,7 +48,7 @@
     "ci:local": "tsx scripts/ci-local.ts"
   },
   "dependencies": {
-    "@sdarc/radio-kit": "github:m1dst/radio-kit#v0.2.1"
+    "@sdarc/radio-kit": "github:m1dst/radio-kit#v0.3.0"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

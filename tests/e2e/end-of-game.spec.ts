@@ -227,7 +227,13 @@ test.describe('end-of-game moments', () => {
         expect(await overflow(page), path).toBeLessThanOrEqual(1);
         expect(await serious(page), `${path} playing`).toEqual([]);
         const skip = page.getByRole('button', { name: 'Skip' });
-        if (await skip.count()) await skip.first().click();
+        // The moment can finish (and remove Skip) while axe runs: click only if it's still there.
+        if (await skip.count())
+          await skip
+            .first()
+            .click({ timeout: 3000 })
+            .catch(() => undefined);
+        await expect(skip).toHaveCount(0);
         expect(await overflow(page), path).toBeLessThanOrEqual(1);
         expect(await serious(page), `${path} at rest`).toEqual([]);
       }

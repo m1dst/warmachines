@@ -175,6 +175,10 @@ the same account** as the Worker.
    | Zone → Workers Routes | Edit |
    | Zone → Zone | Read |
    | Zone → DNS | Edit |
+   | Zone → Zone WAF | Edit |
+
+   Zone WAF lets each deploy add the zone's `/api/` rate-limiting rule (below); without it the
+   deploy carries on and its log prints the dashboard steps.
 
    Cloudflare's requirements for custom domains can change; if a deploy fails with a permission
    error, its log shows Cloudflare's own message naming what is missing.
@@ -192,3 +196,11 @@ certificate). Smoke checks run against the hostname, so that first deploy may re
 failed; re-run it a few minutes later. To stop using the hostname, delete the variable, remove the
 custom domain under **Workers & Pages → your Worker → Settings → Domains & Routes**, and deploy
 again: that turns `workers.dev` back on.
+
+With a custom domain, each deploy also makes sure the zone has a rate-limiting rule for `/api/`
+paths, a flood guard: 100 requests per 10 seconds from one address, then that address is
+blocked for 10 seconds (radio-kit ADR-0006). The Free plan allows one such rule per zone, so
+sites sharing a zone share it. If the token lacks Zone WAF, or the zone's one rule is already
+used for something else, the deploy carries on and its log and run summary say what to do. You
+can tune the rule in the dashboard (Security → Security rules); deploys never change it. Deploys
+from your own computer with a Wrangler sign-in (no `CLOUDFLARE_API_TOKEN`) skip the check.
