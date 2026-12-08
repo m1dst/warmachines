@@ -12,10 +12,12 @@
  * Optional: WM_CUSTOM_DOMAIN (or manifest customDomain) adds a Workers Custom Domain route; the
  *        hostname must be in a zone on the same Cloudflare account (docs/CI_SETUP.md). With one,
  *        the workers.dev address is turned off and the smoke checks run against the domain, so the
- *        site has a single public address that zone rules (rate limiting) fully cover.
+ *        site has a single public address that zone rules (rate limiting) fully cover. With an API
+ *        token, the zone's /api/ rate-limiting rule is added when missing (radio-kit ADR-0006).
  */
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { describeRateLimit, ensureApiRateLimit } from '@sdarc/radio-kit/ops';
 import { bool, parseArgs, str } from './lib/args.js';
 import { isMain } from './lib/cli.js';
 import { findD1, whoami } from './lib/cloudflare.js';
@@ -151,6 +153,9 @@ async function main(): Promise<void> {
     if (live !== packageVersion()) console.log(`! Still serving ${live ?? 'an unknown version'} after 90 s; the version check below will say so.`);
     ok = printSmoke(await runSmoke(siteUrl, { version: packageVersion() }));
   }
+  // The zone's /api/ flood guard (radio-kit ADR-0006): added when missing, never a failure.
+  const rateLimit = customDomain ? describeRateLimit(await ensureApiRateLimit({ hostname: customDomain, token: process.env.CLOUDFLARE_API_TOKEN })) : null;
+  if (rateLimit) console.log(rateLimit);
   if (manifest)
     writeManifest({
       ...manifest,
@@ -160,7 +165,7 @@ async function main(): Promise<void> {
   if (process.env.GITHUB_STEP_SUMMARY) {
     appendFileSync(
       process.env.GITHUB_STEP_SUMMARY,
-      `### War Machines deployed\n\n- Version: ${packageVersion()}\n- Build: ${buildId()}\n- URL: ${siteUrl ?? 'unknown'}${customDomain ? ` (custom domain; workers.dev off)${customOk === false ? ' ❌ not answering' : ''}` : ''}\n- D1 bookmark before migrations: ${bookmark ? `\`${bookmark}\`` : 'unavailable'}\n- Smoke checks: ${ok ? 'passed ✅' : 'FAILED ❌'}\n`,
+      `### War Machines deployed\n\n- Version: ${packageVersion()}\n- Build: ${buildId()}\n- URL: ${siteUrl ?? 'unknown'}${customDomain ? ` (custom domain; workers.dev off)${customOk === false ? ' ❌ not answering' : ''}` : ''}\n- D1 bookmark before migrations: ${bookmark ? `\`${bookmark}\`` : 'unavailable'}\n- Smoke checks: ${ok ? 'passed ✅' : 'FAILED ❌'}\n${rateLimit ? `- Rate limit: ${rateLimit.split('\n')[0]}\n` : ''}`,
     );
   }
   if (!ok) process.exitCode = 1;
