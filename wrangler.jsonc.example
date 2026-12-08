@@ -8,7 +8,7 @@
 // Domain route. `npm run setup` keeps the workers.dev address enabled alongside it (a new domain
 // needs a few minutes for DNS and a certificate); `npm run deploy` turns workers.dev off when a
 // custom domain is set, so the site has one public address and zone rules (rate limiting,
-// Turnstile hostnames) cover all of it.
+// Turnstile hostnames) cover all of it. Preview URLs (also on workers.dev) are always off.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "__WORKER_NAME__",
@@ -16,6 +16,7 @@
   "compatibility_date": "2026-11-20",
   __ACCOUNT_LINE__
   "workers_dev": __WORKERS_DEV__,
+  "preview_urls": false,
   __ROUTES_LINE__
   "preview_urls": false,
   "assets": {

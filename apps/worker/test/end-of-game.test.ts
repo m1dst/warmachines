@@ -267,7 +267,9 @@ describe('end-of-game moments: month in numbers', () => {
   it('a month finalised before summaries existed gets one with only the player count and average', async () => {
     const p = await register('M0OLD');
     await p.client.get('/games/current');
-    await p.client.post('/imports', importBody([qso({ grid: 'JO20' })]));
+    // A certain miss: the fleet is random, so a fixed grid would sometimes be a hit (average > 0).
+    const { rules, machines } = await secretFleet('2026-11');
+    await p.client.post('/imports', importBody([qso({ grid: squareOf(emptyCells(rules, machines)[0]!, rules) })]));
     await finalise();
     await env.DB.prepare("DELETE FROM game_summaries WHERE game_id = '2026-11'").run();
     const s = await new Client(DEC_10).json<MonthSummary>(await new Client(DEC_10).get('/games/2026-11/summary'));
