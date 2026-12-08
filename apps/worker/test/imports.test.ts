@@ -232,6 +232,20 @@ describe('import batches', () => {
     expect(r.score).not.toBe(999);
   });
 
+  it('limits rebuilds to 10 an hour per player, including simultaneous requests', async () => {
+    const { client } = await setup('M0RBL');
+    const burst = await Promise.all(Array.from({ length: 12 }, () => client.post('/me/games/2026-11/rebuild', {})));
+    expect(burst.filter((r) => r.status === 200)).toHaveLength(10);
+    const refused = burst.find((r) => r.status === 429)!;
+    expect((await client.json(refused)).error.code).toBe('RATE_LIMITED');
+    expect(Number(refused.headers.get('Retry-After'))).toBeGreaterThan(0);
+    // Another player is unaffected; the next hour's window starts afresh.
+    const { client: other } = await register('M0RBM');
+    expect((await other.post('/me/games/2026-11/rebuild', {})).status).toBe(200);
+    client.now += 3600;
+    expect((await client.post('/me/games/2026-11/rebuild', {})).status).toBe(200);
+  });
+
   it('a replace names 1–3 month ids as scopes; a merge names none (spec 011, D4)', async () => {
     const { client } = await setup('M0SCO');
     const bad = async (extra: Record<string, unknown>) => client.json(await client.post('/imports', { ...importBody([qso()]), ...extra }));

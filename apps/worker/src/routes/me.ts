@@ -1,7 +1,7 @@
 import type { BestContact, DestroyedMachine, MyQsosResponse, PlayerGameState } from '@war-machines/shared';
 import { isMonthId, isoUtc, monthIdOf } from '@war-machines/shared';
 import { cellSquare, isMonthWide, playerBoard, type FleetMachine, type PlayerResult } from '@war-machines/game-engine';
-import { assertSameOrigin, auditStatement } from '../auth/guards.js';
+import { LIMITS, assertSameOrigin, auditStatement, consumeLimit } from '../auth/guards.js';
 import { requirePrincipal } from '../auth/session.js';
 import { ApiError } from '../http/errors.js';
 import { json } from '../http/response.js';
@@ -115,6 +115,8 @@ export function bestContact(result: PlayerResult, fleet: readonly FleetMachine[]
 async function rebuild(c: RequestContext): Promise<Response> {
   assertSameOrigin(c);
   const p = await requirePrincipal(c);
+  // Counted before any work, so a refused request costs one small write.
+  await consumeLimit(c, LIMITS.rebuildPerPlayer, String(p.playerId));
   const g = await gameFor(c, c.params.id!);
   const sc = await scoringContext(c.env.DB, g);
   const { result } = await playerView(c.env.DB, sc, p.playerId);

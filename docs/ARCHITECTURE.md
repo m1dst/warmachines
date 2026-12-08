@@ -251,7 +251,7 @@ the 100-bound-parameter limit; each import batch is one `db.batch()` transaction
   new access key shown once, old key revoked. QSOs and scores untouched. Deleting a credential
   never deletes the player row, so the callsign is never reopened.
 * **Rate limits:** D1 fixed windows on hashed IP (salt secret `IP_HASH_SALT`) and callsign:
-  login failures, registration, recovery, import batches.
+  login failures, registration, recovery, import batches, rebuilds (10 an hour per player).
 * **Headers:** CSP `default-src 'self'` (no inline script), `frame-ancestors 'none'`,
   HSTS, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy` — from `_headers` for
   assets and from the Worker for API responses.
@@ -291,7 +291,7 @@ Errors: `{ "error": { "code": "UPPER_SNAKE", "message": "...", "details"?: {} },
 | GET | `/auth/me` | optional session |
 | POST/GET | `/imports`, `/imports/:id`, `/me/imports` | session |
 | GET | `/me/games/:id`, `/me/qsos` | session |
-| POST | `/me/games/:id/rebuild` | session |
+| POST | `/me/games/:id/rebuild` | session, rate-limited |
 | GET/POST | `/me/export`, `/me/deletion-request` | session |
 
 ## 9. Frontend

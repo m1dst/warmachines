@@ -10,6 +10,8 @@ export const LIMITS = {
   loginFailPerIp: { name: 'login-fail-ip', max: 30, windowSeconds: 900 },
   recoverPerIp: { name: 'recover-ip', max: 10, windowSeconds: 3600 },
   importPerPlayer: { name: 'import-player', max: 300, windowSeconds: 3600 },
+  /** Rebuild recomputes (and in shared-hits and team months rewrites) the whole month: kept rare. */
+  rebuildPerPlayer: { name: 'rebuild-player', max: 10, windowSeconds: 3600 },
 } satisfies Record<string, LimitSpec>;
 
 /** Check-and-increment in one round trip; throws RATE_LIMITED when the limit is exceeded. */
