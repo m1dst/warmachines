@@ -267,11 +267,12 @@ the 100-bound-parameter limit; each import batch is one `db.batch()` transaction
 2. To bound payloads, the client sends at most `qsoAllowance` earliest eligible QSOs per month
    per upload (the union of per-upload earliest-N sets always contains the global earliest N).
 3. Batches of ≤ 500 compact records (`POST /api/v1/imports`, ≤ 256 KB) with a client
-   `importToken` (UUID), `batchIndex`, `batchCount`, and `mode` (`merge` | `replace`).
+   `importToken` (UUID), `batchIndex`, `batchCount`, and `mode` (always `merge`).
    The server re-validates every record, inserts idempotently, records the batch, recomputes the
    player's results for affected games, and returns counters. Retries are safe.
-4. `replace` mode (explicit correction): after the final batch, QSOs of the listed games that
-   were not seen in this import are deleted, then results recomputed.
+4. Uploads only add (ADR-0024): `replace` uploads are refused, and a re-sent contact never
+   changes a valid stored locator (a missing or invalid one may be filled). A shot, once its
+   result is seen, stays. Organisers correct logs with `admin qso remove`.
 
 ## 8. API (`/api/v1`)
 

@@ -121,7 +121,7 @@ export function Profile() {
                 />
                 <ColumnHeader
                   label="Mode"
-                  info="Add merged the file with your earlier uploads. Correction replaced all your contacts for a month with the file; the number removed is shown."
+                  info="Add merged the file with your earlier uploads. Correction (no longer offered; organisers now correct logs) replaced all your contacts for a month with the file; the number removed is shown."
                 />
                 <ColumnHeader label="New" num info="Contacts the server had not seen before." />
                 <ColumnHeader label="Duplicates" num info="Contacts already received from an earlier upload. They are skipped, so nothing is counted twice." />

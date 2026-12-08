@@ -120,16 +120,50 @@ describe('import batches', () => {
     expect(state.counters).toMatchObject({ eligibleQsos: 3, consumedQsos: 2, score: 1, machinesDestroyed: 0 });
   });
 
-  it('replace mode removes contacts absent from the corrected log', async () => {
+  it('uploads only add: a replace upload is refused and removes nothing (ADR-0024)', async () => {
     const { client } = await setup();
     const keep = qso({ day: 2, call: 'DL1KEEP', grid: 'JO40' });
     const drop = qso({ day: 3, call: 'DL1DROP', grid: 'JO31' });
     await client.post('/imports', importBody([keep, drop]));
-    const res = await client.json(await client.post('/imports', importBody([keep], { mode: 'replace', scopes: ['2026-11'] })));
-    expect(res.import).toMatchObject({ status: 'completed', recordsRemoved: 1, scopes: ['2026-11'] });
+    const res = await client.post('/imports', importBody([keep], { mode: 'replace', scopes: ['2026-11'] }));
+    expect(res.status).toBe(400);
+    const body = await client.json(res);
+    expect(body.error).toMatchObject({ code: 'VALIDATION_FAILED', details: { field: 'mode' } });
+    expect(body.error.message).toMatch(/organiser/);
     const qsos = await client.json(await client.get('/me/qsos?game=2026-11'));
-    expect(qsos.qsos.map((q: { workedCallsign: string }) => q.workedCallsign)).toEqual(['DL1KEEP']);
-    expect((await client.post('/imports', importBody([keep], { mode: 'replace' }))).status).toBe(400);
+    expect(qsos.qsos.map((q: { workedCallsign: string }) => q.workedCallsign).sort()).toEqual(['DL1DROP', 'DL1KEEP']);
+    const history = await client.json(await client.get('/me/imports'));
+    expect(history.imports).toHaveLength(1);
+  });
+
+  it('a stored square never moves: a re-sent contact cannot re-aim a seen shot (ADR-0024)', async () => {
+    const { client, rules, machines } = await setup('M0AIM');
+    const miss = squareOf(emptyCells(rules, machines)[0]!, rules);
+    const hit = squareOf(machines[0]!.cells[0]!, rules);
+    const contact = qso({ day: 2, call: 'DL1AIM' });
+    await client.post('/imports', importBody([{ ...contact, grid: miss }]));
+    // The same contact again (same call, time, band, mode) aimed at a machine square: ignored.
+    const again = await client.json(await client.post('/imports', importBody([{ ...contact, grid: hit }])));
+    expect(again.batch).toMatchObject({ accepted: 0, duplicate: 1 });
+    const state = await client.json(await client.get('/me/games/2026-11'));
+    expect(state.counters).toMatchObject({ uniqueShots: 1, hits: 0 });
+    const qsos = await client.json(await client.get('/me/qsos?game=2026-11'));
+    expect(qsos.qsos[0].locator).toBe(miss);
+  });
+
+  it('a contact sent without a valid square can still be given one, once', async () => {
+    const { client, rules, machines } = await setup('M0FIL');
+    const hit = squareOf(machines[0]!.cells[0]!, rules);
+    const miss = squareOf(emptyCells(rules, machines)[0]!, rules);
+    const contact = qso({ day: 2, call: 'DL1FIL' });
+    await client.post('/imports', importBody([contact])); // no locator: no shot
+    await client.post('/imports', importBody([{ ...contact, grid: 'XX99' }])); // still invalid
+    await client.post('/imports', importBody([{ ...contact, grid: hit }])); // first valid square
+    await client.post('/imports', importBody([{ ...contact, grid: miss }])); // too late to move it
+    const state = await client.json(await client.get('/me/games/2026-11'));
+    expect(state.counters).toMatchObject({ uniqueShots: 1, hits: 1 });
+    const qsos = await client.json(await client.get('/me/qsos?game=2026-11'));
+    expect(qsos.qsos[0].locator).toBe(hit);
   });
 
   it('enforces month boundaries, grace periods and future timestamps', async () => {
@@ -246,25 +280,15 @@ describe('import batches', () => {
     expect((await client.post('/me/games/2026-11/rebuild', {})).status).toBe(200);
   });
 
-  it('a replace names 1–3 month ids as scopes; a merge names none (spec 011, D4)', async () => {
+  it('a merge names no scopes; any replace is refused before anything is stored (spec 011, D4; ADR-0024)', async () => {
     const { client } = await setup('M0SCO');
     const bad = async (extra: Record<string, unknown>) => client.json(await client.post('/imports', { ...importBody([qso()]), ...extra }));
-    for (const extra of [
-      { mode: 'replace', scopes: ['November'] },
-      { mode: 'replace', scopes: ['2026-08', '2026-09', '2026-10', '2026-11'] },
-      { mode: 'merge', scopes: ['2026-11'] },
-    ]) {
-      const r = await bad(extra);
-      expect(r.error.code, JSON.stringify(extra)).toBe('VALIDATION_FAILED');
-      expect(r.error.details.field).toBe('scopes');
+    const merge = await bad({ mode: 'merge', scopes: ['2026-11'] });
+    expect(merge.error).toMatchObject({ code: 'VALIDATION_FAILED', details: { field: 'scopes' } });
+    for (const scopes of [['2026-11'], ['2026-01']]) {
+      const r = await bad({ mode: 'replace', scopes });
+      expect(r.error, JSON.stringify(scopes)).toMatchObject({ code: 'VALIDATION_FAILED', details: { field: 'mode' } });
     }
-  });
-
-  it('a replace naming a month that is not open is refused before anything is stored', async () => {
-    const { client } = await setup('M0SHUT');
-    const res = await client.post('/imports', importBody([qso()], { importToken: 'shut-month-1', mode: 'replace', scopes: ['2026-01'] }));
-    expect(res.status).toBe(409);
-    expect((await client.json(res)).error.code).toBe('GAME_NOT_OPEN');
     const history = await client.json(await client.get('/me/imports'));
     expect(history.imports).toEqual([]);
   });

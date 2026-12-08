@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react';
-import type { GameDetail, ImportMode, PlayerIdentity } from '@war-machines/shared';
+import type { GameDetail, PlayerIdentity } from '@war-machines/shared';
 import { errorText, get } from '../../lib/api.js';
 import { useApp } from '../../lib/app-state.js';
 import { REJECTION_INFO, REJECTION_LABELS, pct, plural } from '../../lib/format.js';
@@ -64,8 +64,6 @@ export function UploadFlow({ identity, submitLabel, beforeSend, onComplete, disa
   const [games, setGames] = useState<GameDetail[]>([]);
   const [parseProgress, setParseProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const [mode, setMode] = useState<ImportMode>('merge');
-  const [replaceGame, setReplaceGame] = useState<string>('');
   const [progress, setProgress] = useState<ImportProgress | null>(null);
   const [outcome, setOutcome] = useState<ImportOutcome | null>(null);
   const [dragOver, setDragOver] = useState(false);
@@ -111,14 +109,9 @@ export function UploadFlow({ identity, submitLabel, beforeSend, onComplete, disa
     if (beforeSend && !(await beforeSend())) return;
     setPhase('sending');
     try {
-      const replaceGames = mode === 'replace' ? [replaceGame || games[games.length - 1]!.id] : undefined;
-      const records =
-        mode === 'replace' ? preview.records.filter((r) => replaceGames!.some((g) => `${r.date.slice(0, 4)}-${r.date.slice(4, 6)}` === g)) : preview.records;
       const o = await sendImport({
-        records,
+        records: preview.records,
         importToken: token.current,
-        mode,
-        replaceGames,
         source: parsed.name,
         knownImportId: importId.current,
         onProgress: setProgress,
@@ -266,35 +259,10 @@ export function UploadFlow({ identity, submitLabel, beforeSend, onComplete, disa
                 </details>
               ) : null}
               {preview.records.length === 0 ? <p className="notice notice--warn">Nothing in this file counts for the open competition month(s).</p> : null}
-              <fieldset className="mode">
-                <legend>
-                  Upload mode
-                  <InfoTip label="the upload modes" floating>
-                    Add keeps everything you uploaded before and adds new contacts from this file; contacts you already sent are recognised and skipped. Correct
-                    deletes your contacts for the chosen month first and keeps only this file&apos;s, so use it after fixing mistakes in your log.
-                  </InfoTip>
-                </legend>
-                <label>
-                  <input type="radio" name="mode" value="merge" checked={mode === 'merge'} onChange={() => setMode('merge')} /> <strong>Add</strong> - merge
-                  with what you uploaded before (duplicates are ignored)
-                </label>
-                <label>
-                  <input type="radio" name="mode" value="replace" checked={mode === 'replace'} onChange={() => setMode('replace')} /> <strong>Correct</strong> -
-                  replace all my contacts for a month with this file
-                </label>
-                {mode === 'replace' ? (
-                  <label className="mode__month">
-                    Month to replace{' '}
-                    <select value={replaceGame || games[games.length - 1]?.id} onChange={(e) => setReplaceGame(e.target.value)}>
-                      {games.map((g) => (
-                        <option key={g.id} value={g.id}>
-                          {g.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                ) : null}
-              </fieldset>
+              <p className="small muted">
+                This file is added to what you uploaded before; contacts you already sent are recognised and skipped. Once a contact is sent it cannot be
+                removed and its square cannot be changed, so check your log first. If it had a mistake, ask your club organiser to correct it.
+              </p>
               {disabledReason ? <p className="notice notice--warn">{disabledReason}</p> : null}
               <button
                 type="button"

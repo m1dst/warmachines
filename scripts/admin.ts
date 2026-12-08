@@ -1543,13 +1543,11 @@ async function loadLog(ctx: Ctx, id: string, file: string | undefined): Promise<
                FROM json_each(${payload})
               WHERE (SELECT finalised_at FROM games WHERE id = ${id}) IS NULL
              ON CONFLICT (player_id, fingerprint) DO UPDATE SET last_import_id = excluded.last_import_id, received_at = NULL,
+               -- As the Worker (ADR-0024): a valid stored square never changes; use "qso remove" to correct one.
                locator = CASE
-                 WHEN qsos.locator IS NULL THEN excluded.locator
-                 WHEN excluded.locator IS NULL THEN qsos.locator
-                 WHEN (excluded.locator GLOB '[A-R][A-R][0-9][0-9]*') <> (qsos.locator GLOB '[A-R][A-R][0-9][0-9]*')
-                   THEN CASE WHEN excluded.locator GLOB '[A-R][A-R][0-9][0-9]*' THEN excluded.locator ELSE qsos.locator END
-                 WHEN excluded.locator < qsos.locator THEN excluded.locator
-                 ELSE qsos.locator END`,
+                 WHEN qsos.locator GLOB '[A-R][A-R][0-9][0-9]*' THEN qsos.locator
+                 WHEN excluded.locator GLOB '[A-R][A-R][0-9][0-9]*' THEN excluded.locator
+                 ELSE COALESCE(qsos.locator, excluded.locator) END`,
       );
     }
   }
@@ -1780,6 +1778,102 @@ async function dispute(ctx: Ctx, id: string, call: string): Promise<unknown> {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Contacts: organiser corrections (ADR-0024). Players can only add contacts, so a wrong log is put
+// right here: remove the bad contacts, then the player (or "game load") sends the right ones.
+
+interface QsoRow {
+  id: number;
+  worked_callsign: string;
+  qso_at: number;
+  band: string;
+  mode: string;
+  locator: string | null;
+  received_at: number | null;
+}
+
+export function parseIdsArg(input: unknown): number[] {
+  if (typeof input !== 'string' || !/^\d+(,\d+)*$/.test(input)) usage('--ids must be a comma-separated list of contact ids, as "qso list" shows them.');
+  const ids = [...new Set((input as string).split(',').map(Number))];
+  if (ids.length > 500) usage('--ids takes at most 500 ids.');
+  return ids;
+}
+
+async function playerQsos(ctx: Ctx, playerId: number, gameId: string): Promise<QsoRow[]> {
+  return ctx.db.query<QsoRow>(
+    sql`SELECT id, worked_callsign, qso_at, band, mode, locator, received_at FROM qsos WHERE player_id = ${playerId} AND game_id = ${gameId} ORDER BY qso_at, id`,
+  );
+}
+
+async function cmdQso(ctx: Ctx, sub: string | undefined, rest: string[]): Promise<unknown> {
+  switch (sub) {
+    case 'list': {
+      const call = parseCallsignArg(rest[0]);
+      const id = parseGameIdArg(rest[1]);
+      const p = await findPlayer(ctx, call);
+      await requireGame(ctx, id);
+      const rows = await playerQsos(ctx, p.id, id);
+      ctx.print(`${rows.length} stored contact(s) for ${call} in ${id}:`);
+      ctx.print(
+        table(
+          rows.map((r) => ({
+            id: r.id,
+            time: iso(r.qso_at),
+            worked: r.worked_callsign,
+            band: r.band,
+            mode: r.mode,
+            locator: r.locator ?? '',
+            received: r.received_at === null ? '' : iso(r.received_at),
+          })),
+        ),
+      );
+      return { callsign: call, game: id, qsos: rows };
+    }
+    case 'remove':
+      return removeQsos(ctx, parseCallsignArg(rest[0]), parseGameIdArg(rest[1]));
+    default:
+      return usage('qso list <CALL> <YYYY-MM> | remove <CALL> <YYYY-MM> [--ids 12,15]');
+  }
+}
+
+async function removeQsos(ctx: Ctx, call: string, id: string): Promise<unknown> {
+  const p = await findPlayer(ctx, call);
+  const g = await requireGame(ctx, id);
+  if (g.finalised_at !== null) refuse('GAME_COMPLETED', `${id} is completed; its contacts and final standings are never changed.`);
+  const stored = await playerQsos(ctx, p.id, id);
+  let targets = stored;
+  if (ctx.args.flags.ids !== undefined) {
+    const wanted = parseIdsArg(ctx.args.flags.ids);
+    const byId = new Map(stored.map((r) => [r.id, r]));
+    const unknown = wanted.filter((w) => !byId.has(w));
+    if (unknown.length) refuse('QSO_NOT_FOUND', `Not contacts of ${call} in ${id}: ${unknown.join(', ')}. Run "qso list ${call} ${id}" to see their ids.`);
+    targets = wanted.map((w) => byId.get(w)!);
+  }
+  if (targets.length === 0) {
+    ctx.print(`${call} has no stored contacts in ${id}; nothing to remove.`);
+    return { callsign: call, game: id, removed: 0 };
+  }
+  const all = targets.length === stored.length;
+  ctx.warn(
+    `${targetLine(ctx.target)}\nRemoving ${all ? 'all ' : ''}${targets.length} of ${call}'s ${stored.length} contact(s) in ${id}. ` +
+      `Every result in ${id} is then recomputed. This cannot be undone (except by restoring a backup); the player can upload the correct contacts afterwards.`,
+  );
+  await confirmTyped(ctx.args, call, `Remove ${targets.length} contact(s) of ${call} in ${id}?`);
+  const ids = targets.map((t) => t.id);
+  await ctx.db.exec([
+    sql`DELETE FROM qsos WHERE player_id = ${p.id} AND game_id = ${id} AND id IN (${ids})`,
+    audit(ctx.now, 'qso.removed', id, { callsign: call, removed: ids.length, ids: all ? 'all' : ids, ...note(ctx) }),
+  ]);
+  try {
+    const { players } = await recomputeResults(ctx, g, () => []);
+    ctx.print(`✔ Removed ${ids.length} contact(s) of ${call} in ${id} and recomputed ${players} result(s).`);
+  } catch (e) {
+    ctx.warn(`The contacts were removed, but recomputing ${id} failed: run "game rebuild ${id}".`);
+    throw e;
+  }
+  return { callsign: call, game: id, removed: ids.length, ids };
+}
+
+// ---------------------------------------------------------------------------------------------
 // Retention and audit
 
 async function cmdRetention(ctx: Ctx, sub: string | undefined): Promise<unknown> {
@@ -1861,6 +1955,7 @@ Usage: npm run admin -- <group> <command> [args] [--env local|remote] [--json] [
        require-locator <YYYY-MM> <yes|no> | set-bands <YYYY-MM> <all|20m,40m,...> (before the month starts)
        finalise <YYYY-MM> [--allow-early] | rebuild <YYYY-MM> | verify <YYYY-MM>|--all | dispute <YYYY-MM> <CALL>
        load <YYYY-MM> <club.csv|log.adi|dir> [--merge FROM=TO,...] [--dry-run]  (organiser upload on members' behalf)
+  qso list <CALL> <YYYY-MM> | remove <CALL> <YYYY-MM> [--ids 12,15]  (correct a member's log; members can only add)
   retention apply [--yes]
   audit list [--limit N] [--action prefix] [--actor A]
 
@@ -1935,6 +2030,9 @@ export async function main(argv: string[]): Promise<AdminResult> {
         break;
       case 'game':
         data = await cmdGame(ctx, sub, rest);
+        break;
+      case 'qso':
+        data = await cmdQso(ctx, sub, rest);
         break;
       case 'retention':
         data = await cmdRetention(ctx, sub);

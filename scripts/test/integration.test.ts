@@ -427,6 +427,67 @@ describe("game load: organiser uploads a club log export on members' behalf", ()
 
 // Worked All 018 (FR-011, FR-012; SC-004): a database holding another product's data is refused
 // before any migration, and nothing changes in it.
+describe('qso: organiser corrections, since members can only add contacts (ADR-0024)', () => {
+  const stateE = join(root, 'e');
+  const dbE = new D1({ target: 'local', persistTo: stateE });
+  const runE = (...argv: string[]) => admin([...argv, '--persist-to', stateE]);
+  const stored = async (playerId: number) => (await dbE.first<{ n: number }>(sql`SELECT COUNT(*) AS n FROM qsos WHERE player_id = ${playerId}`))!.n;
+  const eligible = async (playerId: number) =>
+    (await dbE.first<{ n: number }>(sql`SELECT eligible_qsos AS n FROM game_results WHERE game_id = ${gameId} AND player_id = ${playerId}`))!.n;
+  afterAll(() => dbE.close());
+
+  beforeAll(async () => {
+    await dbE.applyMigrations();
+    await dbE.exec([
+      sql`INSERT INTO players (id, callsign, status, created_at, updated_at) VALUES (1, 'G4AAA', 'active', ${now}, ${now})`,
+      sql`INSERT INTO players (id, callsign, status, created_at, updated_at) VALUES (2, 'G4BBB', 'active', ${now}, ${now})`,
+    ]);
+    expect((await runE('game', 'prepare', gameId)).exitCode).toBe(0);
+    const contact = (playerId: number, n: number, loc: string) =>
+      sql`INSERT INTO qsos (player_id, game_id, fingerprint, station_callsign, station_source, worked_callsign, qso_at, band, mode, locator, first_import_id, last_import_id, created_at)
+          VALUES (${playerId}, ${gameId}, ${`e${playerId}-${n}`}, ${playerId === 1 ? 'G4AAA' : 'G4BBB'}, 'station_callsign', ${`DL${n}QQ`}, ${start + 60 * n}, '20m', 'FT8', ${loc}, 'imp', 'imp', ${now})`;
+    await dbE.exec([contact(1, 1, 'JO62'), contact(1, 2, 'JN58'), contact(1, 3, 'JO31'), contact(2, 4, 'JO40')]);
+    expect((await runE('game', 'rebuild', gameId)).exitCode).toBe(0);
+  }, 60_000);
+
+  it('lists, removes chosen contacts or a whole month, recomputes and audits; never touches a completed month', async () => {
+    const list = await runE('qso', 'list', 'G4AAA', gameId);
+    expect(list.exitCode).toBe(0);
+    const qsoIds = (list.data as { qsos: { id: number }[] }).qsos.map((q) => q.id);
+    expect(qsoIds).toHaveLength(3);
+
+    expect((await runE('qso', 'remove', 'G4AAA', gameId, '--ids', String(qsoIds[0]), '--confirm', 'wrong')).exitCode).toBe(3);
+    expect((await runE('qso', 'remove', 'G4AAA', gameId, '--ids', '999999', '--confirm', 'G4AAA')).exitCode).toBe(3);
+    expect((await runE('qso', 'remove', 'G4AAA', gameId, '--ids', 'all', '--confirm', 'G4AAA')).exitCode).toBe(2);
+    expect(await stored(1)).toBe(3);
+
+    const one = await runE('qso', 'remove', 'G4AAA', gameId, '--ids', String(qsoIds[0]), '--confirm', 'G4AAA', '--note', 'wrong locator');
+    expect(one.exitCode).toBe(0);
+    expect(one.data).toMatchObject({ removed: 1, ids: [qsoIds[0]] });
+    expect(await stored(1)).toBe(2);
+    expect(await eligible(1)).toBe(2);
+    expect((await runE('game', 'verify', gameId)).exitCode).toBe(0);
+
+    const all = await runE('qso', 'remove', 'G4AAA', gameId, '--confirm', 'G4AAA');
+    expect(all.data).toMatchObject({ removed: 2 });
+    expect(await stored(1)).toBe(0);
+    expect(await eligible(1)).toBe(0);
+    expect(await stored(2)).toBe(1); // other players untouched
+    expect((await runE('qso', 'remove', 'G4AAA', gameId, '--confirm', 'G4AAA')).data).toMatchObject({ removed: 0 });
+
+    const audits = await dbE.query<{ subject: string; details_json: string }>(
+      sql`SELECT subject, details_json FROM audit_log WHERE action = 'qso.removed' ORDER BY id`,
+    );
+    expect(audits.map((a) => a.subject)).toEqual([gameId, gameId]);
+    expect(JSON.parse(audits[0]!.details_json)).toMatchObject({ callsign: 'G4AAA', removed: 1, ids: [qsoIds[0]], note: 'wrong locator' });
+    expect(JSON.parse(audits[1]!.details_json)).toMatchObject({ removed: 2, ids: 'all' });
+
+    expect((await runE('game', 'finalise', gameId, '--allow-early', '--confirm', gameId)).exitCode).toBe(0);
+    expect((await runE('qso', 'remove', 'G4BBB', gameId, '--confirm', 'G4BBB')).exitCode).toBe(3);
+    expect(await stored(2)).toBe(1);
+  }, 120_000);
+});
+
 describe("another product's database", () => {
   const stateW = join(root, 'other-product');
   const other = new D1({ target: 'local', persistTo: stateW });

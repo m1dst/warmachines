@@ -70,7 +70,7 @@ describe('armour, team months and hidden fleets', () => {
     expect(board.game.rules.uploadWithinHours).toBe(24);
     // Two days later the same file again: the recent contact keeps its original, on-time receipt.
     p.client.now += 2 * 24 * 3600;
-    await p.client.post('/imports', importBody([recent, old], { mode: 'replace', scopes: ['2026-11'] }));
+    await p.client.post('/imports', importBody([recent, old]));
     board = await p.client.json(await p.client.get('/me/games/2026-11'));
     expect(board.counters).toMatchObject({ consumedQsos: 1, lateUploads: 1 });
   });

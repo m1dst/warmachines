@@ -4,18 +4,13 @@
  * envelope, idempotency and completion; War Machines' store re-validates every record with the
  * shared normalisers, applies the month and rules filters, stores the QSOs, and the route then
  * recomputes the player's results for every affected open game (never trusting client results).
+ *
+ * Uploads only add (ADR-0024): a player cannot remove contacts or move a stored square, so a shot,
+ * once its result has been seen, stays. Organisers correct logs with `admin qso remove`.
  */
 import { handleImportBatch, importStatus, parseImportBatch, recentImports, type ImportStore } from '@sdarc/radio-kit/imports';
 import type { ImportBatchResponse, QsoRejectReason } from '@war-machines/shared';
-import {
-  MAX_IMPORT_BATCHES,
-  MAX_IMPORT_RECORDS_PER_BATCH,
-  isBandAllowed,
-  isModeAllowed,
-  isMonthId,
-  isQsoInputShape,
-  type GameRules,
-} from '@war-machines/shared';
+import { MAX_IMPORT_BATCHES, MAX_IMPORT_RECORDS_PER_BATCH, isBandAllowed, isModeAllowed, isQsoInputShape, type GameRules } from '@war-machines/shared';
 import { prepareQsos } from '@war-machines/game-engine';
 import { LIMITS, assertSameOrigin, auditStatement, consumeLimit } from '../auth/guards.js';
 import { requirePrincipal, type SessionPrincipal } from '../auth/session.js';
@@ -27,7 +22,7 @@ import { ensureGame, getGame, isOpenForImports, type GameRow } from '../services
 import { recomputePlayer } from '../services/results.js';
 
 const FUTURE_TOLERANCE_SECONDS = 3600;
-/** A replace names 1–3 months (scopes). */
+/** The kit's envelope limit on scopes; War Machines refuses replace uploads, so none are used. */
 const MAX_REPLACE_MONTHS = 3;
 
 type Prepared = ReturnType<typeof prepareQsos>['accepted'][number];
@@ -49,20 +44,11 @@ async function openGames(c: RequestContext, monthIds: string[]): Promise<Map<str
   return open;
 }
 
-/** Every month a replace names must be open for corrections. */
-async function requireOpenForReplace(c: RequestContext, months: string[], open: Map<string, GameRow>): Promise<void> {
-  for (const g of months) {
-    const game = (await getGame(c.env.DB, g)) ?? (await ensureGame(c, g));
-    if (!game || !isOpenForImports(game, c.now)) throw new ApiError('GAME_NOT_OPEN', `Game ${g} is not open for corrections.`, { gameId: g });
-    open.set(g, game);
-  }
-}
-
-/** War Machines' side of the protocol: which records count, how they are stored and replaced. */
+/** War Machines' side of the protocol: which records count and how they are stored. */
 function warMachinesStore(c: RequestContext, principal: SessionPrincipal, open: Map<string, GameRow>): ImportStore<Prepared> {
   const db = c.env.DB;
   return {
-    async prepare(records, ctx) {
+    async prepare(records) {
       // Validate record shapes strictly, then normalise and attribute with the shared code.
       const rejections: { index: number; code: QsoRejectReason }[] = [];
       const indexMap: number[] = [];
@@ -86,12 +72,11 @@ function warMachinesStore(c: RequestContext, principal: SessionPrincipal, open: 
         if (!isBandAllowed(rulesOf(game), q.band)) return reject('BAND_NOT_ALLOWED');
         return true;
       });
-      if (ctx.request.mode === 'replace') await requireOpenForReplace(c, ctx.request.scopes, open);
       return {
         accepted,
         rejections,
         fingerprints: accepted.map((q) => q.fingerprint),
-        affectedScopes: [...new Set([...accepted.map((q) => q.monthId), ...ctx.request.scopes])].sort(),
+        affectedScopes: [...new Set(accepted.map((q) => q.monthId))].sort(),
       };
     },
 
@@ -122,6 +107,8 @@ function warMachinesStore(c: RequestContext, principal: SessionPrincipal, open: 
         db
           .prepare(
             // received_at (upload deadlines, ADR-0022) is set on first receipt only: the upsert below never changes it.
+            // A valid stored square never changes either (ADR-0024): re-sending a contact with another
+            // square would move a shot after its result was seen. A missing or invalid one may be filled.
             `INSERT INTO qsos (player_id, game_id, fingerprint, station_callsign, station_source, worked_callsign, qso_at, band, mode, locator, first_import_id, last_import_id, created_at, received_at)
              SELECT ?1, json_extract(value, '$.g'), json_extract(value, '$.f'), json_extract(value, '$.s'), json_extract(value, '$.ss'), json_extract(value, '$.w'),
                     json_extract(value, '$.t'), json_extract(value, '$.b'), json_extract(value, '$.m'), json_extract(value, '$.l'), ?2, ?2, ?3, ?3
@@ -129,24 +116,17 @@ function warMachinesStore(c: RequestContext, principal: SessionPrincipal, open: 
               WHERE (SELECT finalised_at FROM games WHERE id = json_extract(value, '$.g')) IS NULL
              ON CONFLICT (player_id, fingerprint) DO UPDATE SET last_import_id = excluded.last_import_id,
                locator = CASE
-                 WHEN qsos.locator IS NULL THEN excluded.locator
-                 WHEN excluded.locator IS NULL THEN qsos.locator
-                 WHEN (excluded.locator GLOB '[A-R][A-R][0-9][0-9]*') <> (qsos.locator GLOB '[A-R][A-R][0-9][0-9]*')
-                   THEN CASE WHEN excluded.locator GLOB '[A-R][A-R][0-9][0-9]*' THEN excluded.locator ELSE qsos.locator END
-                 WHEN excluded.locator < qsos.locator THEN excluded.locator
-                 ELSE qsos.locator END`,
+                 WHEN qsos.locator GLOB '[A-R][A-R][0-9][0-9]*' THEN qsos.locator
+                 WHEN excluded.locator GLOB '[A-R][A-R][0-9][0-9]*' THEN excluded.locator
+                 ELSE COALESCE(qsos.locator, excluded.locator) END`,
           )
           .bind(ctx.playerId, ctx.importId, ctx.now, payload),
       ];
     },
 
-    finaliseReplaceStatements({ playerId, importId, scopes, guard }) {
-      // The replaced months' contacts that this import didn't send again.
-      return [
-        db
-          .prepare(`DELETE FROM qsos WHERE player_id = ? AND last_import_id <> ? AND game_id IN (SELECT value FROM json_each(?)) AND ${guard.sql}`)
-          .bind(playerId, importId, JSON.stringify(scopes), ...guard.params),
-      ];
+    finaliseReplaceStatements() {
+      // Never reached: postBatch refuses replace uploads (ADR-0024). Removes nothing if it were.
+      return [];
     },
   };
 }
@@ -159,18 +139,16 @@ async function postBatch(c: RequestContext): Promise<Response> {
     maxBatches: MAX_IMPORT_BATCHES,
     maxScopes: MAX_REPLACE_MONTHS,
   });
-  if (!req.scopes.every(isMonthId)) throw new ApiError('VALIDATION_FAILED', 'A replace names 1–3 months as scopes, such as 2026-11.', { field: 'scopes' });
+  // Uploads only add (ADR-0024): replacing a month's contacts would let a player withdraw misses.
+  if (req.mode === 'replace')
+    throw new ApiError(
+      'VALIDATION_FAILED',
+      'Uploads add to the contacts you sent before; they cannot replace them. If your log had a mistake, ask your club organiser to correct it.',
+      { field: 'mode' },
+    );
   await consumeLimit(c, LIMITS.importPerPlayer, String(principal.playerId));
   const db = c.env.DB;
   const open = new Map<string, GameRow>();
-  // A new replace upload naming a closed month is refused before anything is stored.
-  if (req.mode === 'replace') {
-    const known = await db
-      .prepare('SELECT 1 AS known FROM imports WHERE player_id = ?1 AND client_token = ?2')
-      .bind(principal.playerId, req.importToken)
-      .first();
-    if (!known) await requireOpenForReplace(c, req.scopes, open);
-  }
 
   const result = await handleImportBatch(db, req, { playerId: principal.playerId, now: c.now }, warMachinesStore(c, principal, open));
   if (result.completedNow)

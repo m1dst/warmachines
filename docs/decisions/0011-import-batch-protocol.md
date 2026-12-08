@@ -1,6 +1,6 @@
 # ADR-0011: Idempotent JSON batch import protocol using json_each
 
-- **Status:** Accepted; wire format superseded by [ADR-0020](0020-adopt-radio-kit.md) (radio-kit's import protocol: `scopes`, refusal `code`, no per-game results). The semantics below stand.
+- **Status:** Accepted; wire format superseded by [ADR-0020](0020-adopt-radio-kit.md) (radio-kit's import protocol: `scopes`, refusal `code`, no per-game results). The semantics below stand, except `replace` mode, withdrawn by [ADR-0024](0024-uploads-only-add.md).
 - **Date:** 2026-11-27
 - **Features:** [003-adif-parsing-and-chronological-imports](../../specs/003-adif-parsing-and-chronological-imports/spec.md)
 
@@ -25,4 +25,4 @@ the listed games' QSOs whose `last_import_id` differs. Responses carry per-batch
 
 ## Consequences
 - A retried batch changes nothing except counters; awards are always recomputed from scratch.
-- Corrections require the explicit `replace` mode.
+- Corrections require the explicit `replace` mode. (Superseded by [ADR-0024](0024-uploads-only-add.md): War Machines refuses `replace`; organisers correct logs.)

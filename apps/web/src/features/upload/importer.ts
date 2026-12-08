@@ -6,7 +6,7 @@
 import type { AdifError } from '@sdarc/radio-kit/adif';
 import { parseAdif, recordToQsoInput } from '@sdarc/radio-kit/adif';
 import { newImportToken as kitNewImportToken, sendImport as sendKitImport } from '@sdarc/radio-kit/web';
-import type { GameDetail, ImportMode, ImportStatus, PlayerGameState, PlayerIdentity, QsoInput, QsoRejectReason } from '@war-machines/shared';
+import type { GameDetail, ImportStatus, PlayerGameState, PlayerIdentity, QsoInput, QsoRejectReason } from '@war-machines/shared';
 import { MAX_IMPORT_RECORDS_PER_BATCH, isBandAllowed, isModeAllowed, monthWindow, parseLocator } from '@war-machines/shared';
 import { computePlayerResult, earliestPerMonth, prepareQsos } from '@war-machines/game-engine';
 import { apiClient, get } from '../../lib/api.js';
@@ -128,7 +128,8 @@ export function buildPreview(
     const hasLocator = (q: (typeof mine)[number]) => q.locator !== null && parseLocator(q.locator) !== null;
     // Upload deadline (ADR-0022): only contacts made within the deadline can still count if new, so
     // the earliest of those are sent too; otherwise old contacts would fill the cap. The earliest
-    // overall are still sent, so a correction keeps contacts that were uploaded on time before.
+    // overall are still sent, so re-sending a log after an organiser correction keeps contacts that
+    // were uploaded on time before.
     const freshFrom = g.rules.uploadWithinHours === undefined ? null : nowSeconds - g.rules.uploadWithinHours * 3600;
     const cap = (list: typeof mine) => {
       const earliest = earliestPerMonth(list, g.rules.qsoAllowance);
@@ -199,8 +200,6 @@ export interface GameResultSummary {
 export async function sendImport(opts: {
   records: QsoInput[];
   importToken: string;
-  mode: ImportMode;
-  replaceGames?: string[];
   source?: string;
   knownImportId?: string;
   onProgress?: (p: ImportProgress) => void;
@@ -210,8 +209,8 @@ export async function sendImport(opts: {
     api: apiClient,
     records: opts.records,
     batchSize: MAX_IMPORT_RECORDS_PER_BATCH,
-    mode: opts.mode,
-    ...(opts.mode === 'replace' && opts.replaceGames ? { scopes: opts.replaceGames } : {}),
+    // Uploads only add to what was sent before (ADR-0024).
+    mode: 'merge',
     importToken: opts.importToken,
     ...(opts.source ? { source: opts.source } : {}),
     ...(opts.knownImportId ? { knownImportId: opts.knownImportId } : {}),

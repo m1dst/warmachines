@@ -155,7 +155,11 @@ export function Help() {
       </details>
       <details>
         <summary>I made a mistake in my log.</summary>
-        <p>Upload the corrected log using "Correct" mode. It replaces all your contacts for that month.</p>
+        <p>
+          Uploads only add contacts: once sent, a contact cannot be removed and its square cannot be changed, so a shot stays where it landed. Ask your club
+          organiser to correct your log. They can remove the wrong contacts, and you then upload the right ones. Contacts you missed out can always be added
+          with a normal upload.
+        </p>
       </details>
       <details>
         <summary>I lost my access key.</summary>

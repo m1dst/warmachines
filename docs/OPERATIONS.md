@@ -91,6 +91,8 @@ session tokens or verifiers.
 | `game verify <YYYY-MM>` / `game verify --all` | Replays and compares with stored results; exit 1 on differences |
 | `game finalise <YYYY-MM> [--allow-early]` | Freezes final standings (normally done by the daily cron) |
 | `game dispute <YYYY-MM> <CALL> [--show-fleet]` | The player's consumed QSO sequence with each outcome |
+| `qso list <CALL> <YYYY-MM>` | A member's stored contacts in a month, with the ids `qso remove --ids` takes (see §4.11) |
+| `qso remove <CALL> <YYYY-MM> [--ids 12,15]` | Removes a member's contacts in a month that is not completed (all, or the listed ids) and recomputes the month. Typed confirmation (see §4.11) |
 | `retention apply [--yes]` | Applies the retention policy now (the daily cron does the same) |
 | `audit list [--limit N] [--action PREFIX] [--actor ACTOR]` | Newest audit entries first |
 
@@ -512,7 +514,29 @@ npm run admin -- --env remote game load 2026-11 Qso.csv --merge MOIEP=M0IEP     
   code (`recovery issue <CALL>`, §3.5).
 * Each operator gets an upload entry ("organiser load: <file>") on their profile, the load is in the
   audit log (`game.load`), and results are recomputed straight away. `game verify` checks them.
-* Undo for one operator with `player delete <CALL>` (it removes the player and their contacts).
+* Undo for one operator with `player delete <CALL>` (it removes the player and their contacts),
+  or remove just that month's contacts with `qso remove <CALL> <YYYY-MM>` (§4.11).
+
+### 4.11 Correcting a member's log
+
+Members can only **add** contacts (ADR-0024). Once a contact is uploaded it cannot be removed from
+the site, and its square cannot be changed by uploading it again: otherwise a player could try a
+square, see a miss, and take the shot back. When a member's log had a mistake (wrong file, wrong
+callsign, a bad locator), the organiser puts it right:
+
+```text
+npm run admin -- --env remote qso list G4ABC 2026-11                                   # the contacts and their ids
+npm run admin -- --env remote qso remove G4ABC 2026-11 --ids 1234,1240 --note "typo"   # asks you to type G4ABC
+npm run admin -- --env remote qso remove G4ABC 2026-11                                 # every contact that month
+```
+
+* Then the member uploads the corrected log as usual; contacts still stored are recognised and
+  skipped. A contact uploaded without a valid locator can still be given one by uploading it again.
+* Only months that are not completed; final standings never change.
+* The month is recomputed straight away (in shared-hits and team months, everyone's results), and
+  the removal is in the audit log (`qso.removed`, with the ids and your `--note`).
+* Before removing, consider `game dispute <YYYY-MM> <CALL>`: a request to remove misses that were
+  seen on the board is exactly what this rule exists to prevent.
 
 ## 5. Retention and deletion
 
