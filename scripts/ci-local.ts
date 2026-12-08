@@ -23,8 +23,8 @@ import { bool, parseArgs, str, type ParsedArgs } from './lib/args.js';
 import { isMain } from './lib/cli.js';
 import { resolveBase } from './lib/git.js';
 
-export const GITLEAKS_IMAGE = 'ghcr.io/gitleaks/gitleaks:v8.30.0';
-export const ACTIONLINT_IMAGE = 'rhysd/actionlint:1.7.11';
+export const GITLEAKS_IMAGE = 'ghcr.io/gitleaks/gitleaks:v8.30.0@sha256:691af3c7c5a48b16f187ce3446d5f194838f91238f27270ed36eef6359a574d9';
+export const ACTIONLINT_IMAGE = 'rhysd/actionlint:1.7.11@sha256:6f03470d0152251d7f07f7c4dc019dbe7024c72cd952f839544c7798843efa8f';
 export const JOBS = ['validate', 'scripts-tests', 'e2e', 'secret-scan', 'actionlint'] as const;
 export type Job = (typeof JOBS)[number];
 

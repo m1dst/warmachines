@@ -64,6 +64,8 @@ export interface RenderOptions {
   buildTime?: string;
   /** Hostname for a Workers Custom Domain route (production only). */
   customDomain?: string;
+  /** Serve on the workers.dev address too (default true; deploy turns it off with a custom domain). */
+  workersDev?: boolean;
 }
 
 /** A fully qualified, lowercase hostname with at least two labels (no scheme, port, path or wildcard). */
@@ -83,6 +85,7 @@ export function renderWranglerConfig(o: RenderOptions): string {
       BUILD_ID: o.buildId,
       DEV_ALLOWED_ORIGINS: o.devAllowedOrigins ?? '',
       BUILD_TIME: o.buildTime ?? buildTime(),
+      WORKERS_DEV: String(o.workersDev ?? true),
     },
     ...(o.accountId ? { accountId: o.accountId } : {}),
     ...(o.customDomain !== undefined ? { customDomain: o.customDomain } : {}),

@@ -159,8 +159,10 @@ to.
 
 ## 7. Custom domain (optional)
 
-The site always works on its free `workers.dev` address. To also serve it on your own hostname,
-the domain's DNS must be on Cloudflare **in the same account** as the Worker.
+Without one, the site is served on its free `workers.dev` address. With one, the deploy serves it
+**only** on your hostname and turns `workers.dev` off, so Cloudflare rules on your zone (such as a
+rate-limiting rule on `/api/*`) cover every request. The domain's DNS must be on Cloudflare **in
+the same account** as the Worker.
 
 1. Choose a hostname in that zone, e.g. `warmachines.example.org`. It must **not** already have
    a DNS record: Cloudflare creates the record and the certificate itself. Delete any existing
@@ -186,7 +188,7 @@ the domain's DNS must be on Cloudflare **in the same account** as the Worker.
    once (it is stored in `.wm/installation.json`; `--custom-domain none` removes it).
 
 The first deploy with a new hostname can take a few minutes before it answers (DNS and
-certificate). The deploy reports this in its log and run summary but does not fail on it; smoke
-checks always run against the `workers.dev` address. To stop using the hostname, delete the
-variable and remove the custom domain under **Workers & Pages → your Worker → Settings →
-Domains & Routes**.
+certificate). Smoke checks run against the hostname, so that first deploy may report them as
+failed; re-run it a few minutes later. To stop using the hostname, delete the variable, remove the
+custom domain under **Workers & Pages → your Worker → Settings → Domains & Routes**, and deploy
+again: that turns `workers.dev` back on.

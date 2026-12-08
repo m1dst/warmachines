@@ -38,6 +38,13 @@ describe('tool outputs at 048f1ea (spec 011 FR-009)', () => {
     ).toMatchFileSnapshot(SNAP('wrangler.production-domain.jsonc'));
   });
 
+  it('workers.dev stays on by default and is turned off on request (deploy, with a custom domain)', () => {
+    expect(renderWranglerConfig({ ...BASE, environment: 'production' })).toContain('"workers_dev": true,');
+    const off = renderWranglerConfig({ ...BASE, environment: 'production', customDomain: 'warmachines.example.org', workersDev: false });
+    expect(off).toContain('"workers_dev": false,');
+    expect(off).toContain('"pattern": "warmachines.example.org", "custom_domain": true');
+  });
+
   it("the deploy dry run's configuration", async () => {
     await expect(renderWranglerConfig({ ...BASE, databaseId: LOCAL_DB_ID, environment: 'production' })).toMatchFileSnapshot(SNAP('wrangler.dryrun.jsonc'));
   });

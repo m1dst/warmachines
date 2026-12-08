@@ -224,7 +224,7 @@ describe('installation guards', () => {
     for (const f of ['scripts/setup.ts', 'scripts/deploy.ts']) {
       const src = readFileSync(f, 'utf8');
       expect(src, f).toContain('const databaseName = `${installationId}-db`;');
-      expect(src, f).toMatch(/writeProductionConfig\(\{ workerName: installationId, databaseName,/);
+      expect(src, f).toMatch(/writeProductionConfig\(\{\s*workerName: installationId,\s*databaseName,/);
     }
   });
 });

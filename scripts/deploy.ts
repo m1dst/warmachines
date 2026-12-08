@@ -10,7 +10,9 @@
  *        --ci (environment values only: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID and
  *        WM_INSTALLATION_ID are required, the local manifest is ignored; exit 2 if any is missing).
  * Optional: WM_CUSTOM_DOMAIN (or manifest customDomain) adds a Workers Custom Domain route; the
- *        hostname must be in a zone on the same Cloudflare account (docs/CI_SETUP.md).
+ *        hostname must be in a zone on the same Cloudflare account (docs/CI_SETUP.md). With one,
+ *        the workers.dev address is turned off and the smoke checks run against the domain, so the
+ *        site has a single public address that zone rules (rate limiting) fully cover.
  */
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -98,8 +100,17 @@ async function main(): Promise<void> {
   const db = await findD1(databaseName, env);
   if (!db) throw new Error(`D1 database "${databaseName}" not found in this account. Run \`npm run setup\` once to create the installation.`);
   console.log(`• Installation ${installationId}, database ${db.name}`);
-  const config = writeProductionConfig({ workerName: installationId, databaseName, databaseId: db.uuid, accountId, installationId, customDomain });
-  if (customDomain) console.log(`• Custom domain: ${customDomain} (Workers Custom Domain; workers.dev stays enabled)`);
+  // A custom domain is the site's only address: workers.dev would bypass the zone's rules.
+  const config = writeProductionConfig({
+    workerName: installationId,
+    databaseName,
+    databaseId: db.uuid,
+    accountId,
+    installationId,
+    customDomain,
+    workersDev: !customDomain,
+  });
+  if (customDomain) console.log(`• Custom domain: ${customDomain} (Workers Custom Domain; workers.dev turned off)`);
 
   const bookmark = await currentBookmark(config, env);
   console.log(
@@ -117,40 +128,39 @@ async function main(): Promise<void> {
   if (!bool(args, 'skip-build')) await buildFrontend();
   console.log('• Deploying…');
   const { url, uploadedSecrets } = await deploy(config);
-  const workerUrl = url ?? manifest?.workerUrl;
+  const workerUrl = customDomain ? null : (url ?? manifest?.workerUrl);
+  // The address the site answers on: the custom domain when there is one (workers.dev is off).
+  const siteUrl = customDomain ? `https://${customDomain}` : workerUrl;
   if (uploadedSecrets.length) console.log(`• Uploaded missing secrets: ${uploadedSecrets.join(', ')}`);
-  console.log(`✓ Deployed ${packageVersion()} to ${workerUrl ?? '(URL unknown)'}`);
+  console.log(`✓ Deployed ${packageVersion()} to ${siteUrl ?? '(URL unknown)'}`);
 
   let ok = true;
-  if (!bool(args, 'skip-smoke') && workerUrl) {
-    console.log('• Smoke checks:');
-    await waitForHealthy(workerUrl);
-    // The new version can take a few seconds to replace the old one; check the deployed version.
-    const live = await waitForVersion(workerUrl, packageVersion());
-    if (live !== packageVersion()) console.log(`! Still serving ${live ?? 'an unknown version'} after 90 s; the version check below will say so.`);
-    ok = printSmoke(await runSmoke(workerUrl, { version: packageVersion() }));
-  }
-  // A new custom domain needs DNS and certificate provisioning, which can take a few minutes:
-  // report its state but never fail the deploy on it (smoke checks above use workers.dev).
   let customOk: boolean | null = null;
-  if (customDomain && !bool(args, 'skip-smoke')) {
-    customOk = await waitForHealthy(`https://${customDomain}`, 90_000);
-    console.log(
-      customOk
-        ? `✓ https://${customDomain} is serving`
-        : `! https://${customDomain} is not answering yet. A new custom domain can take a few minutes (DNS + certificate). Check again shortly.`,
-    );
+  if (!bool(args, 'skip-smoke') && siteUrl) {
+    console.log('• Smoke checks:');
+    const healthy = await waitForHealthy(siteUrl);
+    if (customDomain) {
+      customOk = healthy;
+      if (!healthy)
+        console.log(
+          `! ${siteUrl} is not answering. A brand-new custom domain can take a few minutes (DNS + certificate), so the checks below may fail: re-run the deploy shortly.`,
+        );
+    }
+    // The new version can take a few seconds to replace the old one; check the deployed version.
+    const live = await waitForVersion(siteUrl, packageVersion());
+    if (live !== packageVersion()) console.log(`! Still serving ${live ?? 'an unknown version'} after 90 s; the version check below will say so.`);
+    ok = printSmoke(await runSmoke(siteUrl, { version: packageVersion() }));
   }
   if (manifest)
     writeManifest({
       ...manifest,
       workerUrl: workerUrl ?? manifest.workerUrl,
-      lastDeploy: { at: new Date().toISOString(), version: packageVersion(), build: buildId(), url: workerUrl ?? undefined },
+      lastDeploy: { at: new Date().toISOString(), version: packageVersion(), build: buildId(), url: siteUrl ?? undefined },
     });
   if (process.env.GITHUB_STEP_SUMMARY) {
     appendFileSync(
       process.env.GITHUB_STEP_SUMMARY,
-      `### War Machines deployed\n\n- Version: ${packageVersion()}\n- Build: ${buildId()}\n- URL: ${workerUrl ?? 'unknown'}\n${customDomain ? `- Custom domain: https://${customDomain} ${customOk === null ? '' : customOk ? '(serving ✅)' : '(not answering yet ⏳)'}\n` : ''}- D1 bookmark before migrations: ${bookmark ? `\`${bookmark}\`` : 'unavailable'}\n- Smoke checks: ${ok ? 'passed ✅' : 'FAILED ❌'}\n`,
+      `### War Machines deployed\n\n- Version: ${packageVersion()}\n- Build: ${buildId()}\n- URL: ${siteUrl ?? 'unknown'}${customDomain ? ` (custom domain; workers.dev off)${customOk === false ? ' ❌ not answering' : ''}` : ''}\n- D1 bookmark before migrations: ${bookmark ? `\`${bookmark}\`` : 'unavailable'}\n- Smoke checks: ${ok ? 'passed ✅' : 'FAILED ❌'}\n`,
     );
   }
   if (!ok) process.exitCode = 1;

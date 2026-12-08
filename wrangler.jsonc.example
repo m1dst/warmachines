@@ -5,14 +5,17 @@
 // filling the __PLACEHOLDERS__ from your installation manifest (.wm/installation.json) and
 // from Cloudflare lookups (the D1 database is found by name). No IDs are committed.
 // An optional custom domain (WM_CUSTOM_DOMAIN / manifest customDomain) becomes a Workers Custom
-// Domain route; the workers.dev address stays enabled alongside it.
+// Domain route. `npm run setup` keeps the workers.dev address enabled alongside it (a new domain
+// needs a few minutes for DNS and a certificate); `npm run deploy` turns workers.dev off when a
+// custom domain is set, so the site has one public address and zone rules (rate limiting,
+// Turnstile hostnames) cover all of it.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "__WORKER_NAME__",
   "main": "apps/worker/src/index.ts",
   "compatibility_date": "2026-11-20",
   __ACCOUNT_LINE__
-  "workers_dev": true,
+  "workers_dev": __WORKERS_DEV__,
   __ROUTES_LINE__
   "preview_urls": false,
   "assets": {
