@@ -6,6 +6,7 @@
   "compatibility_date": "2026-11-20",
   "account_id": "{{ACCOUNT_ID}}",
   "workers_dev": true,
+  "preview_urls": false,
   "routes": [{ "pattern": "warmachines.example.org", "custom_domain": true }],
   "preview_urls": false,
   "assets": {

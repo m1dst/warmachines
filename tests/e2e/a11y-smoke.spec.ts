@@ -48,6 +48,26 @@ test.describe('smoke and accessibility', () => {
     ).toEqual([]);
   });
 
+  test("CSP: no page breaks the policy (style-src 'self', no 'unsafe-inline')", async ({ page }) => {
+    // Collected in the page from the first script on, across navigations.
+    await page.addInitScript(() => {
+      const w = window as unknown as { __csp: string[] };
+      w.__csp = [];
+      document.addEventListener('securitypolicyviolation', (e) => w.__csp.push(`${e.violatedDirective} ${e.blockedURI || 'inline'}`));
+    });
+    const seen: string[] = [];
+    const visit = async (path: string) => {
+      await page.goto(path);
+      await page.locator('main h1').waitFor();
+      await page.waitForTimeout(1500); // let animations (inline custom properties) run
+      seen.push(...(await page.evaluate(() => (window as unknown as { __csp: string[] }).__csp)).map((v) => `${path}: ${v}`));
+    };
+    for (const path of ['/', '/join', '/signin', '/leaderboard', '/history', '/help', '/options']) await visit(path);
+    await joinWithLog(page, uniqueCallsign());
+    for (const path of ['/board', '/upload', '/profile', '/leaderboard']) await visit(path);
+    expect(seen).toEqual([]);
+  });
+
   test('API security headers and hidden fleet are not served to the browser', async ({ request, page }) => {
     const res = await request.get('/api/v1/games/current');
     expect(res.headers()['content-security-policy']).toContain("default-src 'none'");
