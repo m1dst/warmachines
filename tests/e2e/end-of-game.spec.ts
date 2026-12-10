@@ -157,8 +157,10 @@ test.describe('end-of-game moments', () => {
       },
     });
     await page.goto('/board');
+    // The roll can show at rest for a moment, then waits for the board replay and the fleet-destroyed
+    // moment (about 5 s together) before it plays: wait for the whole sequence, not just 5 s.
     const roll = page.getByRole('region', { name: 'Honour roll' });
-    await expect(roll).toBeVisible({ timeout: 10_000 });
+    await expect(roll).toContainText(ME, { timeout: 15_000 });
     for (const c of [ME, 'G4TEAM', 'G4THIRD']) await expect(roll).toContainText(c);
     await expect(roll).toContainText('destroyed by G4TEAM');
     await expect(page.getByRole('region', { name: 'Fleet destroyed' })).toContainText('The club destroyed the whole fleet');
