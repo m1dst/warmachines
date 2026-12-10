@@ -241,13 +241,13 @@ function expectActionsPinned(yaml: string): void {
 }
 
 describe('CI workflow (ci.yml)', () => {
-  it('runs on pull requests and pushes to main with read-only permissions and only the radio-kit secret', () => {
+  it('runs on pull requests and pushes to main with read-only permissions and no secrets', () => {
     expect(ci).toMatch(/^name: CI$/m);
     expect(ci).toMatch(/^ {2}pull_request:/m);
     expect(ci).toMatch(/push:\n\s+branches: \[main\]/);
     expect(ci).toMatch(/^permissions:\n {2}contents: read$/m);
-    // Worked All 018: the private kit's checkout reads RADIO_KIT_TOKEN, and nothing else.
-    for (const m of ci.matchAll(/secrets\.(\w+)/g)) expect(m[1]).toBe('RADIO_KIT_TOKEN');
+    // radio-kit is public: npm ci installs it with no token, so CI reads no secrets.
+    expect(ci).not.toMatch(/secrets\.|RADIO_KIT_TOKEN|x-access-token/);
     expect(ci).toMatch(/group: ci-\$\{\{ github\.ref \}\}/);
   });
 
@@ -300,8 +300,7 @@ describe('CI workflow (ci.yml)', () => {
 
   it('pins third-party actions to full commit SHAs', () => expectActionsPinned(ci));
 
-  // Worked All 018 release: a checkout that keeps its token sends it to github.com for the private
-  // radio-kit too, and npm ci can't install the kit (PR #1's first run).
+  // Least privilege: no job needs git credentials after checkout, so none are kept.
   it('every job that runs npm ci checks out without keeping credentials', () => {
     for (const name of ['validate', 'scripts-tests', 'e2e']) {
       const j = job(ci, name);

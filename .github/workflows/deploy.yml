@@ -61,21 +61,6 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      # radio-kit (private; spec 011): npm ci installs it from its release tag (package.json:
-      # github:m1dst/radio-kit#vX.Y.Z); git gets the read-only token through the runner's global
-      # settings, never a file in the repository (docs/CI_SETUP.md#radio-kit).
-      - name: radio-kit token
-        env:
-          HAS_KIT_TOKEN: ${{ secrets.RADIO_KIT_TOKEN != '' }}
-        run: |
-          if [ "$HAS_KIT_TOKEN" != "true" ]; then
-            echo "::error::RADIO_KIT_TOKEN is not set: see docs/CI_SETUP.md#radio-kit. A fork's pull request gets no secrets, so it can be checked only once radio-kit is public, or from a branch in the main repository."
-            exit 1
-          fi
-      - name: radio-kit access
-        env:
-          RADIO_KIT_TOKEN: ${{ secrets.RADIO_KIT_TOKEN }}
-        run: git config --global url."https://x-access-token:${RADIO_KIT_TOKEN}@github.com/m1dst/radio-kit".insteadOf "https://github.com/m1dst/radio-kit"
       - run: npm ci
       # Writes URL, version, build id and the D1 rollback bookmark to the run summary.
       - name: Deploy
