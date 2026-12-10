@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { VersionResponse } from '@war-machines/shared';
+import { isGameId, type VersionResponse } from '@war-machines/shared';
 import { utc } from './lib/format.js';
 import { AppStateProvider, useApp } from './lib/app-state.js';
 import { Link, RouterProvider, matchPath, useRouter } from './lib/router.js';
@@ -22,9 +22,9 @@ function Routes() {
   if (path === '/leaderboard') return <Leaderboard />;
   if (path === '/history') return <History />;
   const h = matchPath('/history/:id', path);
-  if (h && /^\d{4}-\d{2}$/.test(h.id!)) return <HistoryGame id={h.id!} />;
+  if (h && isGameId(h.id!)) return <HistoryGame id={h.id!} />;
   const pb = matchPath('/history/:id/:callsign', path);
-  if (pb && /^\d{4}-\d{2}$/.test(pb.id!)) return <PlayerBoardPage key={path} id={pb.id!} callsign={pb.callsign!} />;
+  if (pb && isGameId(pb.id!)) return <PlayerBoardPage key={path} id={pb.id!} callsign={pb.callsign!} />;
   if (path === '/profile') return <Profile />;
   if (path === '/help') return <Help />;
   if (path === '/options') return <Options />;
