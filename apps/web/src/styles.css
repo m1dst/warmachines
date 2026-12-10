@@ -1241,6 +1241,14 @@ th:has(.infotip),
 .explained {
   white-space: nowrap;
 }
+/* Small inline text is shorter than the 24 px minimum target (WCAG 2.5.8), so explained text is at
+   least 24 px tall: the invisible button that covers it then meets the minimum without overlapping
+   the line above or below. */
+.explained {
+  display: inline-block;
+  min-height: 24px;
+  line-height: 24px;
+}
 @media (hover: hover) {
   .explained:hover {
     text-decoration: underline dotted;

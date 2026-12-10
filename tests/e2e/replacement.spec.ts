@@ -11,11 +11,8 @@ import { FINAL, NEXT, mockEndOfGame } from './fixtures/end-of-game.js';
 const SECOND = `${NEXT}b`;
 const AT = '2026-12-10T14:00:00Z';
 
-// The history list's small info buttons (the state and "fleet revealed" tips) already fail
-// target-size without this feature (found while writing this test), so that one rule is skipped on
-// the history list only; every other page and rule is checked in full.
-const serious = async (page: Page, skip: string[] = []) =>
-  (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).disableRules(skip).analyze()).violations
+const serious = async (page: Page) =>
+  (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()).violations
     .filter((v) => v.impact === 'serious' || v.impact === 'critical')
     .map(
       (v) =>
@@ -103,7 +100,7 @@ test.describe('replacement games', () => {
     await expect(first).toContainText('Ended early on 2026-12-10 14:00 UTC.');
     await expect(second).toContainText('Replaced the earlier game on 2026-12-10 14:00 UTC.');
     await expect(page.getByRole('listitem').filter({ has: page.getByRole('link', { name: 'November 2026' }) })).not.toContainText('Ended early');
-    expect(await serious(page, ['target-size'])).toEqual([]);
+    expect(await serious(page)).toEqual([]);
   });
 
   test('the replaced game says it ended early and links to its replacement', async ({ page }) => {
