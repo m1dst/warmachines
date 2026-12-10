@@ -117,6 +117,17 @@ describe('what counts', () => {
     expect(box.textContent).toContain('use no allowance');
   });
 
+  it("counts a replacement game's allowance from its own start", () => {
+    render(
+      <RulesSummary
+        game={{ ...game('2026-12'), name: 'December 2026 (game 2)', startsAt: '2026-12-10T10:20:22Z', replacesGameId: '2026-12', rules: DEFAULT_RULES }}
+      />,
+    );
+    const box = screen.getByRole('region', { name: 'What counts in December 2026 (game 2)' });
+    expect(box.textContent).toContain('Your earliest 250 QSOs from 2026-12-10 10:20 UTC, when this game started');
+    expect(box.textContent).not.toContain('of the month');
+  });
+
   it('describes older snapshots as FT8 only, with locators using allowance', () => {
     const { modes: _m, locatorRequired: _l, ...legacy } = DEFAULT_RULES;
     render(<RulesSummary game={{ ...game('2026-11'), rules: legacy }} />);

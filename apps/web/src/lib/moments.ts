@@ -4,7 +4,7 @@
  * Every moment also has a text line saying the same thing, and with a reduced-motion preference
  * every moment is shown in its finished state at once.
  */
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { BestContact, BoardCell, GameDetail, GameRules, LeaderboardResponse, PlayerGameState, RevealedMachine } from '@war-machines/shared';
 import { pct, plural } from './format.js';
 import type { MomentId } from './seen-moments.js';
@@ -97,7 +97,9 @@ export function useMomentSequence(
   };
   const specKey = specs.map((s) => `${s.id}:${s.durationMs}`).join(',');
 
-  useEffect(() => {
+  // A layout effect, so the plan is in place before the browser paints: with a plain effect, the
+  // first render (no phases yet, so every moment "at rest") showed moments that were about to wait.
+  useLayoutEffect(() => {
     clear();
     const { specs: list, opts: o } = latest.current;
     if (o.key === null || list.length === 0) {

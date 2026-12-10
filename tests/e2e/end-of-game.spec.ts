@@ -156,10 +156,24 @@ test.describe('end-of-game moments', () => {
         }),
       },
     });
+    // Before every paint in the first 2 s (the board replay), note whether the honour roll is on the
+    // page: it waits for the replay and the fleet-destroyed moment, so it must never be painted early.
+    await page.addInitScript(() => {
+      const w = window as unknown as { rollPaints: number };
+      w.rollPaints = 0;
+      const until = performance.now() + 2000;
+      const look = () => {
+        if (document.querySelector('[aria-label="Honour roll"]')) w.rollPaints++;
+        if (performance.now() < until) requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
     await page.goto('/board');
-    // The roll can show at rest for a moment, then hides until the board replay and the fleet-destroyed
-    // moment (about 5 s together) have played: every check waits for the whole sequence, not just 5 s.
     const roll = page.getByRole('region', { name: 'Honour roll' });
+    await expect(page.getByRole('grid')).toBeVisible();
+    await page.waitForTimeout(2000);
+    expect(await page.evaluate(() => (window as unknown as { rollPaints: number }).rollPaints)).toBe(0);
+    // It then plays (about 5 s after load): every check waits for the whole sequence, not just 5 s.
     for (const c of [ME, 'G4TEAM', 'G4THIRD', 'destroyed by G4TEAM']) await expect(roll).toContainText(c, { timeout: 15_000 });
     await expect(page.getByRole('region', { name: 'Fleet destroyed' })).toContainText('The club destroyed the whole fleet');
   });

@@ -125,6 +125,15 @@ test.describe('replacement games', () => {
     expect(await serious(page)).toEqual([]);
   });
 
+  test("the home page counts the replacement's allowance from its start", async ({ page }) => {
+    await mockReplacement(page);
+    await page.goto('/');
+    const step = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: '1 · Get on the air' }) });
+    await expect(step).toContainText('Make contacts as usual from 2026-12-10 14:00 UTC to the end of the month');
+    await expect(step).toContainText('The earliest 250 QSOs since this game started are your ammunition.');
+    expect(await serious(page)).toEqual([]);
+  });
+
   test('the earlier month is unaffected', async ({ page }) => {
     await mockReplacement(page);
     await page.goto(`/history/${FINAL}`);

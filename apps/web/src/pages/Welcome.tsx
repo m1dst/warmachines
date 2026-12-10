@@ -9,6 +9,8 @@ import { RulesChangedNotice } from '../components/Rules.js';
 export function Welcome() {
   const { config, currentGame, principal } = useApp();
   const rules = currentGame?.rules;
+  // A replacement game (ADR-0025) starts mid-month: its allowance counts from its own start.
+  const replacement = currentGame?.replacesGameId ? currentGame : null;
   return (
     <>
       <section className="hero">
@@ -69,8 +71,9 @@ export function Welcome() {
           <li className="card">
             <h3>1 · Get on the air</h3>
             <p>
-              Make contacts as usual during the calendar month (UTC){rules ? (rules.modes === 'all' ? ', in any mode' : `; ${describeModes(rules)} count`) : ''}
-              . The earliest {rules?.qsoAllowance ?? 250} QSOs of the month are your ammunition.
+              Make contacts as usual {replacement ? `from ${utc(replacement.startsAt)} to the end of the month` : 'during the calendar month (UTC)'}
+              {rules ? (rules.modes === 'all' ? ', in any mode' : `; ${describeModes(rules)} count`) : ''}. The earliest {rules?.qsoAllowance ?? 250} QSOs{' '}
+              {replacement ? 'since this game started' : 'of the month'} are your ammunition.
             </p>
           </li>
           <li className="card">
