@@ -65,7 +65,7 @@ function scoringText(rules: GameRules): string {
   return `${hitPoints} point${hitPoints === 1 ? '' : 's'} per hit, plus ${destroyBonus} for each machine destroyed`;
 }
 
-type SummaryGame = Pick<GameDetail, 'name' | 'rules' | 'submissionClosesAt' | 'state'>;
+type SummaryGame = Pick<GameDetail, 'name' | 'rules' | 'submissionClosesAt' | 'state'> & Partial<Pick<GameDetail, 'startsAt' | 'replacesGameId'>>;
 
 export function RulesSummary({ game, heading }: { game: SummaryGame; heading?: string }) {
   const r = game.rules;
@@ -84,7 +84,11 @@ export function RulesSummary({ game, heading }: { game: SummaryGame; heading?: s
         </div>
         <div>
           <dt>Allowance</dt>
-          <dd>Your earliest {r.qsoAllowance} QSOs of the month (UTC)</dd>
+          <dd>
+            {game.replacesGameId && game.startsAt
+              ? `Your earliest ${r.qsoAllowance} QSOs from ${utc(game.startsAt)}, when this game started`
+              : `Your earliest ${r.qsoAllowance} QSOs of the month (UTC)`}
+          </dd>
         </div>
         <div className="details__wide">
           <dt>Locator</dt>
