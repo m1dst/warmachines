@@ -64,6 +64,8 @@ async function mockReplacement(page: Page): Promise<void> {
       case '/games/current':
       case `/games/${SECOND}`:
         return json(route, second);
+      case `/games/${SECOND}/leaderboard`:
+        return json(route, { ...f.leaderboard, game: second, provisional: true, entries: [], boardsAvailable: false });
       case `/me/games/${SECOND}`:
         return json(route, { ...f.myCurrent, game: second });
       case `/games/${NEXT}`:
@@ -109,6 +111,17 @@ test.describe('replacement games', () => {
     const note = page.getByRole('note', { name: 'About December 2026' });
     await expect(note).toContainText('This game was ended early on 2026-12-10 14:00 UTC and replaced by December 2026 (game 2).');
     await expect(note.getByRole('link', { name: 'December 2026 (game 2)' })).toHaveAttribute('href', `/history/${SECOND}`);
+    expect(await serious(page)).toEqual([]);
+  });
+
+  test('the replacement has its own history page, reached from the history list', async ({ page }) => {
+    await mockReplacement(page);
+    await page.goto('/history');
+    await page.getByRole('link', { name: 'December 2026 (game 2)' }).click();
+    await expect(page).toHaveURL(new RegExp(`/history/${SECOND}$`));
+    await expect(page.getByRole('heading', { level: 1, name: 'December 2026 (game 2)' })).toBeVisible();
+    const note = page.getByRole('note', { name: 'About December 2026 (game 2)' });
+    await expect(note).toContainText('This game replaced the earlier December 2026 game on 2026-12-10 14:00 UTC.');
     expect(await serious(page)).toEqual([]);
   });
 
