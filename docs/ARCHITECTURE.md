@@ -191,7 +191,12 @@ can verify after the reveal that the layout was not changed.
 ## 4. Game lifecycle
 
 Games are keyed by UTC month: `id = "YYYY-MM"`, `starts_at = first day 00:00Z`,
-`ends_at = next month 00:00Z`, `submission_closes_at = ends_at + graceDays`.
+`ends_at = next month 00:00Z`, `submission_closes_at = ends_at + graceDays`. A game replaced
+part-way through the month (spec 015, ADR-0025) ends at the replacement moment; its replacement is
+`YYYY-MM` plus a letter `b`..`i` (`games.replaces_game_id` links them) and runs from that moment to
+the month end. Everything goes by the stored window, never by the id: the current game is the
+unfinalised game whose `[starts_at, ends_at)` holds now (else the month's first game, created on
+demand), and each uploaded contact goes to the open game whose window holds its time.
 Effective state: `scheduled` (now < start) → `active` → `closed` (after end, still accepting that
 month's imports during grace) → `completed` (finalised; immutable).
 
@@ -200,6 +205,9 @@ month's imports during grace) → `completed` (finalised; immutable).
   only the winning creator's fleet is stored. Triggered by the daily cron, on first access
   (`/games/current`, imports), or by `npm run admin -- game prepare`.
 * **Regeneration** (admin) only while `now < starts_at` and no QSOs reference the game.
+* **Replacement** (admin `game replace`): one guarded D1 batch shortens the running game's window
+  to now, recomputes and finalises it, and creates the replacement with a new fleet; it changes
+  nothing if contacts for the old game arrived while it was being prepared.
 * **Finalisation** (cron or lazily on access after `submission_closes_at`): compute final ranks
   from the `game_results` projection, set `final_rank`, `finalised_at`, reveal fleet if the rules
   say so. Cheap (no replay) because results are recomputed at every import.

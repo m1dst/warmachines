@@ -61,7 +61,7 @@ export interface Scenario {
 
 const iso = (s: number) => new Date(s * 1000).toISOString().replace('.000Z', 'Z');
 
-function detail(id: string, state: GameDetail['state'], rules: GameRules, commitment: string, extra: Partial<GameDetail> = {}): GameDetail {
+export function detail(id: string, state: GameDetail['state'], rules: GameRules, commitment: string, extra: Partial<GameDetail> = {}): GameDetail {
   const [y, m] = id.split('-').map(Number) as [number, number];
   const start = Date.UTC(y, m - 1, 1) / 1000;
   const end = Date.UTC(y, m, 1) / 1000;
@@ -75,6 +75,10 @@ function detail(id: string, state: GameDetail['state'], rules: GameRules, commit
     finalisedAt: state === 'completed' ? iso(end + 3 * 86_400 + 300) : null,
     fleetRevealed: state === 'completed' && rules.revealFleetOnCompletion,
     playerCount: 4,
+    sequence: 1,
+    replacesGameId: null,
+    replacedByGameId: null,
+    endedEarly: false,
     rules,
     rulesHash: state === 'completed' ? 'sha256:fixture' : null,
     engineVersion: rules.engineVersion,
@@ -119,6 +123,9 @@ function counters(over: Partial<PlayerGameState['counters']> = {}): PlayerGameSt
 export interface Fixtures {
   fleet: FleetMachine[];
   finalGame: GameDetail;
+  /** The current month (NEXT) as served, and my board in it. */
+  current: GameDetail;
+  myCurrent: PlayerGameState;
   myFinal: PlayerGameState;
   summary: MonthSummary;
   leaderboard: LeaderboardResponse;
@@ -235,6 +242,7 @@ export async function mockEndOfGame(page: Page, scenario: Scenario = {}): Promis
         return json(route, {
           ...real,
           currentGameId: NEXT,
+          previousGameId: FINAL,
           openGames: [
             {
               id: NEXT,
@@ -277,7 +285,7 @@ export async function mockEndOfGame(page: Page, scenario: Scenario = {}): Promis
         return route.continue();
     }
   });
-  return { fleet, finalGame, myFinal, summary, leaderboard };
+  return { fleet, finalGame, current, myCurrent, myFinal, summary, leaderboard };
 }
 
 /** Every animation running on the page (none should, with reduced motion). */

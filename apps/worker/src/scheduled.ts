@@ -6,7 +6,7 @@
 import { SECONDS_PER_DAY, addMonths, monthIdOf, monthWindow } from '@war-machines/shared';
 import type { Env } from './env.js';
 import type { RequestContext } from './http/router.js';
-import { ensureGame, maybeFinalise, type GameRow } from './services/games.js';
+import { currentGameRow, maybeFinalise, type GameRow } from './services/games.js';
 import { loadSettings } from './services/settings.js';
 
 export async function runScheduled(env: Env, now: number): Promise<Record<string, unknown>> {
@@ -15,7 +15,8 @@ export async function runScheduled(env: Env, now: number): Promise<Record<string
   const c = { env, now, log, ctx: { waitUntil: () => undefined } } as unknown as RequestContext;
   const summary: Record<string, unknown> = {};
   try {
-    const current = await ensureGame(c, monthIdOf(now));
+    // Creates the month's first game when due; afterwards, the game whose window holds now (spec 015).
+    const current = await currentGameRow(c);
     summary.currentGame = current?.id ?? null;
     const { results } = await env.DB.prepare('SELECT * FROM games WHERE finalised_at IS NULL AND submission_closes_at <= ?1 ORDER BY id LIMIT 3')
       .bind(now)

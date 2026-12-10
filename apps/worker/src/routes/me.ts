@@ -1,17 +1,17 @@
 import type { BestContact, DestroyedMachine, MyQsosResponse, PlayerGameState } from '@war-machines/shared';
-import { isMonthId, isoUtc, monthIdOf } from '@war-machines/shared';
+import { isGameId, isoUtc } from '@war-machines/shared';
 import { cellSquare, isMonthWide, playerBoard, type FleetMachine, type PlayerResult } from '@war-machines/game-engine';
 import { LIMITS, assertSameOrigin, auditStatement, consumeLimit } from '../auth/guards.js';
 import { requirePrincipal } from '../auth/session.js';
 import { ApiError } from '../http/errors.js';
 import { json } from '../http/response.js';
 import type { RequestContext, Router } from '../http/router.js';
-import { ensureGame, getGame, maybeFinalise, loadRulesChanges, toDetail, type GameRow } from '../services/games.js';
+import { currentGameRow, ensureGame, getGame, maybeFinalise, loadRulesChanges, toDetail, type GameRow } from '../services/games.js';
 import { playerView, recomputeGame, scoringContext, upsertResultStatement } from '../services/results.js';
 import { leaderboardEntries } from './games.js';
 
 async function gameFor(c: RequestContext, id: string): Promise<GameRow> {
-  if (!isMonthId(id)) throw new ApiError('VALIDATION_FAILED', 'Game id must look like YYYY-MM');
+  if (!isGameId(id)) throw new ApiError('VALIDATION_FAILED', 'Game id must look like YYYY-MM or YYYY-MMb');
   const g = (await getGame(c.env.DB, id)) ?? (await ensureGame(c, id));
   if (!g) throw new ApiError('NOT_FOUND', `No game exists for ${id}`);
   return maybeFinalise(c.env.DB, g, c.now);
@@ -140,8 +140,8 @@ async function rebuild(c: RequestContext): Promise<Response> {
 
 async function myQsos(c: RequestContext): Promise<Response> {
   const p = await requirePrincipal(c, { allowSuspended: true });
-  const gameId = c.url.searchParams.get('game') ?? monthIdOf(c.now);
-  if (!isMonthId(gameId)) throw new ApiError('VALIDATION_FAILED', 'game must look like YYYY-MM');
+  const gameId = c.url.searchParams.get('game') ?? (await currentGameRow(c))?.id ?? '';
+  if (!isGameId(gameId)) throw new ApiError('VALIDATION_FAILED', 'game must look like YYYY-MM or YYYY-MMb');
   const limit = Math.min(500, Math.max(1, Number(c.url.searchParams.get('limit') ?? '250') || 250));
   const offset = Math.max(0, Number(c.url.searchParams.get('offset') ?? '0') || 0);
   const total = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM qsos WHERE player_id = ?1 AND game_id = ?2').bind(p.playerId, gameId).first<{ n: number }>();

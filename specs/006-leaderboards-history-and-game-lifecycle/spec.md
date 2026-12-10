@@ -8,6 +8,8 @@
 
 **Input**: User description: "Monthly UTC games (`YYYY-MM`) created idempotently and race-safely (daily schedule, first access, organiser prepare); states scheduled/active/closed/completed; submission grace period; finalisation with final ranks and immutable snapshots; optional fleet reveal with seed and commitment verification; leaderboard (rank, callsign, points, shots, hits, destroyed, QSO count; month selection; public vs members visibility); tie-breakers; achievements; history list; the complete versioned public/player API contract with stable error codes and caching rules. Source: WAR_MACHINES_SPEC.md §5, §6, §10, §11."
 
+> **Later change (spec 015, ADR-0025):** a game may now end part-way through its month and be replaced by another game (`YYYY-MMb`) for the rest of the month. The current game is the one whose window holds the present, not simply the `YYYY-MM` of today. See [spec 015](../015-replacement-games/spec.md).
+
 ## Clarifications
 
 ### Session 2026-11-27

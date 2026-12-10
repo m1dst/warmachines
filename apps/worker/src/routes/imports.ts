@@ -18,7 +18,7 @@ import { readJson, requireObject } from '../http/body.js';
 import { ApiError } from '../http/errors.js';
 import { json } from '../http/response.js';
 import type { RequestContext, Router } from '../http/router.js';
-import { ensureGame, getGame, isOpenForImports, type GameRow } from '../services/games.js';
+import { gameForQso, isOpenForImports, openGamesAt, type GameRow } from '../services/games.js';
 import { recomputePlayer } from '../services/results.js';
 
 const FUTURE_TOLERANCE_SECONDS = 3600;
@@ -34,18 +34,20 @@ function rulesOf(game: GameRow): GameRules {
   return r;
 }
 
-/** Resolves which month games are open; creates current/previous-in-grace games on demand. */
-async function openGames(c: RequestContext, monthIds: string[]): Promise<Map<string, GameRow>> {
+/**
+ * The games accepting uploads now, by id; creates current/previous-in-grace month games on demand.
+ * Contacts are attributed by time to the game whose window holds them (spec 015, ADR-0025).
+ */
+async function openGames(c: RequestContext): Promise<Map<string, GameRow>> {
   const open = new Map<string, GameRow>();
-  for (const id of monthIds) {
-    const g = (await getGame(c.env.DB, id)) ?? (await ensureGame(c, id));
-    if (g && isOpenForImports(g, c.now)) open.set(id, g);
-  }
+  for (const g of await openGamesAt(c)) if (isOpenForImports(g, c.now)) open.set(g.id, g);
   return open;
 }
 
+type Attributed = Prepared & { gameId: string };
+
 /** War Machines' side of the protocol: which records count and how they are stored. */
-function warMachinesStore(c: RequestContext, principal: SessionPrincipal, open: Map<string, GameRow>): ImportStore<Prepared> {
+function warMachinesStore(c: RequestContext, principal: SessionPrincipal, open: Map<string, GameRow>): ImportStore<Attributed> {
   const db = c.env.DB;
   return {
     async prepare(records) {
@@ -60,23 +62,23 @@ function warMachinesStore(c: RequestContext, principal: SessionPrincipal, open: 
       const prepared = prepareQsos(valid, { callsign: principal.callsign, aliases: principal.aliases });
       for (const rej of prepared.rejected) rejections.push({ index: indexMap[rej.index]!, code: rej.reason });
 
-      const months = [...new Set(prepared.accepted.map((q) => q.monthId))].sort();
-      for (const [id, g] of await openGames(c, months)) open.set(id, g);
-      const reject = (code: QsoRejectReason) => (rejections.push({ index: -1, code }), false);
-      const accepted = prepared.accepted.filter((q) => {
+      if (prepared.accepted.length) for (const [id, g] of await openGames(c)) open.set(id, g);
+      const games = [...open.values()];
+      const reject = (code: QsoRejectReason) => (rejections.push({ index: -1, code }), []);
+      const accepted = prepared.accepted.flatMap((q): Attributed[] => {
         if (q.qsoAt > c.now + FUTURE_TOLERANCE_SECONDS) return reject('INVALID_DATETIME');
-        const game = open.get(q.monthId);
+        const game = gameForQso(games, q.qsoAt);
         if (!game) return reject('OUTSIDE_OPEN_GAMES');
-        // Only modes and bands the month's rules count are stored (data minimisation).
+        // Only modes and bands the game's rules count are stored (data minimisation).
         if (!isModeAllowed(rulesOf(game), q.mode)) return reject('MODE_NOT_ALLOWED');
         if (!isBandAllowed(rulesOf(game), q.band)) return reject('BAND_NOT_ALLOWED');
-        return true;
+        return [{ ...q, gameId: game.id }];
       });
       return {
         accepted,
         rejections,
         fingerprints: accepted.map((q) => q.fingerprint),
-        affectedScopes: [...new Set(accepted.map((q) => q.monthId))].sort(),
+        affectedScopes: [...new Set(accepted.map((q) => q.gameId))].sort(),
       };
     },
 
@@ -92,7 +94,7 @@ function warMachinesStore(c: RequestContext, principal: SessionPrincipal, open: 
       if (!accepted.length) return [];
       const payload = JSON.stringify(
         accepted.map((q) => ({
-          g: q.monthId,
+          g: q.gameId,
           f: q.fingerprint,
           s: q.stationCallsign,
           ss: q.stationSource,

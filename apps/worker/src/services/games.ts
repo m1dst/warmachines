@@ -3,7 +3,7 @@
  * cheap finalisation. Hidden fleet data never leaves this module except via reveal.
  */
 import type { GameDetail, GameRules, GameState, GameSummary, RulesChange } from '@war-machines/shared';
-import { SECONDS_PER_DAY, addMonths, isoUtc, monthIdOf, monthWindow, randomHex } from '@war-machines/shared';
+import { SECONDS_PER_DAY, addMonths, gameDisplayName, gameMonthWindow, isoUtc, monthIdOf, monthWindow, parseGameId, randomHex } from '@war-machines/shared';
 import { ENGINE_VERSION, RULES_VERSION, computeFleetCommitment, generateFleet, rankResults, rulesHash, type FleetMachine } from '@war-machines/game-engine';
 import { auditStatement } from '../auth/guards.js';
 import type { RequestContext } from '../http/router.js';
@@ -23,6 +23,10 @@ export interface GameRow {
   created_at: number;
   finalised_at: number | null;
   fleet_revealed: number;
+  /** The game this one replaced (spec 015), or null. */
+  replaces_game_id?: string | null;
+  /** The game that replaced this one (derived), or null. */
+  replaced_by?: string | null;
   player_count?: number;
 }
 
@@ -33,10 +37,9 @@ export function gameState(g: Pick<GameRow, 'starts_at' | 'ends_at' | 'finalised_
   return 'closed';
 }
 
+/** "December 2026", or "December 2026 (game 2)" for a replacement (spec 015). */
 export function gameName(id: string): string {
-  const w = monthWindow(id);
-  if (!w) return id;
-  return new Date(w.start * 1000).toLocaleString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  return gameDisplayName(id);
 }
 
 export function toSummary(g: GameRow, now: number): GameSummary {
@@ -50,6 +53,10 @@ export function toSummary(g: GameRow, now: number): GameSummary {
     finalisedAt: g.finalised_at === null ? null : isoUtc(g.finalised_at),
     fleetRevealed: g.fleet_revealed === 1,
     playerCount: g.player_count ?? 0,
+    sequence: parseGameId(g.id)?.seq ?? 1,
+    replacesGameId: g.replaces_game_id ?? null,
+    replacedByGameId: g.replaced_by ?? null,
+    endedEarly: g.ends_at < (gameMonthWindow(g.id)?.end ?? g.ends_at),
   };
 }
 
@@ -109,7 +116,8 @@ export async function loadRulesChanges(db: D1Database, game: Pick<GameRow, 'id' 
 }
 
 const GAME_COLUMNS = `g.id, g.starts_at, g.ends_at, g.submission_closes_at, g.rules_json, g.rules_hash, g.engine_version, g.fleet_seed,
-  g.fleet_commitment, g.created_at, g.finalised_at, g.fleet_revealed,
+  g.fleet_commitment, g.created_at, g.finalised_at, g.fleet_revealed, g.replaces_game_id,
+  (SELECT n.id FROM games n WHERE n.replaces_game_id = g.id) AS replaced_by,
   (SELECT COUNT(*) FROM game_results r JOIN players p ON p.id = r.player_id WHERE r.game_id = g.id AND r.eligible_qsos > 0 AND p.status = 'active') AS player_count`;
 
 export async function getGame(db: D1Database, id: string): Promise<GameRow | null> {
@@ -136,9 +144,13 @@ export async function buildGameCreation(
   rulesTemplate: GameRules,
   now: number,
   actor: string,
-): Promise<{ statements: D1PreparedStatement[]; seed: string }> {
-  const window = monthWindow(monthId);
-  if (!window) throw new Error(`Invalid month ${monthId}`);
+  /** A replacement (spec 015): its own id, starting part-way through the month, linked to the game it replaced. */
+  replacement?: { id: string; start: number; replacesGameId: string },
+): Promise<{ statements: D1PreparedStatement[]; seed: string; hash: string; commitment: string }> {
+  const month = monthWindow(monthId);
+  if (!month) throw new Error(`Invalid month ${monthId}`);
+  const window = replacement ? { start: replacement.start, end: month.end } : month;
+  const id = replacement?.id ?? monthId;
   // A template seeded before these rules existed gets the current defaults: every mode counts, and
   // contacts without a valid locator use no allowance.
   const rules: GameRules = {
@@ -156,13 +168,28 @@ export async function buildGameCreation(
   const machines = JSON.stringify(fleet.map((m) => ({ o: m.ordinal, t: m.type, n: m.name, l: m.length, c: JSON.stringify(m.cells) })));
   return {
     seed,
+    hash,
+    commitment,
     statements: [
       db
         .prepare(
-          `INSERT OR IGNORE INTO games (id, starts_at, ends_at, submission_closes_at, rules_json, rules_hash, engine_version, fleet_seed, fleet_commitment, created_at, created_by)
-           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)`,
+          `INSERT OR IGNORE INTO games (id, starts_at, ends_at, submission_closes_at, rules_json, rules_hash, engine_version, fleet_seed, fleet_commitment, created_at, created_by, replaces_game_id)
+           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)`,
         )
-        .bind(monthId, window.start, window.end, closes, JSON.stringify(rules), hash, ENGINE_VERSION, seed, commitment, now, actor),
+        .bind(
+          id,
+          window.start,
+          window.end,
+          closes,
+          JSON.stringify(rules),
+          hash,
+          ENGINE_VERSION,
+          seed,
+          commitment,
+          now,
+          actor,
+          replacement?.replacesGameId ?? null,
+        ),
       // Only the creator whose seed won the race stores its machines (same transaction).
       db
         .prepare(
@@ -170,8 +197,12 @@ export async function buildGameCreation(
            SELECT ?1, json_extract(value, '$.o'), json_extract(value, '$.t'), json_extract(value, '$.n'), json_extract(value, '$.l'), json_extract(value, '$.c')
              FROM json_each(?2) WHERE (SELECT fleet_seed FROM games WHERE id = ?1) = ?3`,
         )
-        .bind(monthId, machines, seed),
-      auditStatement(db, now, actor, 'game.create', monthId, { rulesHash: hash, commitment }),
+        .bind(id, machines, seed),
+      auditStatement(db, now, actor, 'game.create', id, {
+        rulesHash: hash,
+        commitment,
+        ...(replacement ? { replaces: replacement.replacesGameId } : {}),
+      }),
     ],
   };
 }
@@ -191,6 +222,53 @@ export async function ensureGame(c: RequestContext, monthId: string): Promise<Ga
   await c.env.DB.batch(statements);
   c.log('info', 'game_created', { gameId: monthId });
   return getGame(c.env.DB, monthId);
+}
+
+/**
+ * The current game (spec 015, ADR-0025): the unfinalised game whose window holds `now`, newest
+ * first. When there is none (the usual case at a month's start), the month's first game, created
+ * on demand as before; a month whose games were all finalised early keeps its first game current.
+ */
+export async function currentGameRow(c: RequestContext): Promise<GameRow | null> {
+  const live = await c.env.DB.prepare(
+    `SELECT ${GAME_COLUMNS} FROM games g WHERE g.finalised_at IS NULL AND g.starts_at <= ?1 AND ?1 < g.ends_at ORDER BY g.starts_at DESC LIMIT 1`,
+  )
+    .bind(c.now)
+    .first<GameRow>();
+  return live ?? ensureGame(c, monthIdOf(c.now));
+}
+
+/**
+ * Games accepting uploads now, oldest first: the current game and, during its grace days, the
+ * previous one. Creates the current and previous-in-grace month games on demand, as before.
+ */
+export async function openGamesAt(c: RequestContext): Promise<GameRow[]> {
+  const month = monthIdOf(c.now);
+  await ensureGame(c, addMonths(month, -1));
+  await ensureGame(c, month);
+  const { results } = await c.env.DB.prepare(
+    `SELECT ${GAME_COLUMNS} FROM games g WHERE g.finalised_at IS NULL AND g.starts_at <= ?1 AND ?1 < g.submission_closes_at ORDER BY g.starts_at LIMIT 5`,
+  )
+    .bind(c.now)
+    .all<GameRow>();
+  return results;
+}
+
+/** The game whose window `[starts_at, ends_at)` holds a contact's time, among the given games. */
+export function gameForQso<G extends Pick<GameRow, 'starts_at' | 'ends_at'>>(games: readonly G[], qsoAt: number): G | undefined {
+  return games.find((g) => g.starts_at <= qsoAt && qsoAt < g.ends_at);
+}
+
+/**
+ * The game before `g`: the one it replaced, else the newest game of the previous month.
+ */
+export async function previousGameId(db: D1Database, g: GameRow): Promise<string | null> {
+  if (g.replaces_game_id) return g.replaces_game_id;
+  const p = parseGameId(g.id);
+  if (!p) return null;
+  const prev = addMonths(p.monthId, -1);
+  const row = await db.prepare("SELECT id FROM games WHERE id = ?1 OR id GLOB ?1 || '[b-i]' ORDER BY id DESC LIMIT 1").bind(prev).first<{ id: string }>();
+  return row?.id ?? null;
 }
 
 /** Finalises a game once its submission window has closed. Idempotent and cheap (no replay). */

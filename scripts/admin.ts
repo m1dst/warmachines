@@ -30,6 +30,11 @@ import {
   isValidContactEmail,
   isModeAllowed,
   isBandAllowed,
+  isGameId,
+  parseGameId,
+  replacementId,
+  gameDisplayName,
+  MAX_GAMES_PER_MONTH,
 } from '@war-machines/shared';
 import {
   DEFAULT_RULES,
@@ -108,6 +113,8 @@ export interface GameRow {
   created_by: string;
   finalised_at: number | null;
   fleet_revealed: number;
+  /** The game this one replaced (spec 015), or null. */
+  replaces_game_id?: string | null;
 }
 
 interface PlayerRow {
@@ -118,6 +125,11 @@ interface PlayerRow {
   deletion_requested_at: number | null;
   created_at: number;
   updated_at: number;
+}
+
+/** An audit entry written only while `guard` holds (for guarded batches such as `game replace`). */
+export function auditIf(now: number, action: string, subject: string | null, details: Record<string, unknown>, guard: Statement): Statement {
+  return sql`INSERT INTO audit_log (at, actor, action, subject, details_json) SELECT ${now}, ${ACTOR}, ${action}, ${subject}, ${JSON.stringify(details)} WHERE ${guard}`;
 }
 
 export function audit(now: number, action: string, subject: string | null, details: Record<string, unknown> = {}): Statement {
@@ -166,10 +178,19 @@ export function parseYesNoArg(input: string | undefined): boolean {
   return usage('Expected yes or no.');
 }
 
+/** A game id: a month's first game (YYYY-MM) or a replacement (YYYY-MMb .. YYYY-MMi, spec 015). */
 export function parseGameIdArg(input: string | undefined): string {
   if (!input) usage('Missing game id (YYYY-MM).');
+  if (!isGameId(input) || !/^\d{4}-(0[1-9]|1[0-2])[b-i]?$/.test(input))
+    throw new CliError('INVALID_GAME_ID', `"${input}" is not a valid game id (YYYY-MM, or YYYY-MMb for a replacement game).`, EXIT.USAGE);
+  return input;
+}
+
+/** A month id (YYYY-MM): `game prepare` creates a month's first game only. */
+export function parseMonthIdArg(input: string | undefined): string {
+  if (!input) usage('Missing month (YYYY-MM).');
   if (!isMonthId(input) || !/^\d{4}-(0[1-9]|1[0-2])$/.test(input))
-    throw new CliError('INVALID_GAME_ID', `"${input}" is not a valid game id (YYYY-MM).`, EXIT.USAGE);
+    throw new CliError('INVALID_GAME_ID', `"${input}" is not a valid month (YYYY-MM).`, EXIT.USAGE);
   return input;
 }
 
@@ -296,6 +317,59 @@ export function describeSpecialRules(rules: GameRules): string {
   return parts.length ? ' ' + parts.join(', ') : '';
 }
 
+type Flags = ParsedArgs['flags'];
+
+/**
+ * A game's rules from `base` changed by the flags `game prepare` and `game replace` take (spec 015):
+ * --hit-mode, --armour, --hide-fleet, --upload-within, --region, --fleet, --modes, --bands. Anything
+ * not given is kept from `base`. Validated with the engine; problems are INVALID_RULES (exit 2).
+ */
+export function rulesFromFlags(flags: Flags, base: GameRules, id: string): GameRules {
+  const hitMode = flags['hit-mode'];
+  if (hitMode !== undefined && hitMode !== 'shared' && hitMode !== 'individual' && hitMode !== 'team')
+    throw new CliError('INVALID_RULES', '--hit-mode must be "individual", "shared" or "team"', EXIT.USAGE);
+  const armourFlag = flags.armour;
+  const armour = typeof armourFlag === 'string' ? Number(armourFlag) : undefined;
+  if (armourFlag !== undefined && !Number.isInteger(armour))
+    throw new CliError('INVALID_RULES', '--armour must be a whole number from 1 to 5, e.g. --armour 2', EXIT.USAGE);
+  const hideFleetFlag = flags['hide-fleet'];
+  if (typeof hideFleetFlag === 'string')
+    throw new CliError('INVALID_RULES', `--hide-fleet takes no value; put the game first, e.g. game prepare ${id} --hide-fleet`, EXIT.USAGE);
+  // --upload-within N: contacts count only if uploaded within N hours of the QSO (ADR-0022).
+  const uploadFlag = flags['upload-within'];
+  const uploadWithinHours = typeof uploadFlag === 'string' ? Number(uploadFlag) : undefined;
+  if (uploadFlag !== undefined && !Number.isInteger(uploadWithinHours))
+    throw new CliError('INVALID_RULES', '--upload-within must be a whole number of hours, e.g. --upload-within 24', EXIT.USAGE);
+  // --region <id>: play on another board (config/regions + its newest mask).
+  const regionFlag = flags.region;
+  if (regionFlag === true) throw new CliError('INVALID_RULES', `--region needs a board id, one of: ${listRegions().join(', ')}`, EXIT.USAGE);
+  const board = typeof regionFlag === 'string' ? loadBoard(regionFlag) : null;
+  // --fleet <preset>: e.g. light-12 for a month where fewer squares are reachable.
+  const fleetFlag = flags.fleet;
+  const fleet = typeof fleetFlag === 'string' ? FLEET_PRESETS[fleetFlag] : undefined;
+  if (fleetFlag !== undefined && !fleet) throw new CliError('INVALID_RULES', `--fleet must be one of: ${Object.keys(FLEET_PRESETS).join(', ')}`, EXIT.USAGE);
+  // --modes / --bands: e.g. --bands 20m or --modes CW (same values as set-modes).
+  const modesFlag = flags.modes;
+  const bandsFlag = flags.bands;
+  const rules: GameRules = {
+    ...base,
+    ...(board ? { region: board.region, mask: board.mask } : {}),
+    ...(fleet ? { fleet } : {}),
+    ...(hitMode ? { hitMode } : {}),
+    ...(armour !== undefined ? { armour } : {}),
+    ...(hideFleetFlag === true ? { hideFleet: true } : {}),
+    ...(uploadWithinHours !== undefined ? { uploadWithinHours } : {}),
+    ...(typeof modesFlag === 'string' ? { modes: parseModesArg(modesFlag) } : {}),
+    ...(typeof bandsFlag === 'string' ? { bands: parseBandsArg(bandsFlag) } : {}),
+  };
+  try {
+    validateRules(rules);
+  } catch (e) {
+    throw new CliError('INVALID_RULES', e instanceof RulesError ? e.message : 'invalid rules', EXIT.USAGE);
+  }
+  return rules;
+}
+
 /**
  * Results for the given players exactly as the Worker computes them: each player on their own, or in
  * a shared-hits (ADR-0016) or team (ADR-0021) month the whole month across active players, with anyone else (e.g.
@@ -331,11 +405,13 @@ async function computeMonth(
 }
 
 /** Mirrors results.ts `upsertResultStatement` (without the concurrency basis guard). */
-export function upsertResultSql(gameId: string, playerId: number, r: PlayerResult, now: number): Statement {
+export function upsertResultSql(gameId: string, playerId: number, r: PlayerResult, now: number, guard: Statement = sql`1`): Statement {
+  // SELECT ... WHERE (not VALUES) so a caller can make the whole write conditional (`game replace`).
   return sql`INSERT INTO game_results (game_id, player_id, eligible_qsos, consumed_qsos, on_board_contacts, unique_shots, duplicate_square_contacts,
        missing_locator, out_of_board, hits, machines_destroyed, score, qsos_to_final_score, last_scoring_at, achievements_json, recalculated_at, shots_json)
-     VALUES (${gameId}, ${playerId}, ${r.eligibleQsos}, ${r.consumedQsos}, ${r.onBoardContacts}, ${r.uniqueShots}, ${r.duplicateSquareContacts},
-       ${r.missingLocator}, ${r.outOfBoard}, ${r.hits}, ${r.machinesDestroyed}, ${r.score}, ${r.qsosToFinalScore}, ${r.lastScoringAt}, ${JSON.stringify(r.achievements)}, ${now}, ${JSON.stringify(shotRecord(r))})
+     SELECT ${gameId}, ${playerId}, ${r.eligibleQsos}, ${r.consumedQsos}, ${r.onBoardContacts}, ${r.uniqueShots}, ${r.duplicateSquareContacts},
+       ${r.missingLocator}, ${r.outOfBoard}, ${r.hits}, ${r.machinesDestroyed}, ${r.score}, ${r.qsosToFinalScore}, ${r.lastScoringAt}, ${JSON.stringify(r.achievements)}, ${now}, ${JSON.stringify(shotRecord(r))}
+      WHERE ${guard}
      ON CONFLICT (game_id, player_id) DO UPDATE SET
        eligible_qsos = excluded.eligible_qsos, consumed_qsos = excluded.consumed_qsos, on_board_contacts = excluded.on_board_contacts,
        unique_shots = excluded.unique_shots, duplicate_square_contacts = excluded.duplicate_square_contacts,
@@ -554,7 +630,8 @@ async function cmdStatus(ctx: Ctx): Promise<unknown> {
   for (const r of players) byStatus[r.status] = r.n;
   const byState = { scheduled: 0, active: 0, closed: 0, completed: 0 } as Record<string, number>;
   for (const g of games) byState[gameState(g, ctx.now)]! += 1;
-  const current = games.find((g) => g.id === monthIdOf(ctx.now));
+  // The game whose window holds now (spec 015: may be a replacement), else the month's first game.
+  const current = games.find((g) => g.finalised_at === null && g.starts_at <= ctx.now && ctx.now < g.ends_at) ?? games.find((g) => g.id === monthIdOf(ctx.now));
   const data = {
     players: byStatus,
     games: { ...byState, list: games.map((g) => ({ id: g.id, state: gameState(g, ctx.now) })) },
@@ -893,9 +970,13 @@ export async function buildGameCreationSql(
   monthId: string,
   rulesTemplate: GameRules,
   now: number,
-): Promise<{ statements: Statement[]; seed: string; commitment: string; hash: string }> {
-  const window = monthWindow(monthId);
-  if (!window) throw new Error(`Invalid month ${monthId}`);
+  /** A replacement (spec 015): its own id, starting part-way through the month, linked to the game it replaced. */
+  replacement?: { id: string; start: number; replacesGameId: string; guard: Statement },
+): Promise<{ statements: Statement[]; seed: string; commitment: string; hash: string; rules: GameRules; window: { start: number; end: number } }> {
+  const month = monthWindow(monthId);
+  if (!month) throw new Error(`Invalid month ${monthId}`);
+  const window = replacement ? { start: replacement.start, end: month.end } : month;
+  const id = replacement?.id ?? monthId;
   // A template seeded before these rules existed gets the current defaults: every mode counts, and
   // contacts without a valid locator use no allowance.
   const rules: GameRules = {
@@ -914,11 +995,20 @@ export async function buildGameCreationSql(
     seed,
     commitment,
     hash,
+    rules,
+    window,
     statements: [
-      sql`INSERT OR IGNORE INTO games (id, starts_at, ends_at, submission_closes_at, rules_json, rules_hash, engine_version, fleet_seed, fleet_commitment, created_at, created_by)
-          VALUES (${monthId}, ${window.start}, ${window.end}, ${closes}, ${JSON.stringify(rules)}, ${hash}, ${ENGINE_VERSION}, ${seed}, ${commitment}, ${now}, ${ACTOR})`,
-      ...machineInserts(monthId, fleet, seed),
-      audit(now, 'game.create', monthId, { rulesHash: hash, commitment }),
+      sql`INSERT OR IGNORE INTO games (id, starts_at, ends_at, submission_closes_at, rules_json, rules_hash, engine_version, fleet_seed, fleet_commitment, created_at, created_by, replaces_game_id)
+          SELECT ${id}, ${window.start}, ${window.end}, ${closes}, ${JSON.stringify(rules)}, ${hash}, ${ENGINE_VERSION}, ${seed}, ${commitment}, ${now}, ${ACTOR}, ${replacement?.replacesGameId ?? null}
+           WHERE ${replacement?.guard ?? sql`1`}`,
+      ...machineInserts(id, fleet, seed),
+      auditIf(
+        now,
+        'game.create',
+        id,
+        { rulesHash: hash, commitment, ...(replacement ? { replaces: replacement.replacesGameId } : {}) },
+        replacement?.guard ?? sql`1`,
+      ),
     ],
   };
 }
@@ -1152,7 +1242,7 @@ async function cmdGame(ctx: Ctx, sub: string | undefined, rest: string[]): Promi
       return data;
     }
     case 'prepare': {
-      const id = rest[0] ? parseGameIdArg(rest[0]) : addMonths(monthIdOf(ctx.now), 1);
+      const id = rest[0] ? parseMonthIdArg(rest[0]) : addMonths(monthIdOf(ctx.now), 1);
       const window = monthWindow(id)!;
       if (ctx.now >= window.end) refuse('GAME_IN_PAST', `${id} has already ended; only current or future months can be prepared.`);
       const existing = await getGame(ctx, id);
@@ -1160,53 +1250,9 @@ async function cmdGame(ctx: Ctx, sub: string | undefined, rest: string[]): Promi
         ctx.print(`Game ${id} already exists (${gameState(existing, ctx.now)}); nothing changed.`);
         return { created: false, id };
       }
-      // --hit-mode individual|shared|team, --armour N, --hide-fleet: this month only, without changing
-      // the default rules (ADR-0016, ADR-0021).
-      const hitMode = ctx.args.flags['hit-mode'];
-      if (hitMode !== undefined && hitMode !== 'shared' && hitMode !== 'individual' && hitMode !== 'team')
-        throw new CliError('INVALID_RULES', '--hit-mode must be "individual", "shared" or "team"', EXIT.USAGE);
-      const armourFlag = ctx.args.flags.armour;
-      const armour = typeof armourFlag === 'string' ? Number(armourFlag) : undefined;
-      if (armourFlag !== undefined && !Number.isInteger(armour))
-        throw new CliError('INVALID_RULES', '--armour must be a whole number from 1 to 5, e.g. --armour 2', EXIT.USAGE);
-      const hideFleetFlag = ctx.args.flags['hide-fleet'];
-      if (typeof hideFleetFlag === 'string')
-        throw new CliError('INVALID_RULES', `--hide-fleet takes no value; put the month first, e.g. game prepare ${id} --hide-fleet`, EXIT.USAGE);
-      const hideFleet = hideFleetFlag === true;
-      // --upload-within N: contacts count only if uploaded within N hours of the QSO (ADR-0022).
-      const uploadFlag = ctx.args.flags['upload-within'];
-      const uploadWithinHours = typeof uploadFlag === 'string' ? Number(uploadFlag) : undefined;
-      if (uploadFlag !== undefined && !Number.isInteger(uploadWithinHours))
-        throw new CliError('INVALID_RULES', '--upload-within must be a whole number of hours, e.g. --upload-within 24', EXIT.USAGE);
-      const defaults = await effectiveDefaultRules(ctx);
-      // --region <id>: play this month on another board (config/regions + its newest mask).
-      const regionFlag = ctx.args.flags.region;
-      if (regionFlag === true) throw new CliError('INVALID_RULES', `--region needs a board id, one of: ${listRegions().join(', ')}`, EXIT.USAGE);
-      const board = typeof regionFlag === 'string' ? loadBoard(regionFlag) : null;
-      // --fleet <preset>: e.g. light-12 for a month where fewer squares are reachable.
-      const fleetFlag = ctx.args.flags.fleet;
-      const fleet = typeof fleetFlag === 'string' ? FLEET_PRESETS[fleetFlag] : undefined;
-      if (fleetFlag !== undefined && !fleet)
-        throw new CliError('INVALID_RULES', `--fleet must be one of: ${Object.keys(FLEET_PRESETS).join(', ')}`, EXIT.USAGE);
-      // --modes / --bands: this month only, e.g. --bands 20m or --modes CW (same values as set-modes).
-      const modesFlag = ctx.args.flags.modes;
-      const bandsFlag = ctx.args.flags.bands;
-      const rules: GameRules = {
-        ...defaults,
-        ...(board ? { region: board.region, mask: board.mask } : {}),
-        ...(fleet ? { fleet } : {}),
-        ...(hitMode ? { hitMode } : {}),
-        ...(armour !== undefined ? { armour } : {}),
-        ...(hideFleet ? { hideFleet: true } : {}),
-        ...(uploadWithinHours !== undefined ? { uploadWithinHours } : {}),
-        ...(typeof modesFlag === 'string' ? { modes: parseModesArg(modesFlag) } : {}),
-        ...(typeof bandsFlag === 'string' ? { bands: parseBandsArg(bandsFlag) } : {}),
-      };
-      try {
-        validateRules(rules);
-      } catch (e) {
-        throw new CliError('INVALID_RULES', e instanceof RulesError ? e.message : 'invalid rules', EXIT.USAGE);
-      }
+      // --hit-mode, --armour, --hide-fleet, --upload-within, --region, --fleet, --modes, --bands: this
+      // month only, without changing the default rules (ADR-0016, ADR-0021, ADR-0022).
+      const rules = rulesFromFlags(ctx.args.flags, await effectiveDefaultRules(ctx), id);
       let built;
       try {
         built = await buildGameCreationSql(id, rules, ctx.now);
@@ -1224,6 +1270,8 @@ async function cmdGame(ctx: Ctx, sub: string | undefined, rest: string[]): Promi
       );
       return { created, id, rulesHash: built.hash, fleetCommitment: built.commitment };
     }
+    case 'replace':
+      return replaceGame(ctx, parseGameIdArg(rest[0]));
     case 'regenerate': {
       const id = parseGameIdArg(rest[0]);
       const g = await requireGame(ctx, id);
@@ -1292,7 +1340,7 @@ async function cmdGame(ctx: Ctx, sub: string | undefined, rest: string[]): Promi
       return dispute(ctx, parseGameIdArg(rest[0]), parseCallsignArg(rest[1]));
     default:
       return usage(
-        'game list|inspect <ID> [--show-fleet]|load <ID> <file> [--merge FROM=TO,...] [--dry-run]|prepare [ID] [--region ID] [--fleet PRESET] [--hit-mode shared|team] [--armour N] [--hide-fleet] [--upload-within HOURS] [--modes LIST] [--bands LIST]|regenerate <ID>|set-modes <ID> <all|MODE,...>|require-locator <ID> <yes|no>|set-bands <ID> <all|BAND,...>|finalise <ID> [--allow-early]|rebuild <ID>|verify <ID>|dispute <ID> <CALL>',
+        'game list|inspect <ID> [--show-fleet]|load <ID> <file> [--merge FROM=TO,...] [--dry-run]|prepare [ID] [--region ID] [--fleet PRESET] [--hit-mode shared|team] [--armour N] [--hide-fleet] [--upload-within HOURS] [--modes LIST] [--bands LIST]|replace <ID> [same options as prepare] [--dry-run]|regenerate <ID>|set-modes <ID> <all|MODE,...>|require-locator <ID> <yes|no>|set-bands <ID> <all|BAND,...>|finalise <ID> [--allow-early]|rebuild <ID>|verify <ID>|dispute <ID> <CALL>',
       );
   }
 }
@@ -1668,6 +1716,182 @@ async function amendCountingRules(
 }
 
 /** Mirrors Worker `maybeFinalise`, with a replay-verify pre-check. */
+/** Test seam: runs between reading the game and writing the replacement (scripts/test/integration.test.ts). */
+export const replaceHooks: { beforeWrite?: () => Promise<unknown> } = {};
+
+/**
+ * `game replace <GAME_ID> [prepare options]` (spec 015, ADR-0025): ends the game being played now at
+ * this moment, finalises it, and starts a replacement that runs to the end of the month with the old
+ * game's rules changed only by the options given and a new fleet. One guarded batch: if contacts
+ * arrive for the old game while this runs, nothing changes and the organiser runs it again.
+ */
+async function replaceGame(ctx: Ctx, id: string): Promise<unknown> {
+  const g = await requireGame(ctx, id);
+  const state = gameState(g, ctx.now);
+  if (state !== 'active')
+    refuse(
+      'GAME_NOT_ACTIVE',
+      `${id} is ${state}; only the game being played now can be replaced.${state === 'scheduled' ? ` Before it starts, use "game regenerate ${id}" for a new fleet.` : ''}`,
+    );
+  const { monthId, seq } = parseGameId(id)!;
+  if (seq >= MAX_GAMES_PER_MONTH) refuse('TOO_MANY_REPLACEMENTS', `${monthId} already has ${MAX_GAMES_PER_MONTH} games; it cannot have another.`);
+  const newId = replacementId(monthId, seq + 1);
+  if (await getGame(ctx, newId)) refuse('GAME_EXISTS', `${newId} already exists.`);
+  const oldRules = JSON.parse(g.rules_json) as GameRules;
+  const at = ctx.now;
+  const rules = rulesFromFlags(ctx.args.flags, oldRules, newId);
+
+  // The old game's results over its shortened window, and the state they were computed from.
+  const [fleetRows, qsoRows, existing, basis] = await ctx.db.queryMany([
+    fleetSql(id),
+    qsosSql(id),
+    sql`SELECT player_id FROM game_results WHERE game_id = ${id}`,
+    sql`SELECT COUNT(*) AS n, COALESCE(MAX(id), 0) AS m FROM qsos WHERE game_id = ${id}`,
+  ]);
+  const fleet = fleetFromRows(fleetRows!);
+  const qsos = groupQsos(qsoRows!);
+  const ids = new Set<number>([...qsos.keys(), ...existing!.map((r) => r.player_id as number)]);
+  const results = await computeMonth(ctx, { ...g, ends_at: at, submission_closes_at: at }, oldRules, fleet, qsos, ids);
+  const players = ids.size
+    ? await ctx.db.query<{ id: number; callsign: string; status: string }>(sql`SELECT id, callsign, status FROM players WHERE id IN (${[...ids]})`)
+    : [];
+  const rows: FinaliseRow[] = players
+    .filter((p) => p.status === 'active' && results.get(p.id)!.eligibleQsos > 0)
+    .map((p) => {
+      const r = results.get(p.id)!;
+      return {
+        player_id: p.id,
+        callsign: p.callsign,
+        score: r.score,
+        machines_destroyed: r.machinesDestroyed,
+        hits: r.hits,
+        qsos_to_final_score: r.qsosToFinalScore,
+        last_scoring_at: r.lastScoringAt,
+        shots_json: JSON.stringify(shotRecord(r)),
+      };
+    });
+  const { n, m } = basis![0] as { n: number; m: number };
+  const guard = sql`(SELECT finalised_at FROM games WHERE id = ${id}) IS NULL
+    AND (SELECT COUNT(*) FROM qsos WHERE game_id = ${id}) = ${n} AND (SELECT COALESCE(MAX(id), 0) FROM qsos WHERE game_id = ${id}) = ${m}`;
+
+  let built;
+  try {
+    built = await buildGameCreationSql(monthId, rules, at, { id: newId, start: at, replacesGameId: id, guard });
+  } catch (e) {
+    if (e instanceof FleetPlacementError) refuse('FLEET_PLACEMENT_IMPOSSIBLE', e.message);
+    throw e;
+  }
+  const closes = built.window.end + built.rules.submissionGraceDays * SECONDS_PER_DAY;
+  const replacement = {
+    id: newId,
+    name: gameDisplayName(newId),
+    startsAt: iso(at),
+    endsAt: iso(built.window.end),
+    submissionClosesAt: iso(closes),
+    rulesHash: built.hash,
+    fleetCommitment: built.commitment,
+  };
+  const left = built.window.end - at;
+  ctx.print(
+    [
+      `Replace ${id} (${gameDisplayName(id)}): ${rows.length} ranked player(s), ${n} stored contact(s).`,
+      `  ${id} ends now (${iso(at)}), is finalised with its standings as they are, and accepts no more uploads.`,
+      `  ${newId} (${replacement.name}) runs ${replacement.startsAt} to ${replacement.endsAt}, uploads until ${replacement.submissionClosesAt}.`,
+      `  Rules: ${built.rules.region.name}${describeSpecialRules(built.rules)}: ${describeModes(built.rules)}, ${describeBands(built.rules)}, fleet ${built.rules.fleet.map((x) => x.length).join('/')}.`,
+      `  Rules hash ${built.hash}, fleet commitment ${built.commitment}.`,
+    ].join('\n'),
+  );
+  if (left < SECONDS_PER_DAY) ctx.warn(`Only ${Math.max(0, Math.round(left / 3600))} hour(s) of the month remain for ${newId}.`);
+  if (ctx.args.flags['dry-run'] === true) {
+    ctx.print('Dry run: nothing was changed.');
+    return { dryRun: true, replaced: { id, players: rows.length }, replacement };
+  }
+  ctx.warn(`${targetLine(ctx.target)}\nReplacing ${id} ends it now, freezes its standings permanently and STOPS ACCEPTING UPLOADS for it.`);
+  await confirmTyped(ctx.args, id, `Replace ${id} with ${newId}?`);
+  await replaceHooks.beforeWrite?.();
+
+  const fin = finaliseStatements(ctx, id, oldRules, rows, fleet, guard, { early: true, replaced: true, replacement: newId, ...note(ctx) });
+  // The statement that marks the old game final ends the guard, so it goes last.
+  const markFinal = fin.statements.pop()!;
+  await ctx.db.exec([
+    sql`UPDATE games SET ends_at = ${at}, submission_closes_at = ${at} WHERE id = ${id} AND ${guard}`,
+    ...[...ids].map((pid) => upsertResultSql(id, pid, results.get(pid)!, at, guard)),
+    ...fin.statements,
+    ...built.statements,
+    auditIf(at, 'game.replace', id, { replacement: newId, at, rulesHash: built.hash, commitment: built.commitment, ...note(ctx) }, guard),
+    markFinal,
+  ]);
+  const after = await getGame(ctx, newId);
+  if (after?.fleet_seed !== built.seed)
+    throw new CliError(
+      'GAME_CHANGED',
+      `Contacts arrived for ${id} while preparing the replacement; nothing was changed. Run the command again.`,
+      EXIT.DIFFERENCES,
+    );
+  ctx.print(`✔ ${id} finalised with ${fin.ranked.length} ranked player(s). ${newId} (${replacement.name}) is now the current game.`);
+  for (const r of fin.ranked.slice(0, 10)) ctx.print(`  ${String(r.rank).padStart(3)}. ${r.callsign.padEnd(12)} ${r.score} pts`);
+  return {
+    dryRun: false,
+    replaced: {
+      id,
+      endedAt: iso(at),
+      players: fin.ranked.length,
+      top: fin.ranked.slice(0, 10).map((r) => ({ rank: r.rank, callsign: r.callsign, score: r.score })),
+    },
+    replacement,
+  };
+}
+
+interface FinaliseRow {
+  player_id: number;
+  callsign: string;
+  score: number;
+  machines_destroyed: number;
+  hits: number;
+  qsos_to_final_score: number | null;
+  last_scoring_at: number | null;
+  shots_json: string | null;
+}
+
+/**
+ * The statements that finalise a game from its ranked rows, mirroring the Worker's finalise step
+ * (services/games.ts, services/summary.ts, ADR-0023): final ranks and display callsigns, the
+ * completion and fleet reveal, the month in numbers, clearing the shot records, and the audit entry.
+ * Every statement runs only while `guard` holds. Used by `game finalise` and `game replace`.
+ */
+function finaliseStatements(
+  ctx: Ctx,
+  id: string,
+  rules: GameRules,
+  rows: FinaliseRow[],
+  fleet: FleetMachine[],
+  guard: Statement,
+  auditDetails: Record<string, unknown>,
+): { statements: Statement[]; ranked: (FinaliseRow & { rank: number })[] } {
+  const ranked = rankResults(
+    rows.map((r) => ({ ...r, machinesDestroyed: r.machines_destroyed, qsosToFinalScore: r.qsos_to_final_score, lastScoringAt: r.last_scoring_at })),
+    (a, b) => (a.callsign < b.callsign ? -1 : 1),
+  );
+  const summary = summariseMonth(
+    rows.map((r) => ({ playerId: r.player_id, score: r.score, shots: parseShotRecord(r.shots_json) })),
+    fleet,
+    rules,
+    rules.revealFleetOnCompletion,
+  );
+  return {
+    ranked,
+    statements: [
+      sql`UPDATE game_results SET final_rank = NULL, display_callsign = (SELECT callsign FROM players WHERE players.id = game_results.player_id) WHERE game_id = ${id} AND ${guard}`,
+      ...ranked.map((r) => sql`UPDATE game_results SET final_rank = ${r.rank} WHERE game_id = ${id} AND player_id = ${r.player_id} AND ${guard}`),
+      // The summary is written before the game is marked final, while the guard still holds.
+      sql`INSERT OR IGNORE INTO game_summaries (game_id, summary_json, engine_version, created_at) SELECT ${id}, ${JSON.stringify(summary)}, ${ENGINE_VERSION}, ${ctx.now} WHERE ${guard}`,
+      sql`UPDATE game_results SET shots_json = NULL WHERE game_id = ${id} AND ${guard}`,
+      auditIf(ctx.now, 'game.finalise', id, { players: ranked.length, ...auditDetails }, guard),
+      sql`UPDATE games SET finalised_at = ${ctx.now}, fleet_revealed = ${rules.revealFleetOnCompletion ? 1 : 0} WHERE id = ${id} AND finalised_at IS NULL AND ${guard}`,
+    ],
+  };
+}
+
 async function finaliseGame(ctx: Ctx, id: string): Promise<unknown> {
   const g = await requireGame(ctx, id);
   if (g.finalised_at !== null) {
@@ -1688,42 +1912,15 @@ async function finaliseGame(ctx: Ctx, id: string): Promise<unknown> {
     `${targetLine(ctx.target)}\nFinalising ${id} freezes its standings permanently${early ? ' and STOPS ACCEPTING IMPORTS before the submission window closes' : ''}.`,
   );
   await confirmTyped(ctx.args, id, `Finalise ${id}?`);
-  const rows = await ctx.db.query<{
-    player_id: number;
-    callsign: string;
-    score: number;
-    machines_destroyed: number;
-    hits: number;
-    qsos_to_final_score: number | null;
-    last_scoring_at: number | null;
-    shots_json: string | null;
-  }>(
+  const rows = await ctx.db.query<FinaliseRow>(
     sql`SELECT r.player_id, p.callsign, r.score, r.machines_destroyed, r.hits, r.qsos_to_final_score, r.last_scoring_at, r.shots_json
           FROM game_results r JOIN players p ON p.id = r.player_id
          WHERE r.game_id = ${id} AND r.eligible_qsos > 0 AND p.status = 'active'`,
   );
-  const ranked = rankResults(
-    rows.map((r) => ({ ...r, machinesDestroyed: r.machines_destroyed, qsosToFinalScore: r.qsos_to_final_score, lastScoringAt: r.last_scoring_at })),
-    (a, b) => (a.callsign < b.callsign ? -1 : 1),
-  );
   const rules = JSON.parse(g.rules_json) as GameRules;
-  const summary = summariseMonth(
-    rows.map((r) => ({ playerId: r.player_id, score: r.score, shots: parseShotRecord(r.shots_json) })),
-    await loadFleet(ctx, id),
-    rules,
-    rules.revealFleetOnCompletion,
-  );
   const open = sql`(SELECT finalised_at FROM games WHERE id = ${id}) IS NULL`;
-  await ctx.db.exec([
-    sql`UPDATE game_results SET final_rank = NULL, display_callsign = (SELECT callsign FROM players WHERE players.id = game_results.player_id) WHERE game_id = ${id} AND ${open}`,
-    ...ranked.map((r) => sql`UPDATE game_results SET final_rank = ${r.rank} WHERE game_id = ${id} AND player_id = ${r.player_id} AND ${open}`),
-    sql`UPDATE games SET finalised_at = ${ctx.now}, fleet_revealed = ${rules.revealFleetOnCompletion ? 1 : 0} WHERE id = ${id} AND finalised_at IS NULL`,
-    // Mirrors the Worker's finalise step (services/summary.ts, ADR-0023): the month in numbers, then
-    // the shot records are cleared.
-    sql`INSERT OR IGNORE INTO game_summaries (game_id, summary_json, engine_version, created_at) VALUES (${id}, ${JSON.stringify(summary)}, ${ENGINE_VERSION}, ${ctx.now})`,
-    sql`UPDATE game_results SET shots_json = NULL WHERE game_id = ${id}`,
-    audit(ctx.now, 'game.finalise', id, { players: ranked.length, early, ...note(ctx) }),
-  ]);
+  const { statements, ranked } = finaliseStatements(ctx, id, rules, rows, await loadFleet(ctx, id), open, { early, ...note(ctx) });
+  await ctx.db.exec(statements);
   ctx.print(`✔ ${id} finalised with ${ranked.length} ranked player(s).${rules.revealFleetOnCompletion ? ' The fleet is now revealed.' : ''}`);
   for (const r of ranked.slice(0, 10)) ctx.print(`  ${String(r.rank).padStart(3)}. ${r.callsign.padEnd(12)} ${r.score} pts`);
   return { changed: true, players: ranked.length, early, top: ranked.slice(0, 10).map((r) => ({ rank: r.rank, callsign: r.callsign, score: r.score })) };
@@ -1954,6 +2151,7 @@ Usage: npm run admin -- <group> <command> [args] [--env local|remote] [--json] [
   game list | inspect <YYYY-MM> [--show-fleet] | prepare [YYYY-MM] [--region uk-europe-v1] [--fleet light-12] [--hit-mode individual|shared|team] [--armour 1-5] [--hide-fleet] [--upload-within 24] [--modes FT8,CW] [--bands 20m,40m] | regenerate <YYYY-MM> | set-modes <YYYY-MM> <all|FT8,FT4,...>
        require-locator <YYYY-MM> <yes|no> | set-bands <YYYY-MM> <all|20m,40m,...> (before the month starts)
        finalise <YYYY-MM> [--allow-early] | rebuild <YYYY-MM> | verify <YYYY-MM>|--all | dispute <YYYY-MM> <CALL>
+       replace <YYYY-MM|YYYY-MMb> [same options as prepare] [--dry-run]  (end the running game now; a new one runs to the month end)
        load <YYYY-MM> <club.csv|log.adi|dir> [--merge FROM=TO,...] [--dry-run]  (organiser upload on members' behalf)
   qso list <CALL> <YYYY-MM> | remove <CALL> <YYYY-MM> [--ids 12,15]  (correct a member's log; members can only add)
   retention apply [--yes]

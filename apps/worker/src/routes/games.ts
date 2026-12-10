@@ -10,7 +10,7 @@ import type {
   PublicPlayerBoard,
   VersionResponse,
 } from '@war-machines/shared';
-import { MAX_IMPORT_BATCHES, MAX_IMPORT_RECORDS_PER_BATCH, MAX_REQUEST_BYTES, addMonths, isMonthId, isoUtc, monthIdOf } from '@war-machines/shared';
+import { MAX_IMPORT_BATCHES, MAX_IMPORT_RECORDS_PER_BATCH, MAX_REQUEST_BYTES, isGameId, isoUtc } from '@war-machines/shared';
 import { ENGINE_VERSION, locatorToCell, playerBoard, rankResults } from '@war-machines/game-engine';
 import { playerView, scoringContext } from '../services/results.js';
 import { getPrincipal } from '../auth/session.js';
@@ -18,10 +18,13 @@ import { ApiError } from '../http/errors.js';
 import { API_SECURITY_HEADERS, json } from '../http/response.js';
 import type { RequestContext, Router } from '../http/router.js';
 import {
+  currentGameRow,
   ensureGame,
   getGame,
   isOpenForImports,
   listGames,
+  openGamesAt,
+  previousGameId,
   loadFleet,
   maybeFinalise,
   loadRulesChanges,
@@ -36,7 +39,7 @@ import { loadSummary } from '../services/summary.js';
 const PUBLIC_CACHE = 'public, max-age=30';
 
 async function resolveGame(c: RequestContext, id: string): Promise<GameRow> {
-  if (!isMonthId(id)) throw new ApiError('VALIDATION_FAILED', 'Game id must look like YYYY-MM');
+  if (!isGameId(id)) throw new ApiError('VALIDATION_FAILED', 'Game id must look like YYYY-MM or YYYY-MMb');
   let g = (await getGame(c.env.DB, id)) ?? (await ensureGame(c, id));
   if (!g) throw new ApiError('NOT_FOUND', `No game exists for ${id}`);
   g = await maybeFinalise(c.env.DB, g, c.now);
@@ -59,7 +62,7 @@ async function leaderboardCache(c: RequestContext): Promise<string> {
 }
 
 export async function currentGame(c: RequestContext): Promise<GameRow> {
-  const g = await ensureGame(c, monthIdOf(c.now));
+  const g = await currentGameRow(c);
   if (!g) throw new ApiError('INTERNAL_ERROR', 'Could not create the current game');
   return g;
 }
@@ -179,10 +182,10 @@ export function registerGameRoutes(router: Router): void {
 
   router.get('/config', async (c) => {
     const s = await loadSettings(c.env.DB);
+    const current = await currentGame(c);
     const openGames: PublicConfig['openGames'] = [];
-    for (const id of [addMonths(monthIdOf(c.now), -1), monthIdOf(c.now)]) {
-      const g = (await getGame(c.env.DB, id)) ?? (await ensureGame(c, id));
-      if (g && isOpenForImports(g, c.now)) {
+    for (const g of await openGamesAt(c)) {
+      if (isOpenForImports(g, c.now)) {
         const rules = JSON.parse(g.rules_json) as GameRules;
         openGames.push({
           id: g.id,
@@ -204,7 +207,8 @@ export function registerGameRoutes(router: Router): void {
       registrationMode: s.registrationMode,
       leaderboardVisibility: s.leaderboardVisibility,
       turnstileSiteKey: c.env.TURNSTILE_SECRET_KEY ? s.turnstileSiteKey : null,
-      currentGameId: monthIdOf(c.now),
+      currentGameId: current.id,
+      previousGameId: await previousGameId(c.env.DB, current),
       apiVersion: 'v1',
       limits: { maxRecordsPerBatch: MAX_IMPORT_RECORDS_PER_BATCH, maxBatches: MAX_IMPORT_BATCHES, maxRequestBytes: MAX_REQUEST_BYTES },
     };

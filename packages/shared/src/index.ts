@@ -7,3 +7,4 @@ export * from './qso.js';
 export * from './errors.js';
 export * from './api.js';
 export * from './logo.js';
+export * from './game-id.js';

@@ -103,6 +103,14 @@ export interface GameSummary {
   finalisedAt: string | null;
   fleetRevealed: boolean;
   playerCount: number;
+  /** 1 for a month's first game; 2 to 9 for games that replaced another part-way through it (spec 015). */
+  sequence: number;
+  /** The game this one replaced, or null. */
+  replacesGameId: string | null;
+  /** The game that replaced this one, or null. */
+  replacedByGameId: string | null;
+  /** Ended before its calendar month did (it was replaced, or finalised early). */
+  endedEarly: boolean;
 }
 
 export interface GameDetail extends GameSummary {
@@ -198,8 +206,11 @@ export interface PublicConfig {
   registrationMode: 'open' | 'allowlist' | 'closed';
   leaderboardVisibility: 'public' | 'members';
   turnstileSiteKey: string | null;
+  /** The game whose window holds the present (spec 015: may be a replacement such as 2026-12b). */
   currentGameId: string;
-  /** Games currently accepting imports (current month, and previous month during grace). */
+  /** The game before the current one (the game it replaced, or the previous month's last game), or null. */
+  previousGameId: string | null;
+  /** Games currently accepting imports (the current game, and the previous one during its grace). */
   openGames: { id: string; startsAt: string; endsAt: string; submissionClosesAt: string; qsoAllowance: number }[];
   apiVersion: 'v1';
   limits: { maxRecordsPerBatch: number; maxBatches: number; maxRequestBytes: number };

@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GameDetail } from '@war-machines/shared';
+import { gameMonthWindow } from '@war-machines/shared';
 import { DEFAULT_RULES } from '@war-machines/game-engine';
 import { Board, Legend, emptyCells } from './components/Board.js';
 import { buildPreview, type ParsedFile } from './features/upload/importer.js';
@@ -67,12 +68,16 @@ const game = (id: string): GameDetail => ({
   id,
   name: id,
   startsAt: `${id}-01T00:00:00Z`,
-  endsAt: '',
+  endsAt: new Date(gameMonthWindow(id)!.end * 1000).toISOString(),
   submissionClosesAt: '',
   state: 'active',
   finalisedAt: null,
   fleetRevealed: false,
   playerCount: 0,
+  sequence: 1,
+  replacesGameId: null,
+  replacedByGameId: null,
+  endedEarly: false,
   rules: DEFAULT_RULES,
   rulesHash: 'x',
   engineVersion: '1.0.0',
@@ -203,6 +208,25 @@ describe('import preview', () => {
     );
     expect(deadline.records.map((r) => r.call)).toEqual(['DL1AA', 'DL1AB', 'DL1AF', 'DL1AC']);
     expect(deadline.games[0]!.pastDeadline).toBe(3);
+    expect(p.games[0]!.beforeGameStart).toBe(0);
+  });
+
+  // Spec 015: a game that replaced another on 3 Nov at 12:00 counts only contacts from then on.
+  it('keeps only contacts inside the window of a replacement game and counts those before it started', () => {
+    const rec = (call: string, date: string, time: string) => ({ call, date, time, mode: 'FT8', band: '20m', grid: 'JO31' });
+    const parsed: ParsedFile = {
+      name: 'x.adi',
+      bytes: 1,
+      errors: [],
+      errorCount: 0,
+      headerText: '',
+      records: [rec('DL1AA', '20261102', '1000'), rec('DL1AB', '20261103', '1159'), rec('DL1AC', '20261103', '1200'), rec('DL1AD', '20261120', '0800')],
+    };
+    const replacement = { ...game('2026-11b'), startsAt: '2026-11-03T12:00:00Z', endsAt: '2026-12-01T00:00:00.000Z' };
+    const p = buildPreview(parsed, { callsign: 'M0TST', aliases: [] }, [replacement]);
+    expect(p).toMatchObject({ acceptedInOpenGames: 2, outsideOpenGames: 2 });
+    expect(p.games[0]).toMatchObject({ gameId: '2026-11b', eligible: 2, toSend: 2, beforeGameStart: 2 });
+    expect(p.records.map((r) => r.call)).toEqual(['DL1AC', 'DL1AD']);
   });
 });
 

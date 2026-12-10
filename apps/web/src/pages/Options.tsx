@@ -208,6 +208,10 @@ const MONTH_END: { option: string; text: string }[] = [
     text: 'There is no reveal and no fleet check, and the month in numbers names no square, since a square could show where a machine was. Your debrief is still shown.',
   },
   { option: 'Another board', text: "Every moment works the same; captions use that board's locator squares." },
+  {
+    option: 'Replacement game',
+    text: 'When the organisers replace a game part-way through the month, the first game ends there and then: its results are final at once, with its reveal and debrief, and the new game has its own moments at the end of the month.',
+  },
 ];
 
 /** How the three play styles combine with armour and a hidden fleet. */
@@ -365,6 +369,12 @@ export function Options() {
           <strong>Upload deadlines suit races:</strong> with first come, first served or a team game, a short deadline means the board shows what is happening
           now, not days later. It works with every other option.
         </li>
+        <li id="replacement-games">
+          <strong>A game can be replaced part-way through the month:</strong> the organisers can end the running game early and start a new one for the rest of
+          the month, such as &quot;December 2026 (game 2)&quot;. It keeps every option of the game it replaced unless they change some (adding armour, a
+          different board, another fleet), and always has a new fleet in new places. Only contacts made after the change count in the new game, with a full
+          allowance; the first game&apos;s results are final as they stood.
+        </li>
         <li>
           <strong>First come, first served cannot use armour:</strong> for several hits from different players on the same square, use a team game instead.
         </li>
@@ -395,8 +405,9 @@ export function Options() {
 
       <h2>Want to try something?</h2>
       <p>
-        Pick an option or scenario above and ask the organisers to run it for a month: each month is set up before it starts, so ask early. Have an idea for
-        something new? Suggest it too. New options are added to this page as soon as they are available.
+        Pick an option or scenario above and ask the organisers to run it for a month: each month is set up before it starts, so ask early (or, if a month is
+        not working out, they can replace it part-way through). Have an idea for something new? Suggest it too. New options are added to this page as soon as
+        they are available.
       </p>
     </section>
   );
