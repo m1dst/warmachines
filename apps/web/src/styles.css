@@ -482,6 +482,13 @@ input[aria-invalid='true'] {
   border-radius: var(--radius);
   margin: 12px 0;
 }
+/* Paragraphs inside a notice: the box's own padding is the spacing at its edges. */
+.notice > p:first-child {
+  margin-top: 0;
+}
+.notice > p:last-child {
+  margin-bottom: 0;
+}
 .notice--ok {
   border-color: var(--c-accent);
 }
@@ -1073,6 +1080,10 @@ input[aria-invalid='true'] {
 }
 /* "What counts" box: one row per rule (label left, value using the full width) instead of the
    auto-fit grid, which packed short values into narrow columns and wrapped sentences early. */
+/* Room between the rules summary and whatever follows it (on History, the board's caption). */
+.rules-summary {
+  margin-bottom: 28px;
+}
 .rules-summary .details {
   display: block;
   padding: 4px 16px;
