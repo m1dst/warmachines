@@ -4,12 +4,15 @@ A monthly battleship-style competition for amateur radio clubs. Every contacted 
 four-character Maidenhead square is a shot on a shared 10 × 10 battlefield over Europe; players
 upload their ADIF logs to hunt a hidden enemy fleet and climb the club leaderboard.
 
+**See it in play:** [warmachines.sdarc.net](https://warmachines.sdarc.net), run by the [Swindon &
+District Amateur Radio Club](https://www.sdarc.net).
+
 Each club runs its **own independent installation** in its own Cloudflare account, on the
 **Workers Free plan**: no shared service, no licence key, no paid infrastructure.
 
 [![CI](https://github.com/m1dst/warmachines/actions/workflows/ci.yml/badge.svg)](https://github.com/m1dst/warmachines/actions/workflows/ci.yml)
 
-![War Machines welcome page: the battlefield over central Europe beside the "Hunt the hidden fleet" introduction](docs/images/welcome.png)
+![War Machines home page: the "Hunt the hidden fleet with your radio contacts" introduction beside the battlefield over central Europe, with how it works and this month's enemy fleet below](docs/images/welcome.png)
 
 ## How the game works
 
@@ -32,6 +35,8 @@ Each club runs its **own independent installation** in its own Cloudflare accoun
     board shows what is happening now.
   - **Another board:** a month can be fought over a different area, such as the UK and north-west
     Europe for a 2m month; new areas can be added anywhere in the world.
+- **Replacement games.** An organiser can end the month's battle early and start a fresh one, with
+  new machine positions and its own rules, for the rest of the month.
 - **See other players' boards** once a month's results are final: select a callsign in the final
   standings to see the squares they hit and missed (never their contacts).
 - **Upload as often as you like.** Logs are parsed in your browser; only this month's contacts that
@@ -82,10 +87,11 @@ npm ci
 npm run dev          # local Worker + D1 on :8787 and the web UI on :5173; no Cloudflare account needed
 ```
 
-War Machines uses **radio-kit** (`@sdarc/radio-kit`, spec 011; ADR-0020) for ADIF parsing, the
-callsign/band/mode/time/locator rules, access-key sign-in, the HTTP plumbing, the upload protocol,
-seeded random and the organiser tooling. Until the kit is released, it is linked from a sibling
-folder (`file:../radio-kit`): clone radio-kit next to this repository before `npm ci`.
+War Machines shares its amateur radio and platform code with its sister project
+[Worked All](https://github.com/m1dst/worked-all) through
+[radio-kit](https://github.com/m1dst/radio-kit): ADIF parsing, the callsign, band, mode, time and
+locator rules, access-key sign-in, the HTTP plumbing, the upload protocol, seeded random and the
+organiser tooling. `npm ci` installs it from its tagged release on GitHub.
 
 | Command | What it does |
 |---|---|
