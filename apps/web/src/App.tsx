@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import { isGameId, type VersionResponse } from '@war-machines/shared';
 import { utc } from './lib/format.js';
 import { AppStateProvider, useApp } from './lib/app-state.js';
@@ -10,6 +10,9 @@ import { History, HistoryGame, Leaderboard, MyBoard, PlayerBoardPage, UploadPage
 import { Profile } from './pages/Profile.js';
 import { Help } from './pages/Help.js';
 import { Options } from './pages/Options.js';
+
+// The certificate page brings its own fonts, QR and PDF code, so it loads only when opened (spec 016).
+const CertificatePage = lazy(() => import('./pages/Certificate.js'));
 
 function Routes() {
   const { path } = useRouter();
@@ -25,6 +28,19 @@ function Routes() {
   if (h && isGameId(h.id!)) return <HistoryGame id={h.id!} />;
   const pb = matchPath('/history/:id/:callsign', path);
   if (pb && isGameId(pb.id!)) return <PlayerBoardPage key={path} id={pb.id!} callsign={pb.callsign!} />;
+  const cert = matchPath('/certificates/:id/:callsign', path);
+  if (cert && isGameId(cert.id!))
+    return (
+      <Suspense
+        fallback={
+          <p className="muted" role="status">
+            Loading certificate…
+          </p>
+        }
+      >
+        <CertificatePage key={path} id={cert.id!} callsign={cert.callsign!} />
+      </Suspense>
+    );
   if (path === '/profile') return <Profile />;
   if (path === '/help') return <Help />;
   if (path === '/options') return <Options />;

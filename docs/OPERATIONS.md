@@ -300,6 +300,16 @@ retention does not affect it, and a player who later deletes their account shows
 "Deleted player". A restore brings it back with the rest of the database. Months finalised before
 this release show only the player count and club average.
 
+**Certificates (spec 016, ADR-0026).** Every ranked player in a finalised battle gets a
+Certificate of Service at `/certificates/<GAME_ID>/<CALLSIGN>`, which they can view, print or
+download as PDF or PNG; it follows the leaderboard visibility setting. The same finalise step
+stores a small certificate record for each ranked player in `game_results.certificate_json` (the
+squares they hit and missed, the machines they destroyed and when, and their best shot; never a
+worked station) before the shot records are cleared. The record is never changed afterwards. For
+battles finalised before this release the record is built once, the first time the certificate is
+viewed, from the contacts still kept; if those contacts were already removed by retention, the
+certificate shows the numbers and honours only. There are no organiser settings for certificates.
+
 ### 4.6 Replay and verification
 
 ```text
@@ -575,7 +585,8 @@ npm run admin -- --env remote qso remove G4ABC 2026-11                          
 ### 5.1 Retention policy
 
 Raw QSOs of completed games are kept for `retention.qsoMonths` (default 24, 1–240) after the game
-ends; final standings, rules, fleet and seed are kept forever.
+ends; final standings, rules, fleet, seed, month summaries and certificate records are kept
+forever, so certificates still show their battle details after the contacts are removed.
 
 ```text
 npm run admin -- --env remote settings set retention.qsoMonths 36
@@ -600,7 +611,8 @@ npm run admin -- --env remote player delete DL1ABC
 After typing the callsign, this deletes the member's credentials, sessions, QSOs, imports,
 aliases and provisional results of games that are not completed, and anonymises the player row
 (`callsign = DELETED-<id>`, no display name, status `deleted`). Final standings of completed games
-are kept and shown as "Deleted player". The audit entry references only `player:<id>`. The
+are kept and shown as "Deleted player". The member's certificate records are cleared and their
+certificate links say no such certificate exists. The audit entry references only `player:<id>`. The
 original callsign is freed (C-14) and can be registered again by its rightful holder. Deletion
 cannot be undone except by restoring a backup, which would also restore the personal data — note
 this in the club's privacy process. Backups taken earlier still contain the member's data until
@@ -638,6 +650,12 @@ to that commit on GitHub.
 run `npm run admin -- --env remote game rebuild <YYYY-MM>` for each month that is not yet
 finalised (the current month, and the previous one if it is in its grace period). Results saved
 before the release then get shot records, so those months' "Month in numbers" is complete.
+
+**Upgrading to the release with certificates (spec 016, migration 0006).** `npm run deploy`
+applies `0006_certificates.sql`, which adds the `game_results.certificate_json` column. Nothing
+else is needed: battles finalised from then on store their records when finalised, and older
+battles build theirs on first view. To roll back, redeploy the previous tag; older code ignores
+the column.
 
 Migrations are forward-only. To roll back a bad release: redeploy the previous git tag; if a
 migration damaged data, restore the pre-deploy backup or use D1 Time Travel

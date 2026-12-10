@@ -8,6 +8,19 @@
   src: url('/fonts/BlackOpsOne-Regular.ttf') format('truetype');
   font-display: swap;
 }
+/* Certificates only (spec 016, research R10): a bundled body face, so certificates look the same on every device. */
+@font-face {
+  font-family: 'Saira Semi Condensed';
+  src: url('/fonts/SairaSemiCondensed-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Saira Semi Condensed';
+  src: url('/fonts/SairaSemiCondensed-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-display: swap;
+}
 
 :root {
   /* Gunmetal greys */
@@ -2137,4 +2150,121 @@ details summary {
   .board__rowlabels {
     font-size: 0.7rem;
   }
+}
+
+/* Certificates (spec 016): the certificate is one SVG that scales to the column, never wider than
+   the screen, with every fact repeated below it as text. */
+.certificate {
+  max-width: 1100px;
+}
+.certificate__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 4px;
+}
+.certificate__status {
+  min-height: 1.4em;
+  margin: 4px 0 8px;
+}
+.certificate__frame {
+  margin: 16px 0 24px;
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius);
+  background: var(--c-bg2);
+  padding: 6px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+}
+.certificate__svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.certificate__facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 8px;
+  margin: 12px 0 24px;
+}
+.certificate__facts > div {
+  background: var(--c-panel);
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius);
+  padding: 8px 10px;
+  min-width: 0;
+}
+.certificate__facts dt {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--c-muted);
+}
+.certificate__facts dd {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+.certificate-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+/* Printing a certificate gives just the certificate, filling one A4 landscape page. */
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 0;
+  }
+  body:has(.certificate) .topbar,
+  body:has(.certificate) .footer,
+  body:has(.certificate) .skip,
+  body:has(.certificate) .banner,
+  .certificate > :not(.certificate__frame) {
+    display: none !important;
+  }
+  body:has(.certificate),
+  body:has(.certificate) .main {
+    background: #fff;
+    margin: 0;
+    padding: 0;
+  }
+  .certificate {
+    max-width: none;
+  }
+  .certificate__frame {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+    background: none;
+  }
+  .certificate__svg {
+    width: 297mm;
+    height: 210mm;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
+
+/* My certificates on the profile page (spec 016). */
+.certificate-list {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 20px;
+  display: grid;
+  gap: 6px;
+}
+.certificate-list li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  padding: 8px 12px;
+  background: var(--c-panel);
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius);
+}
+.certificate-list__downloads {
+  white-space: nowrap;
 }

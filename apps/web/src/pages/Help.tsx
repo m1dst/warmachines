@@ -136,6 +136,15 @@ export function Help() {
         </p>
       </details>
       <details>
+        <summary>Can I get a certificate for a month?</summary>
+        <p>
+          Yes. Once a month&apos;s results are final, everyone in the final standings has a certificate of service with their placing, points, any medal (gold,
+          silver or bronze for the top three) and the badges they earned. Open it from the month&apos;s history page or from{' '}
+          <Link to="/profile">My certificates</Link> on your profile, then print it or download it as PDF or PNG. Its link and scannable code let anyone who can
+          see the standings check it. See <Link to="/options#certificates">Game options</Link> for how it differs with each option.
+        </p>
+      </details>
+      <details>
         <summary>Can I upload my whole log every time?</summary>
         <p>Yes. The browser only sends this month's contacts that count, and contacts already received are recognised. Nothing is counted twice.</p>
       </details>

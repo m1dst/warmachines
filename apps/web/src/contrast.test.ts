@@ -6,6 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { CERT, TEXT_PAIRS } from './lib/certificate/palette.js';
 
 // Read from disk: Vitest stubs CSS imports (even ?raw), and jsdom's URL breaks new URL(…, import.meta.url).
 const css = readFileSync(join(import.meta.dirname, 'styles.css'), 'utf8').replace(/\r\n/g, '\n');
@@ -104,5 +105,16 @@ describe('theme contrast (WCAG 2.2 AA)', () => {
   it('--c-accent-rgb matches --c-accent', () => {
     const m = /--c-accent-rgb:\s*(\d+),\s*(\d+),\s*(\d+)/.exec(root)!;
     expect([Number(m[1]), Number(m[2]), Number(m[3])]).toEqual(token('c-accent'));
+  });
+});
+
+describe('certificate contrast (spec 016, WCAG 2.2 AA)', () => {
+  for (const p of TEXT_PAIRS)
+    it(`${p.name} ≥ ${p.large ? 3 : 4.5}:1`, () => {
+      expect(contrast(hex(p.text), hex(p.bg))).toBeGreaterThanOrEqual(p.large ? 3 : 4.5);
+    });
+
+  it('board symbols stand out from the sea (non-text ≥ 3:1)', () => {
+    for (const c of [CERT.hit, CERT.destroyed, CERT.miss, CERT.accent]) expect(contrast(hex(c), hex(CERT.sea))).toBeGreaterThanOrEqual(3);
   });
 });

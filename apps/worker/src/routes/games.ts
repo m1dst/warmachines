@@ -1,4 +1,5 @@
 import type {
+  CertificateResponse,
   Achievement,
   FleetRevealResponse,
   GameRules,
@@ -13,6 +14,7 @@ import type {
 import { MAX_IMPORT_BATCHES, MAX_IMPORT_RECORDS_PER_BATCH, MAX_REQUEST_BYTES, isGameId, isoUtc } from '@war-machines/shared';
 import { ENGINE_VERSION, locatorToCell, playerBoard, rankResults } from '@war-machines/game-engine';
 import { playerView, scoringContext } from '../services/results.js';
+import { loadCertificate } from '../services/certificates.js';
 import { getPrincipal } from '../auth/session.js';
 import { ApiError } from '../http/errors.js';
 import { API_SECURITY_HEADERS, json } from '../http/response.js';
@@ -298,6 +300,16 @@ export function registerGameRoutes(router: Router): void {
     const g = await resolveGame(c, c.params.id!);
     if (g.finalised_at === null) throw new ApiError('FORBIDDEN', 'The month in numbers is available once results are final.');
     const body: MonthSummary = await loadSummary(c.env.DB, g, await loadFleet(c.env.DB, g.id), c.now);
+    return json(body, { cache: cache === PUBLIC_CACHE ? 'public, max-age=3600' : cache });
+  });
+
+  // A player's certificate for a finalised battle (spec 016): same visibility as the leaderboard.
+  // Reads stored rows only; never a worked station, and no board or square for an unrevealed fleet.
+  router.get('/games/:id/certificates/:callsign', async (c) => {
+    const cache = await leaderboardCache(c);
+    const g = await resolveGame(c, c.params.id!);
+    if (g.finalised_at === null) throw new ApiError('FORBIDDEN', 'Certificates are issued once the results are final.');
+    const body: CertificateResponse = await loadCertificate(c, g, c.params.callsign!, await leaderboardEntries(c.env.DB, g));
     return json(body, { cache: cache === PUBLIC_CACHE ? 'public, max-age=3600' : cache });
   });
 

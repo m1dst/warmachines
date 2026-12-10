@@ -48,6 +48,7 @@ import {
   computePlayerResult,
   generateFleet,
   isMonthWide,
+  certificateRecord,
   parseShotRecord,
   prepareQsos,
   rankResults,
@@ -790,6 +791,8 @@ async function deletePlayer(ctx: Ctx, call: string): Promise<unknown> {
     sql`DELETE FROM qsos WHERE player_id = ${p.id}`,
     sql`DELETE FROM player_aliases WHERE player_id = ${p.id}`,
     sql`DELETE FROM game_results WHERE player_id = ${p.id} AND game_id IN (SELECT id FROM games WHERE finalised_at IS NULL)`,
+    // Certificates go with the account (spec 016); the standings row stays as "Deleted player".
+    sql`UPDATE game_results SET certificate_json = NULL WHERE player_id = ${p.id}`,
     sql`UPDATE players SET status = 'deleted', callsign = ${anon}, display_name = NULL, updated_at = ${ctx.now} WHERE id = ${p.id}`,
     // Subject is the anonymous id only: the audit log must not retain the deleted callsign.
     audit(ctx.now, 'player.deleted', `player:${p.id}`, {
@@ -1872,11 +1875,10 @@ function finaliseStatements(
     rows.map((r) => ({ ...r, machinesDestroyed: r.machines_destroyed, qsosToFinalScore: r.qsos_to_final_score, lastScoringAt: r.last_scoring_at })),
     (a, b) => (a.callsign < b.callsign ? -1 : 1),
   );
-  const summary = summariseMonth(
-    rows.map((r) => ({ playerId: r.player_id, score: r.score, shots: parseShotRecord(r.shots_json) })),
-    fleet,
-    rules,
-    rules.revealFleetOnCompletion,
+  const summaryRows = rows.map((r) => ({ playerId: r.player_id, score: r.score, shots: parseShotRecord(r.shots_json) }));
+  const summary = summariseMonth(summaryRows, fleet, rules, rules.revealFleetOnCompletion);
+  const certificates = JSON.stringify(
+    Object.fromEntries(summaryRows.flatMap((r) => (r.shots ? [[String(r.playerId), certificateRecord(r.shots, fleet)]] : []))),
   );
   return {
     ranked,
@@ -1885,6 +1887,8 @@ function finaliseStatements(
       ...ranked.map((r) => sql`UPDATE game_results SET final_rank = ${r.rank} WHERE game_id = ${id} AND player_id = ${r.player_id} AND ${guard}`),
       // The summary is written before the game is marked final, while the guard still holds.
       sql`INSERT OR IGNORE INTO game_summaries (game_id, summary_json, engine_version, created_at) SELECT ${id}, ${JSON.stringify(summary)}, ${ENGINE_VERSION}, ${ctx.now} WHERE ${guard}`,
+      // Certificate records (spec 016, ADR-0026), from the shot records before they are cleared.
+      sql`UPDATE game_results SET certificate_json = json_extract(${certificates}, '$."' || player_id || '"') WHERE game_id = ${id} AND final_rank IS NOT NULL AND certificate_json IS NULL AND ${guard}`,
       sql`UPDATE game_results SET shots_json = NULL WHERE game_id = ${id} AND ${guard}`,
       auditIf(ctx.now, 'game.finalise', id, { players: ranked.length, ...auditDetails }, guard),
       sql`UPDATE games SET finalised_at = ${ctx.now}, fleet_revealed = ${rules.revealFleetOnCompletion ? 1 : 0} WHERE id = ${id} AND finalised_at IS NULL AND ${guard}`,

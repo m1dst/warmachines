@@ -214,6 +214,35 @@ const MONTH_END: { option: string; text: string }[] = [
   },
 ];
 
+/** How certificates differ with the options (spec 016). */
+const CERTIFICATES: { option: string; text: string }[] = [
+  {
+    option: 'Team and first come, first served',
+    text: 'If the club destroyed the whole fleet together, every certificate carries the "Fleet destroyed together" honour with its date.',
+  },
+  {
+    option: 'Hidden fleet',
+    text: 'Once results are final the fleet is revealed as usual, so the certificate shows your final board with the machines you did not find outlined.',
+  },
+  {
+    option: 'Fleet reveal kept secret',
+    text: 'The certificate shows no board and names no square, since either could show where a machine was. Your numbers, medal, badges and best shot (machine and time only) are still there.',
+  },
+  {
+    option: 'Armoured machines',
+    text: 'A machine appears under machines destroyed only once every one of its squares has taken all its hits.',
+  },
+  {
+    option: 'Upload deadline',
+    text: 'Certificates are issued once the results are final, after uploads close; the certificate gives the date the results became final.',
+  },
+  { option: 'Another board', text: "The certificate names the board area and uses that board's locator squares." },
+  {
+    option: 'Replacement game',
+    text: 'Each game has its own certificates. A game ended early says so on the certificate, and its replacement says which game it replaced.',
+  },
+];
+
 /** How the three play styles combine with armour and a hidden fleet. */
 const PLAY_STYLES: { style: string; armour: string; hidden: string; bonus: string }[] = [
   {
@@ -387,6 +416,19 @@ export function Options() {
       </p>
       <ul>
         {MONTH_END.map((m) => (
+          <li key={m.option}>
+            <strong>{m.option}:</strong> {m.text}
+          </li>
+        ))}
+      </ul>
+
+      <h3 id="certificates">Certificates</h3>
+      <p>
+        Once a month's results are final, every ranked operator has a certificate of service to view, print or download as PDF or PNG, with any medal (gold,
+        silver or bronze for the top three) and badges they earned. How certificates differ with the options:
+      </p>
+      <ul>
+        {CERTIFICATES.map((m) => (
           <li key={m.option}>
             <strong>{m.option}:</strong> {m.text}
           </li>

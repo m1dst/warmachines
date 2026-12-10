@@ -1,12 +1,23 @@
 /**
  * npm run bench:summary (spec 014, ADR-0023): times the CPU work the finalise step adds for the
  * month in numbers, on synthetic months of 25, 50, 100 and 250 players with 250 counting contacts
- * each: parsing every player's stored shot record, `summariseMonth`, and serialising the result.
+ * each: parsing every player's stored shot record, `summariseMonth`, building every player's
+ * certificate record (spec 016), and serialising the results.
  * The Worker runs the same V8 engine; the Free plan allows 10 ms CPU per invocation. D1 reads and
  * writes are I/O and do not count towards CPU time.
  * Exit: 0 when 250 players stay under the budget below, 1 otherwise.
  */
-import { DEFAULT_RULES, generateFleet, parseShotRecord, shotRecord, summariseMonth, type FleetMachine, type PlayerResult } from '@war-machines/game-engine';
+import {
+  DEFAULT_RULES,
+  certificateRecord,
+  generateFleet,
+  parseShotRecord,
+  shotRecord,
+  summariseMonth,
+  type CertificateRecord,
+  type FleetMachine,
+  type PlayerResult,
+} from '@war-machines/game-engine';
 import { isMain } from './lib/cli.js';
 
 /** Well inside the 10 ms limit, leaving room for the rest of the finalising request. */
@@ -62,13 +73,13 @@ export function measure(players: number, runs = 25): number {
   const times: number[] = [];
   for (let i = 0; i < runs + 3; i++) {
     const t0 = performance.now();
-    const s = summariseMonth(
-      rows.map((r) => ({ playerId: r.player_id, score: r.score, shots: parseShotRecord(r.shots_json) })),
-      fleet,
-      DEFAULT_RULES,
-      true,
-    );
+    const summaryRows = rows.map((r) => ({ playerId: r.player_id, score: r.score, shots: parseShotRecord(r.shots_json) }));
+    const s = summariseMonth(summaryRows, fleet, DEFAULT_RULES, true);
     JSON.stringify(s);
+    // Spec 016: every player's certificate record, serialised into the one finalise statement.
+    const certs: Record<string, CertificateRecord> = {};
+    for (const r of summaryRows) if (r.shots) certs[String(r.playerId)] = certificateRecord(r.shots, fleet);
+    JSON.stringify(certs);
     const t = performance.now() - t0;
     if (i >= 3) times.push(t); // the first runs warm up the engine
   }
@@ -78,7 +89,9 @@ export function measure(players: number, runs = 25): number {
 
 export function main(): number {
   const results = SIZES.map((n) => ({ players: n, ms: measure(n) }));
-  console.log(`Month in numbers at finalisation: summariseMonth over stored shot records (${CONTACTS} contacts per player), median of 25 runs`);
+  console.log(
+    `Month in numbers and certificate records at finalisation: summariseMonth and certificateRecord over stored shot records (${CONTACTS} contacts per player), median of 25 runs`,
+  );
   for (const r of results) console.log(`  ${String(r.players).padStart(3)} players  ${r.ms.toFixed(2)} ms`);
   const worst = results[results.length - 1]!;
   const ok = worst.ms < BUDGET_MS;

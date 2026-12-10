@@ -10,3 +10,4 @@ export * from './board.js';
 export * from './replay.js';
 export * from './summary.js';
 export * from './simulation/index.js';
+export * from './certificate.js';

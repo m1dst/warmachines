@@ -9,8 +9,9 @@ import type {
   PlayerGameState,
   PublicPlayerBoard,
 } from '@war-machines/shared';
-import { nextMonthGameId } from '@war-machines/shared';
-import { computeFleetCommitment, generateFleet, revealedBoard } from '@war-machines/game-engine';
+import { certificatePath, nextMonthGameId } from '@war-machines/shared';
+import { revealedBoard } from '@war-machines/game-engine';
+import { checkFleet } from '../lib/fleet-check.js';
 import { ApiClientError, errorText, get } from '../lib/api.js';
 import { useApp } from '../lib/app-state.js';
 import { ACHIEVEMENT_LABELS, plural, utc } from '../lib/format.js';
@@ -500,6 +501,9 @@ function LeaderboardTable({ lb, scoring }: { lb: LeaderboardResponse; scoring?: 
               label="Achievements"
               info="Badges for milestones: the first machine destroyed, three machines destroyed, and the entire fleet destroyed."
             />
+            {lb.provisional ? null : (
+              <ColumnHeader label="Certificate" info="Each operator's certificate of service for the month, to view, print or download as PDF or PNG." />
+            )}
           </tr>
         </thead>
         <tbody>
@@ -529,6 +533,15 @@ function LeaderboardTable({ lb, scoring }: { lb: LeaderboardResponse; scoring?: 
                   </span>
                 ))}
               </td>
+              {lb.provisional ? null : (
+                <td>
+                  {e.callsign !== DELETED_PLAYER ? (
+                    <Link to={certificatePath(lb.game.id, e.callsign)} aria-label={`${e.callsign}'s certificate`}>
+                      View
+                    </Link>
+                  ) : null}
+                </td>
+              )}
             </tr>
           ))}
         </tbody>
@@ -655,16 +668,7 @@ export function HistoryGame({ id }: { id: string }) {
     void get<FleetRevealResponse>(`/games/${id}/fleet`).then(async (f) => {
       setFleet(f);
       // Independently recompute the layout from the revealed seed and check the commitment.
-      try {
-        const regenerated = generateFleet(f.seed, g.rules);
-        const same = JSON.stringify(regenerated.map((m) => m.cells)) === JSON.stringify(f.machines.map((m) => m.cells));
-        if (!same) setCheck({ ok: false, reason: 'the fleet rebuilt from the revealed seed is not the fleet that was published.' });
-        else if ((await computeFleetCommitment(f.seed, regenerated)) !== g.fleetCommitment)
-          setCheck({ ok: false, reason: 'the revealed fleet does not match the commitment published when the month started.' });
-        else setCheck({ ok: true });
-      } catch {
-        setCheck({ ok: false, reason: 'this browser could not run the check.' });
-      }
+      setCheck(await checkFleet(g, f));
     });
   }, [game.data, id]);
 
@@ -808,6 +812,18 @@ export function HistoryGame({ id }: { id: string }) {
       {mine && mine.fleetDestroyedAt && (g.rules.hitMode === 'shared' || g.rules.hitMode === 'team') ? (
         <HonourRollCard roll={honourRoll(mine, principal!.callsign)} />
       ) : null}
+      {principal && lb.data ? (
+        own && lb.data.provisional === false ? (
+          <p className="certificate-link">
+            <Link className="btn" to={certificatePath(id, principal.callsign)}>
+              View my certificate
+            </Link>{' '}
+            <span className="small muted">Print it, or download it as PDF or PNG.</span>
+          </p>
+        ) : lb.data.provisional ? (
+          <p className="small muted">Certificates are issued once the results are final.</p>
+        ) : null
+      ) : null}
       {next ? <NextBattleLine next={next} /> : null}
       <h2>{lb.data?.provisional === false ? 'Final standings' : 'Standings'}</h2>
       {steps.length && shown('podium') ? (
@@ -891,6 +907,9 @@ export function PlayerBoardPage({ id, callsign }: { id: string; callsign: string
               </InfoTip>
             </p>
             <p className="muted">Rank {data.rank} · final</p>
+            <p className="small">
+              <Link to={certificatePath(id, data.callsign)}>View certificate</Link>
+            </p>
           </div>
           <dl className="counters">
             <Counter
