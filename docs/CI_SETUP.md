@@ -89,22 +89,11 @@ reviewers*, move the secret into it, and add `environment: production` to the `d
 
 ### radio-kit
 
-War Machines uses the private `radio-kit` (spec 011) from its release tag
-(`github:m1dst/radio-kit#v0.1.0` in `package.json`); `npm ci` installs it. Every CI and Deploy job
-first gives git a read-only token, through the runner's global settings and never a file in the
-repository. That needs one secret:
-
-```bash
-gh secret set RADIO_KIT_TOKEN   # a fine-grained token with "Contents: read" on m1dst/radio-kit only
-```
-
-Without it the jobs stop at the "radio-kit token" step with a pointer here. A fork's pull request
-gets no secrets, so it can be checked only once radio-kit is public. CI runs
-`npm run check:kit-pin -- --strict`: only a release tag pinned in the lock file passes.
-
-To work on War Machines locally, git needs the same access: be signed in to GitHub with an account
-that can read radio-kit, or run
-`git config --global url."https://x-access-token:<token>@github.com/m1dst/radio-kit".insteadOf "https://github.com/m1dst/radio-kit"`.
+War Machines uses the public `radio-kit` (spec 011) from its release tag
+(`github:m1dst/radio-kit#vX.Y.Z` in `package.json`); `npm ci` installs it with no token or
+sign-in, locally and in CI. CI reads no secrets, so a fork's pull request is checked like any
+other. CI runs `npm run check:kit-pin -- --strict`: only a release tag pinned in the lock file
+passes.
 
 ## 4. Forks
 
