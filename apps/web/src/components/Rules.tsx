@@ -4,7 +4,17 @@
  * prepared it. Used on the board, upload, rules and history pages so players never have to guess.
  */
 import { useEffect, useState } from 'react';
-import { addMonths, describeBands, describeModes, type GameDetail, type GameRules, type RulesChange } from '@war-machines/shared';
+import {
+  describeBands,
+  describeModes,
+  gameDisplayName,
+  nextMonthGameId,
+  type GameDetail,
+  type GameRules,
+  type GameSummary,
+  type RulesChange,
+} from '@war-machines/shared';
+import { Link } from '../lib/router.js';
 import { get } from '../lib/api.js';
 import { utc } from '../lib/format.js';
 
@@ -196,7 +206,10 @@ export function NextMonthRules({ current }: { current: Pick<GameDetail, 'id' | '
   const [next, setNext] = useState<GameDetail | null>(null);
   useEffect(() => {
     const ctrl = new AbortController();
-    get<GameDetail>(`/games/${addMonths(current.id, 1)}`, ctrl.signal)
+    // Next month's first game, also from a replacement such as 2026-12b (spec 015).
+    const nextId = nextMonthGameId(current.id);
+    if (!nextId) return;
+    get<GameDetail>(`/games/${nextId}`, ctrl.signal)
       .then(setNext)
       .catch(() => setNext(null));
     return () => ctrl.abort();
@@ -205,6 +218,36 @@ export function NextMonthRules({ current }: { current: Pick<GameDetail, 'id' | '
   return (
     <div className="notice">
       <RulesSummary game={next} heading={`Coming up: what counts in ${next.name}`} />
+    </div>
+  );
+}
+
+/**
+ * Spec 015: says, in words, that a game replaced an earlier one part-way through the month, or was
+ * ended early (and by which game it was replaced). Nothing when neither applies.
+ */
+export function ReplacementNote({ game }: { game: GameSummary }) {
+  if (!game.replacesGameId && !game.endedEarly) return null;
+  return (
+    <div className="notice small replacement-note" role="note" aria-label={`About ${game.name}`}>
+      {game.replacesGameId ? (
+        <p>
+          This game replaced the earlier <Link to={`/history/${game.replacesGameId}`}>{gameDisplayName(game.replacesGameId)}</Link> game on {utc(game.startsAt)}
+          . Only contacts made from then on count here, with a full allowance.
+        </p>
+      ) : null}
+      {game.endedEarly ? (
+        <p>
+          This game was ended early on {utc(game.endsAt)}
+          {game.replacedByGameId ? (
+            <>
+              {' '}
+              and replaced by <Link to={`/history/${game.replacedByGameId}`}>{gameDisplayName(game.replacedByGameId)}</Link>
+            </>
+          ) : null}
+          . Its standings are final as they stood then.
+        </p>
+      ) : null}
     </div>
   );
 }

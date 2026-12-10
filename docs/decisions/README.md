@@ -31,6 +31,7 @@ the old ADR's status line to `Superseded by ADR-MMMM` (the only permitted edit t
 | [0022](0022-upload-deadline.md) | Upload deadline as a per-month rule | Accepted |
 | [0023](0023-end-of-month-summary.md) | End-of-month summary built at finalisation | Accepted |
 | [0024](0024-uploads-only-add.md) | Uploads only add: no self-service replace, fixed squares, organiser corrections | Accepted |
+| [0025](0025-replacement-games.md) | Replacement games: end the running game and start another part-way through a month | Accepted |
 
 Template for new ADRs: copy any ADR, keep the headings
 (Status, Date, Features, Context, Decision, Alternatives, Consequences).

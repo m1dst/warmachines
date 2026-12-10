@@ -6,7 +6,17 @@ import { bindValue, sql, SqlLiteral, Statement } from '../lib/d1.js';
 import { backupProduct } from '../lib/product.js';
 import { parseArgs } from '../lib/args.js';
 import { CliError, EXIT, describeError, table } from '../lib/cli.js';
-import { main as adminMain, listRegions, loadBoard, parseBandsArg, parseCallsignArg, parseGameIdArg, parseSettingValue, validateSetting } from '../admin.js';
+import {
+  main as adminMain,
+  listRegions,
+  loadBoard,
+  parseBandsArg,
+  parseCallsignArg,
+  parseGameIdArg,
+  parseSettingValue,
+  rulesFromFlags,
+  validateSetting,
+} from '../admin.js';
 import { manifestPathFor } from '../backup.js';
 import { DEFAULT_RULES } from '@war-machines/game-engine';
 import { pollVersion, waitForVersion } from '../lib/smoke.js';
@@ -245,5 +255,54 @@ describe('boards for game prepare --region', () => {
 
   it('has a map layer for every board, so the board never renders without coastlines', () => {
     for (const id of listRegions()) expect(existsSync(join('apps', 'web', 'src', 'geo', `${id}.json`)), id).toBe(true);
+  });
+});
+
+// Spec 015: `game prepare` and `game replace` build a game's rules from the same flags.
+describe('rulesFromFlags', () => {
+  const base = { ...DEFAULT_RULES, revealFleetOnCompletion: true };
+  const code = (f: () => unknown) => {
+    try {
+      f();
+    } catch (e) {
+      return (e as CliError).code;
+    }
+    return null;
+  };
+
+  it('keeps everything from the base rules that no flag changes', () => {
+    const r = rulesFromFlags({ armour: '2' }, base, '2026-12');
+    expect(r.armour).toBe(2);
+    expect(r.region).toEqual(base.region);
+    expect(r.mask).toEqual(base.mask);
+    expect(r.fleet).toEqual(base.fleet);
+    expect(r.hitMode).toBe(base.hitMode);
+    expect(r.qsoAllowance).toBe(base.qsoAllowance);
+    expect(rulesFromFlags({}, base, '2026-12')).toEqual(base);
+  });
+
+  it('applies every flag prepare accepts', () => {
+    const r = rulesFromFlags(
+      { 'hit-mode': 'team', 'hide-fleet': true, 'upload-within': '24', modes: 'FT8,CW', bands: '20m,40m', fleet: 'light-12', region: 'uk-europe-v1' },
+      base,
+      '2026-12',
+    );
+    expect(r.hitMode).toBe('team');
+    expect(r.hideFleet).toBe(true);
+    expect(r.uploadWithinHours).toBe(24);
+    expect(r.modes).toEqual(['FT8', 'CW']);
+    expect(r.bands).toEqual(['20m', '40m']);
+    expect(r.region.id).toBe('uk-europe-v1');
+    expect(r.fleet.reduce((n, m) => n + m.length, 0)).toBe(12);
+  });
+
+  it('refuses invalid values and combinations with INVALID_RULES', () => {
+    expect(code(() => rulesFromFlags({ 'hit-mode': 'shared', armour: '2' }, base, '2026-12'))).toBe('INVALID_RULES');
+    expect(code(() => rulesFromFlags({ armour: 'two' }, base, '2026-12'))).toBe('INVALID_RULES');
+    expect(code(() => rulesFromFlags({ armour: '9' }, base, '2026-12'))).toBe('INVALID_RULES');
+    expect(code(() => rulesFromFlags({ fleet: 'nope' }, base, '2026-12'))).toBe('INVALID_RULES');
+    expect(code(() => rulesFromFlags({ region: 'atlantis' }, base, '2026-12'))).toBe('INVALID_RULES');
+    expect(code(() => rulesFromFlags({ 'hit-mode': 'solo' }, base, '2026-12'))).toBe('INVALID_RULES');
+    expect(code(() => rulesFromFlags({ 'hide-fleet': 'yes' }, base, '2026-12'))).toBe('INVALID_RULES');
   });
 });

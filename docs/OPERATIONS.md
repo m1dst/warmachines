@@ -85,6 +85,7 @@ session tokens or verifiers.
 | `game prepare <YYYY-MM> [--hit-mode team] [--armour N] [--hide-fleet]` | Creates a team month, armoured machines and/or a secret fleet (see §4.9a) |
 | `game prepare <YYYY-MM> --upload-within HOURS` | Creates a month where contacts count only if uploaded within HOURS of the QSO (see §4.9c) |
 | `game prepare <YYYY-MM> [--region ID] [--fleet PRESET]` | Creates a month on another board and/or with another fleet preset (see §4.9b) |
+| `game replace <GAME_ID> [prepare options] [--dry-run]` | Ends the running game now, finalises it and starts a replacement for the rest of the month (see §4.9d). Typed confirmation |
 | `game regenerate <YYYY-MM>` | New hidden fleet — only before the game starts and while it has no QSOs |
 | `game rebuild <YYYY-MM>` | Recomputes every player's provisional result from stored QSOs |
 | `game load <YYYY-MM> <file> [--merge FROM=TO] [--dry-run]` | Uploads a club log export into an open month on members' behalf (see §4.10) |
@@ -493,6 +494,37 @@ Contacts you load for a member with `game load` (§4.10) are **exempt**, includi
 had already uploaded late. If the site was down for a while in a deadline month, loading the
 affected members' logs this way puts it right. Combine freely with the other options in §4.9 to
 §4.9b.
+
+### 4.9d Replacing the running game part-way through a month
+
+If a month is not working out (too easy, wrong board, a mistake in its rules), you can end it early
+and start a fresh game for the rest of the month in one step (spec 015, ADR-0025):
+
+```text
+npm run backup                                                          # first, as always
+npm run admin -- --env remote game replace 2026-12 --armour 2 --dry-run   # check what will happen
+npm run admin -- --env remote game replace 2026-12 --armour 2             # type 2026-12 to confirm
+```
+
+- The running game **ends now**: its standings are frozen as they stand, its month in numbers is
+  written, its fleet is revealed if its rules say so, and it **accepts no more uploads**, even
+  during what would have been its grace days. Tell members first if they have contacts to upload.
+- The replacement starts at the same moment and runs to the end of the month, with the usual grace
+  days after it. Its id is the month plus a letter (`2026-12b`) and the site calls it
+  "December 2026 (game 2)". Both games appear in history; each says when the change happened.
+- The replacement **keeps the old game's rules** and changes only the options you give: the same
+  options as `game prepare` (`--armour`, `--hit-mode`, `--hide-fleet`, `--region`, `--fleet`,
+  `--modes`, `--bands`, `--upload-within`). It always draws a **new fleet** with a new commitment.
+  `--armour` above 1 still cannot be combined with `--hit-mode shared`.
+- Only contacts made after the replacement moment count for it, each player with a full allowance.
+  Earlier contacts stay with the old game.
+- If someone uploads at the very moment you run it, nothing changes and the command says so
+  (`GAME_CHANGED`); run it again.
+- A replacement can itself be replaced (`game replace 2026-12b` makes `2026-12c`), up to nine
+  games in a month. Next month's game is created by the daily job as usual.
+
+Every other `game` and `qso` command accepts a replacement's id (`game verify 2026-12b`,
+`game dispute 2026-12b DL1ABC`). `game prepare` takes months only.
 
 ### 4.10 Loading a club log export for members
 

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type DragEvent } from 'react';
 import type { GameDetail, PlayerIdentity } from '@war-machines/shared';
 import { errorText, get } from '../../lib/api.js';
 import { useApp } from '../../lib/app-state.js';
-import { REJECTION_INFO, REJECTION_LABELS, pct, plural } from '../../lib/format.js';
+import { REJECTION_INFO, REJECTION_LABELS, pct, plural, utc } from '../../lib/format.js';
 import { Link } from '../../lib/router.js';
 import { RulesChangedNotice, locatorText, modesText, uploadDeadlineText } from '../../components/Rules.js';
 import { Explained, InfoTip } from '../../components/InfoTip.js';
@@ -217,6 +217,13 @@ export function UploadFlow({ identity, submitLabel, beforeSend, onComplete, disa
                           {locatorText(detail.rules)}
                           {detail.rules.uploadWithinHours !== undefined ? ` ${uploadDeadlineText(detail.rules.uploadWithinHours)}` : ''}
                         </p>
+                        {g.beforeGameStart ? (
+                          <p className="notice notice--warn small" role="note">
+                            {plural(g.beforeGameStart, 'contact')} in this file {g.beforeGameStart === 1 ? 'was' : 'were'} made before {g.name} started (
+                            {utc(detail.startsAt)}) and {g.beforeGameStart === 1 ? 'does' : 'do'} not count: this game replaced an earlier one part-way through
+                            the month.
+                          </p>
+                        ) : null}
                         {g.pastDeadline ? (
                           <p className="notice notice--warn small" role="note">
                             {plural(g.pastDeadline, 'contact')} in this file {g.pastDeadline === 1 ? 'was' : 'were'} made more than{' '}

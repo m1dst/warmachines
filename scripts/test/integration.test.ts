@@ -10,7 +10,7 @@ import { addMonths, monthIdOf, monthWindow, type GameRules } from '@war-machines
 import { cellSquare, parseShotRecord, rulesHash, summariseMonth } from '@war-machines/game-engine';
 import { accessKeyVerifier, recoveryCodeVerifier } from '../../apps/worker/src/auth/crypto.js';
 import { D1, sql } from '../lib/d1.js';
-import { main as admin, type VerifyReport } from '../admin.js';
+import { main as admin, replaceHooks, type VerifyReport } from '../admin.js';
 import { main as backup, rowCounts } from '../backup.js';
 import { main as restore } from '../restore.js';
 
@@ -485,6 +485,127 @@ describe('qso: organiser corrections, since members can only add contacts (ADR-0
     expect((await runE('game', 'finalise', gameId, '--allow-early', '--confirm', gameId)).exitCode).toBe(0);
     expect((await runE('qso', 'remove', 'G4BBB', gameId, '--confirm', 'G4BBB')).exitCode).toBe(3);
     expect(await stored(2)).toBe(1);
+  }, 120_000);
+});
+
+// Spec 015, ADR-0025: replace the running game with a fresh one for the rest of the month.
+describe('game replace: end the running game and start another part-way through the month', () => {
+  const stateR = join(root, 'r');
+  const dbR = new D1({ target: 'local', persistTo: stateR });
+  const runR = (...argv: string[]) => admin([...argv, '--persist-to', stateR]);
+  const second = `${gameId}b`;
+  const game = (id: string) => dbR.first<Record<string, unknown> & { rules_json: string }>(sql`SELECT * FROM games WHERE id = ${id}`);
+  afterAll(() => dbR.close());
+
+  beforeAll(async () => {
+    await dbR.applyMigrations();
+    await dbR.exec([
+      sql`INSERT INTO players (id, callsign, status, created_at, updated_at) VALUES (1, 'G4AAA', 'active', ${now}, ${now})`,
+      sql`INSERT INTO players (id, callsign, status, created_at, updated_at) VALUES (2, 'G4BBB', 'active', ${now}, ${now})`,
+    ]);
+    expect((await runR('game', 'prepare', gameId)).exitCode).toBe(0);
+    const contact = (playerId: number, n: number, loc: string) =>
+      sql`INSERT INTO qsos (player_id, game_id, fingerprint, station_callsign, station_source, worked_callsign, qso_at, band, mode, locator, first_import_id, last_import_id, created_at)
+          VALUES (${playerId}, ${gameId}, ${`r${playerId}-${n}`}, ${playerId === 1 ? 'G4AAA' : 'G4BBB'}, 'station_callsign', ${`DL${n}QQ`}, ${start + 60 * n}, '20m', 'FT8', ${loc}, 'imp', 'imp', ${now})`;
+    await dbR.exec([contact(1, 1, 'JO62'), contact(1, 2, 'JN58'), contact(2, 3, 'JO40')]);
+    expect((await runR('game', 'rebuild', gameId)).exitCode).toBe(0);
+  }, 120_000);
+
+  it('validates before changing anything', async () => {
+    expect((await runR('game', 'replace', gameId, '--hit-mode', 'shared', '--armour', '2', '--dry-run')).exitCode).toBe(2);
+    expect((await runR('game', 'replace', '2026-12j')).exitCode).toBe(2);
+    expect((await runR('game', 'replace', `${gameId}d`)).exitCode).toBe(3); // GAME_NOT_FOUND
+    const dry = await runR('game', 'replace', gameId, '--armour', '2', '--dry-run');
+    expect(dry.exitCode).toBe(0);
+    expect(dry.data).toMatchObject({ dryRun: true, replaced: { id: gameId }, replacement: { id: second } });
+    expect((await runR('game', 'replace', gameId, '--armour', '2', '--confirm', 'wrong')).exitCode).toBe(3);
+    expect(await game(second)).toBeNull();
+    expect((await game(gameId))!.finalised_at).toBeNull();
+  }, 120_000);
+
+  it('changes nothing when contacts arrive while it prepares (GAME_CHANGED)', async () => {
+    replaceHooks.beforeWrite = () =>
+      dbR.exec([
+        sql`INSERT INTO qsos (player_id, game_id, fingerprint, station_callsign, station_source, worked_callsign, qso_at, band, mode, locator, first_import_id, last_import_id, created_at)
+            VALUES (2, ${gameId}, 'r-late', 'G4BBB', 'station_callsign', 'OK9LATE', ${start + 600}, '20m', 'FT8', 'JN69', 'imp', 'imp', ${now})`,
+      ]);
+    try {
+      const res = await runR('game', 'replace', gameId, '--armour', '2', '--confirm', gameId);
+      expect(res.exitCode).toBe(1);
+      expect(res.error?.code).toBe('GAME_CHANGED');
+    } finally {
+      replaceHooks.beforeWrite = undefined;
+    }
+    expect(await game(second)).toBeNull();
+    expect((await game(gameId))!.finalised_at).toBeNull();
+    expect((await runR('game', 'rebuild', gameId)).exitCode).toBe(0);
+  }, 120_000);
+
+  it('ends and finalises the old game and creates the replacement in one step', async () => {
+    const before = (await game(gameId))!;
+    const res = await runR('game', 'replace', gameId, '--armour', '2', '--note', 'too easy', '--confirm', gameId);
+    expect(res.exitCode).toBe(0);
+    const data = res.data as {
+      replaced: { id: string; players: number };
+      replacement: { id: string; name: string; rulesHash: string; fleetCommitment: string };
+    };
+    expect(data.replaced).toMatchObject({ id: gameId, players: 2 });
+    expect(data.replacement.id).toBe(second);
+    expect(data.replacement.name).toMatch(/ \(game 2\)$/);
+
+    const old = (await game(gameId))!;
+    const at = old.finalised_at as number;
+    expect(old.ends_at).toBe(at);
+    expect(old.submission_closes_at).toBe(at);
+    expect(old.rules_json).toBe(before.rules_json);
+    expect(old.fleet_commitment).toBe(before.fleet_commitment);
+    const ranks = await dbR.query<{ player_id: number; final_rank: number | null; shots_json: string | null }>(
+      sql`SELECT player_id, final_rank, shots_json FROM game_results WHERE game_id = ${gameId} ORDER BY player_id`,
+    );
+    expect(ranks.every((r) => r.final_rank !== null && r.shots_json === null)).toBe(true);
+    expect(await dbR.first(sql`SELECT game_id FROM game_summaries WHERE game_id = ${gameId}`)).not.toBeNull();
+
+    const neu = (await game(second))!;
+    const oldRules = JSON.parse(before.rules_json) as GameRules;
+    const rules = JSON.parse(neu.rules_json) as GameRules;
+    expect(rules.armour).toBe(2);
+    expect(rules.region).toEqual(oldRules.region);
+    expect(rules.fleet).toEqual(oldRules.fleet);
+    expect(rules.hitMode).toBe(oldRules.hitMode);
+    expect(neu.starts_at).toBe(at);
+    expect(neu.ends_at).toBe(monthWindow(gameId)!.end);
+    expect(neu.submission_closes_at).toBe(monthWindow(gameId)!.end + rules.submissionGraceDays * 86400);
+    expect(neu.replaces_game_id).toBe(gameId);
+    expect(neu.created_by).toBe('organiser');
+    expect(neu.fleet_commitment).toBe(data.replacement.fleetCommitment);
+    expect(neu.fleet_commitment).not.toBe(before.fleet_commitment);
+
+    const actions = await dbR.query<{ action: string; subject: string; details_json: string }>(
+      sql`SELECT action, subject, details_json FROM audit_log WHERE action IN ('game.replace', 'game.finalise', 'game.create') AND at = ${at} ORDER BY id`,
+    );
+    expect(actions.map((a) => [a.action, a.subject])).toEqual([
+      ['game.finalise', gameId],
+      ['game.create', second],
+      ['game.replace', gameId],
+    ]);
+    expect(JSON.parse(actions[0]!.details_json)).toMatchObject({ early: true, replaced: true });
+    expect(JSON.parse(actions[1]!.details_json)).toMatchObject({ replaces: gameId });
+    expect(JSON.parse(actions[2]!.details_json)).toMatchObject({ replacement: second, note: 'too easy', rulesHash: data.replacement.rulesHash });
+
+    const v = await runR('game', 'verify', '--all');
+    expect(v.exitCode).toBe(0);
+    expect((await runR('game', 'list')).exitCode).toBe(0);
+    expect((await runR('game', 'inspect', second)).exitCode).toBe(0);
+  }, 120_000);
+
+  it('refuses a game that is no longer active, and can replace a replacement', async () => {
+    const again = await runR('game', 'replace', gameId, '--confirm', gameId);
+    expect(again.exitCode).toBe(3);
+    expect(again.error?.code).toBe('GAME_NOT_ACTIVE');
+    const third = await runR('game', 'replace', second, '--confirm', second);
+    expect(third.exitCode).toBe(0);
+    expect((third.data as { replacement: { id: string } }).replacement.id).toBe(`${gameId}c`);
+    expect(JSON.parse((await game(`${gameId}c`))!.rules_json).armour).toBe(2); // inherited from game 2
   }, 120_000);
 });
 

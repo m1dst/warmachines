@@ -7,7 +7,7 @@ import type { AdifError } from '@sdarc/radio-kit/adif';
 import { parseAdif, recordToQsoInput } from '@sdarc/radio-kit/adif';
 import { newImportToken as kitNewImportToken, sendImport as sendKitImport } from '@sdarc/radio-kit/web';
 import type { GameDetail, ImportStatus, PlayerGameState, PlayerIdentity, QsoInput, QsoRejectReason } from '@war-machines/shared';
-import { MAX_IMPORT_RECORDS_PER_BATCH, isBandAllowed, isModeAllowed, monthWindow, parseLocator } from '@war-machines/shared';
+import { MAX_IMPORT_RECORDS_PER_BATCH, isBandAllowed, isModeAllowed, parseGameId, parseLocator } from '@war-machines/shared';
 import { computePlayerResult, earliestPerMonth, prepareQsos } from '@war-machines/game-engine';
 import { apiClient, get } from '../../lib/api.js';
 
@@ -84,6 +84,11 @@ export interface GamePreview {
    * only if they were already uploaded in time before.
    */
   pastDeadline: number;
+  /**
+   * Contacts in this game's month made before the game started: it replaced an earlier game part-way
+   * through the month (spec 015), so they do not count.
+   */
+  beforeGameStart: number;
 }
 
 export interface ImportPreview {
@@ -108,20 +113,29 @@ export function buildPreview(
   const prepared = prepareQsos(parsed.records, identity);
   const rejected: ImportPreview['rejected'] = {};
   for (const r of prepared.rejected) rejected[r.reason] = (rejected[r.reason] ?? 0) + 1;
-  const byId = new Map(openGames.map((g) => [g.id, g]));
-  const inOpenMonths = prepared.accepted.filter((q) => byId.has(q.monthId));
+  // Same rule as the server (spec 015): a contact belongs to the open game whose window holds its time.
+  const windows = openGames.map((g) => ({ g, start: Date.parse(g.startsAt) / 1000, end: Date.parse(g.endsAt) / 1000 }));
+  const gameOf = new Map(
+    prepared.accepted.flatMap((q) => {
+      const w = windows.find((x) => x.start <= q.qsoAt && q.qsoAt < x.end);
+      return w ? [[q, w.g] as const] : [];
+    }),
+  );
+  const inOpenMonths = prepared.accepted.filter((q) => gameOf.has(q));
   const outside = prepared.accepted.length - inOpenMonths.length;
-  // Same rule as the server: only modes the month counts are kept, before the allowance cap.
-  const modeOk = inOpenMonths.filter((q) => isModeAllowed(byId.get(q.monthId)!.rules, q.mode));
-  const inOpen = modeOk.filter((q) => isBandAllowed(byId.get(q.monthId)!.rules, q.band));
+  // Same rule as the server: only modes the game counts are kept, before the allowance cap.
+  const modeOk = inOpenMonths.filter((q) => isModeAllowed(gameOf.get(q)!.rules, q.mode));
+  const inOpen = modeOk.filter((q) => isBandAllowed(gameOf.get(q)!.rules, q.band));
   const wrongMode = inOpenMonths.length - modeOk.length;
   const wrongBand = modeOk.length - inOpen.length;
   if (wrongMode) rejected.MODE_NOT_ALLOWED = (rejected.MODE_NOT_ALLOWED ?? 0) + wrongMode;
   if (wrongBand) rejected.BAND_NOT_ALLOWED = (rejected.BAND_NOT_ALLOWED ?? 0) + wrongBand;
   const games: GamePreview[] = [];
   const toSend: QsoInput[] = [];
-  for (const g of openGames) {
-    const mine = inOpen.filter((q) => q.monthId === g.id);
+  for (const { g, start, end } of windows) {
+    const mine = inOpen.filter((q) => gameOf.get(q) === g);
+    const month = parseGameId(g.id)?.monthId;
+    const beforeGameStart = prepared.accepted.filter((q) => q.monthId === month && q.qsoAt < start).length;
     // With locatorRequired, contacts without a valid locator cannot count: cap only the ones that
     // can, and send at most `allowance` of the others (they only feed the "missing locator" counter).
     const needsLocator = g.rules.locatorRequired === true;
@@ -141,8 +155,7 @@ export function buildPreview(
       return [...new Set([...earliest, ...fresh])];
     };
     const capped = needsLocator ? [...cap(mine.filter(hasLocator)), ...cap(mine.filter((q) => !hasLocator(q)))] : cap(mine);
-    const window = monthWindow(g.id)!;
-    const result = computePlayerResult({ qsos: mine, rules: g.rules, fleet: [], window });
+    const result = computePlayerResult({ qsos: mine, rules: g.rules, fleet: [], window: { start, end } });
     games.push({
       gameId: g.id,
       name: g.name,
@@ -154,6 +167,7 @@ export function buildPreview(
       onBoard: result.onBoardContacts,
       shots: result.uniqueShots,
       pastDeadline: freshFrom === null ? 0 : mine.filter((q) => q.qsoAt < freshFrom).length,
+      beforeGameStart,
     });
     for (const q of capped) toSend.push(parsed.records[q.sourceIndex]!);
   }

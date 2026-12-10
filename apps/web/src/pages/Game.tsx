@@ -9,14 +9,14 @@ import type {
   PlayerGameState,
   PublicPlayerBoard,
 } from '@war-machines/shared';
-import { addMonths } from '@war-machines/shared';
+import { nextMonthGameId } from '@war-machines/shared';
 import { computeFleetCommitment, generateFleet, revealedBoard } from '@war-machines/game-engine';
 import { ApiClientError, errorText, get } from '../lib/api.js';
 import { useApp } from '../lib/app-state.js';
 import { ACHIEVEMENT_LABELS, plural, utc } from '../lib/format.js';
 import { Link, useRouter } from '../lib/router.js';
 import { Board, Legend } from '../components/Board.js';
-import { NextMonthRules, RulesChangedNotice, RulesSummary } from '../components/Rules.js';
+import { NextMonthRules, ReplacementNote, RulesChangedNotice, RulesSummary } from '../components/Rules.js';
 import { MachineIcon } from '../components/Art.js';
 import { ColumnHeader, Explained, InfoTip } from '../components/InfoTip.js';
 import { UploadFlow } from '../features/upload/UploadFlow.js';
@@ -169,8 +169,9 @@ export function MyBoard() {
     if (data) saveLastUsed(data.counters.consumedQsos);
   }, [data, saveLastUsed]);
   const now = useNow(60_000, data?.game.state === 'closed');
-  // The previous month's results became final: point to its debrief until it has been seen here.
-  const prevId = config?.currentGameId ? addMonths(config.currentGameId, -1) : null;
+  // The previous game's results became final (last month's, or the game this one replaced, spec 015):
+  // point to its debrief until it has been seen here.
+  const prevId = config?.previousGameId ?? null;
   const prev = useFetch<PlayerGameState>(principal && prevId && gameId === config?.currentGameId ? `/me/games/${prevId}` : null);
   const prevFinal =
     prev.data && prev.data.game.state === 'completed' && prev.data.rank !== null && !loadSeen(callsign, prev.data.game.id).seen.has('debrief')
@@ -202,6 +203,7 @@ export function MyBoard() {
           {prevFinal.name}&apos;s results are final: <Link to={`/history/${prevFinal.id}`}>see your debrief</Link>.
         </p>
       ) : null}
+      {data ? <ReplacementNote game={data.game} /> : null}
       {data ? <RulesChangedNotice game={data.game} /> : null}
       {data && data.game.state === 'closed' ? (
         <CeaseFire
@@ -605,6 +607,13 @@ export function History() {
               <h2 className="h4">
                 <Link to={`/history/${g.id}`}>{g.name}</Link>
               </h2>
+              {g.endedEarly || g.replacesGameId ? (
+                <p className="small">
+                  {g.replacesGameId ? `Replaced the earlier game on ${utc(g.startsAt)}.` : ''}
+                  {g.replacesGameId && g.endedEarly ? ' ' : ''}
+                  {g.endedEarly ? `Ended early on ${utc(g.endsAt)}.` : ''}
+                </p>
+              ) : null}
               <p className="small">
                 <Explained label={`the ${g.state} state`} info={stateInfo(g)}>
                   <span className={`tag${g.state === 'completed' ? '' : ' tag--amber'}`}>{g.state}</span>
@@ -635,7 +644,9 @@ export function HistoryGame({ id }: { id: string }) {
   // Spec 014: the signed-in player's own month, the month in numbers and what comes next.
   const me = useFetch<PlayerGameState>(principal && final ? `/me/games/${id}` : null);
   const summary = useFetch<MonthSummary>(final ? `/games/${id}/summary` : null);
-  const following = useFetch<GameDetail>(final ? `/games/${addMonths(id, 1)}` : null);
+  // What comes next: the game that replaced this one (spec 015), else next month's.
+  const followingId = game.data ? (game.data.replacedByGameId ?? nextMonthGameId(id)) : null;
+  const following = useFetch<GameDetail>(final && followingId ? `/games/${followingId}` : null);
   const [fleet, setFleet] = useState<FleetRevealResponse | null>(null);
   const [check, setCheck] = useState<{ ok: true } | { ok: false; reason: string } | null>(null);
   useEffect(() => {
@@ -679,6 +690,7 @@ export function HistoryGame({ id }: { id: string }) {
   return (
     <section>
       <h1 tabIndex={-1}>{g.name}</h1>
+      <ReplacementNote game={g} />
       <p className="muted">
         {utc(g.startsAt, false)} – {utc(g.endsAt, false)} ·{' '}
         <Explained label="the state" info={stateInfo(g)}>

@@ -4,7 +4,11 @@
   "name": "war-machines-test",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-20",
-  "d1_databases": [{ "binding": "DB", "database_name": "war-machines-test-db", "database_id": "00000000-0000-0000-0000-000000000000" }],
+  "d1_databases": [
+    { "binding": "DB", "database_name": "war-machines-test-db", "database_id": "00000000-0000-0000-0000-000000000000" },
+    // An empty database for migration tests that stop part-way (apps/worker/test/migration-0005.test.ts).
+    { "binding": "MIGRATION_DB", "database_name": "war-machines-migration-test-db", "database_id": "local-migration-test" }
+  ],
   "vars": {
     "ENVIRONMENT": "test",
     "INSTALLATION_ID": "test",
