@@ -601,33 +601,42 @@ export function History() {
       {loading ? <Loading what="history" /> : null}
       {error ? <ErrorNote error={error} /> : null}
       {data ? (
-        <ul className="cards cards--list">
+        <ul className="cards cards--history">
           {data.games.map((g) => (
-            <li key={g.id} className="card">
+            <li key={g.id} className="card history-card">
               <h2 className="h4">
                 <Link to={`/history/${g.id}`}>{g.name}</Link>
               </h2>
-              {g.endedEarly || g.replacesGameId ? (
-                <p className="small">
-                  {g.replacesGameId ? `Replaced the earlier game on ${utc(g.startsAt)}.` : ''}
-                  {g.replacesGameId && g.endedEarly ? ' ' : ''}
-                  {g.endedEarly ? `Ended early on ${utc(g.endsAt)}.` : ''}
-                </p>
-              ) : null}
-              <p className="small">
+              <p className="small history-card__meta">
                 <Explained label={`the ${g.state} state`} info={stateInfo(g)}>
-                  <span className={`tag${g.state === 'completed' ? '' : ' tag--amber'}`}>{g.state}</span>
+                  <span className={`tag tag--state${g.state === 'completed' ? '' : ' tag--amber'}`}>{g.state}</span>
                 </Explained>{' '}
-                {plural(g.playerCount, 'operator')}
+                <span className="nowrap">{plural(g.playerCount, 'operator')}</span>
                 {g.fleetRevealed ? (
                   <>
-                    {' · '}
+                    {' '}
+                    <span aria-hidden="true">·</span>{' '}
                     <Explained label="fleet revealed" info={FLEET_REVEALED_INFO}>
                       fleet revealed
                     </Explained>
                   </>
                 ) : null}
               </p>
+              {g.endedEarly || g.replacesGameId ? (
+                <p className="small muted">
+                  {g.replacesGameId ? (
+                    <>
+                      Replaced the earlier game on <span className="nowrap">{utc(g.startsAt)}</span>.
+                    </>
+                  ) : null}
+                  {g.replacesGameId && g.endedEarly ? ' ' : ''}
+                  {g.endedEarly ? (
+                    <>
+                      Ended early on <span className="nowrap">{utc(g.endsAt)}</span>.
+                    </>
+                  ) : null}
+                </p>
+              ) : null}
             </li>
           ))}
         </ul>

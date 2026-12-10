@@ -500,6 +500,11 @@ input[aria-invalid='true'] {
   text-transform: none;
   letter-spacing: 0;
 }
+/* A game's state is one short word: amber or not, it reads like the other state tags. */
+.tag--amber.tag--state {
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
 /* Phones: long tags (e.g. "Provisional - results can change…") wrap; give the text room inside the box. */
 @media (max-width: 560px) {
   .tag {
@@ -551,6 +556,27 @@ input[aria-invalid='true'] {
   border: 1px solid var(--c-line);
   border-radius: var(--radius);
   padding: 16px 18px;
+}
+/* History list: title, then one tidy row of state, operators and fleet; any date note last. */
+.cards--history {
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+}
+.history-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.history-card > * {
+  margin: 0;
+}
+.history-card h2 {
+  text-wrap: balance;
+}
+.history-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
 }
 .card h3 {
   margin-top: 0;
