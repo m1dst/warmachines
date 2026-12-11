@@ -50,6 +50,9 @@ Each club runs its **own independent installation** in its own Cloudflare accoun
 - **The end of the month is marked.** A stamp when you destroy the whole fleet, a counter as your
   contacts run out, a countdown while uploads are still open, and once results are final: the
   machines you never found, a debrief of your month, a podium and the month in numbers.
+- **Battle certificates.** Every operator in a battle's final standings gets a Certificate of
+  Service with their placing, numbers, podium medal and badges, to view, print or download as PDF
+  or PNG, with a link and a scannable code anyone can use to check it.
 - **Verifiable.** When a month is finalised the fleet and its seed are revealed so anyone can
   recompute the layout and check it against the commitment published at the start.
 

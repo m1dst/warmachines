@@ -6,7 +6,16 @@
  */
 import type { GameRules, MonthSummary } from '@war-machines/shared';
 import { isoUtc } from '@war-machines/shared';
-import { ENGINE_VERSION, parseShotRecord, summariseMonth, type FleetMachine, type StoredMonthSummary, type SummaryRow } from '@war-machines/game-engine';
+import {
+  ENGINE_VERSION,
+  certificateRecord,
+  parseShotRecord,
+  summariseMonth,
+  type CertificateRecord,
+  type FleetMachine,
+  type StoredMonthSummary,
+  type SummaryRow,
+} from '@war-machines/game-engine';
 import type { GameRow } from './games.js';
 
 const DELETED_PLAYER = 'Deleted player';
@@ -22,6 +31,13 @@ export function toSummaryRows(rows: readonly FinalRow[]): SummaryRow[] {
   return rows.map((r) => ({ playerId: r.player_id, score: r.score, shots: parseShotRecord(r.shots_json) }));
 }
 
+/** `{"<playerId>": CertificateRecord}` for every row with a shot record; json_extract of a missing key leaves NULL (built later on first view). */
+export function certificateRecordsJson(rows: readonly SummaryRow[], fleet: readonly FleetMachine[]): string {
+  const out: Record<string, CertificateRecord> = {};
+  for (const r of rows) if (r.shots) out[String(r.playerId)] = certificateRecord(r.shots, fleet);
+  return JSON.stringify(out);
+}
+
 /**
  * The statements that store the month's summary and then clear its shot records. Part of the
  * finalise batch; `INSERT OR IGNORE`, so a second finalisation racing this one changes nothing.
@@ -34,11 +50,20 @@ export function summaryStatements(
   now: number,
 ): D1PreparedStatement[] {
   const rules = JSON.parse(game.rules_json) as GameRules;
-  const stored = summariseMonth(toSummaryRows(rows), fleet, rules, rules.revealFleetOnCompletion);
+  const summaryRows = toSummaryRows(rows);
+  const stored = summariseMonth(summaryRows, fleet, rules, rules.revealFleetOnCompletion);
   return [
     db
       .prepare('INSERT OR IGNORE INTO game_summaries (game_id, summary_json, engine_version, created_at) VALUES (?1, ?2, ?3, ?4)')
       .bind(game.id, JSON.stringify(stored), ENGINE_VERSION, now),
+    // Certificate records (spec 016, ADR-0026), from the shot records before they go: one statement
+    // for every player, so finalising 250 players stays one D1 query. Runs after the ranks are set.
+    db
+      .prepare(
+        `UPDATE game_results SET certificate_json = json_extract(?2, '$."' || player_id || '"')
+          WHERE game_id = ?1 AND final_rank IS NOT NULL AND certificate_json IS NULL`,
+      )
+      .bind(game.id, certificateRecordsJson(summaryRows, fleet)),
     // Shot records exist only while the month is open (Principle VI).
     db.prepare('UPDATE game_results SET shots_json = NULL WHERE game_id = ?1').bind(game.id),
   ];

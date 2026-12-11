@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { addMonths, monthIdOf, monthWindow, type GameRules } from '@war-machines/shared';
-import { cellSquare, parseShotRecord, rulesHash, summariseMonth } from '@war-machines/game-engine';
+import { cellSquare, certificateRecord, parseCertificateRecord, parseShotRecord, rulesHash, summariseMonth } from '@war-machines/game-engine';
 import { accessKeyVerifier, recoveryCodeVerifier } from '../../apps/worker/src/auth/crypto.js';
 import { D1, sql } from '../lib/d1.js';
 import { main as admin, replaceHooks, type VerifyReport } from '../admin.js';
@@ -287,6 +287,16 @@ describe('organiser workflow on isolated local D1', () => {
     expect(JSON.parse(summary!.summary_json)).toEqual(expected);
     const kept = await dbA.first<{ n: number }>(sql`SELECT COUNT(*) AS n FROM game_results WHERE game_id = ${gameId} AND shots_json IS NOT NULL`);
     expect(kept?.n).toBe(0);
+    // Spec 016: the same certificate records the Worker's finalise step stores, one per ranked player.
+    const fleet = fleetRows.map((m) => ({ ordinal: m.ordinal, type: m.type, name: m.name, length: m.length, cells: JSON.parse(m.cells_json) as number[] }));
+    const certs = await dbA.query<{ player_id: number; certificate_json: string | null }>(
+      sql`SELECT player_id, certificate_json FROM game_results WHERE game_id = ${gameId} AND final_rank IS NOT NULL`,
+    );
+    expect(certs.length).toBe(before.length);
+    for (const c of certs) {
+      const shots = parseShotRecord(before.find((b) => b.player_id === c.player_id)!.shots_json)!;
+      expect(parseCertificateRecord(c.certificate_json)).toEqual(certificateRecord(shots, fleet));
+    }
     expect((await run('game', 'rebuild', gameId)).exitCode).toBe(3);
 
     expect((await run('player', 'delete', 'DL1ABC', '--yes')).exitCode).toBe(3); // no typed confirmation
@@ -302,6 +312,9 @@ describe('organiser workflow on isolated local D1', () => {
                  (SELECT COUNT(*) FROM import_batches) AS batches, (SELECT COUNT(*) FROM game_results WHERE player_id = ${ids.del} AND final_rank IS NOT NULL) AS standings`,
     );
     expect(left).toEqual({ qsos: 0, creds: 0, sessions: 0, imports: 0, batches: 0, standings: 1 });
+    // Spec 016: the deleted player's certificates go with the account.
+    const certLeft = await dbA.first<{ n: number }>(sql`SELECT COUNT(*) AS n FROM game_results WHERE player_id = ${ids.del} AND certificate_json IS NOT NULL`);
+    expect(certLeft?.n).toBe(0);
     const audit = await dbA.first<{ subject: string; details_json: string }>("SELECT subject, details_json FROM audit_log WHERE action = 'player.deleted'");
     expect(audit?.subject).toBe(`player:${ids.del}`);
     expect(audit?.details_json).not.toContain('DL1ABC');

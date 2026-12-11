@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import type { ImportStatus, KeyIssuedResponse } from '@war-machines/shared';
+import type { ImportStatus, KeyIssuedResponse, Medal, MyCertificatesResponse } from '@war-machines/shared';
+import { ordinal } from '@war-machines/shared';
 import { errorText, get, post } from '../lib/api.js';
 import { useApp } from '../lib/app-state.js';
 import { utc } from '../lib/format.js';
@@ -23,6 +24,39 @@ function Detail({ label, info, children }: { label: string; info: string; childr
   );
 }
 
+const MEDAL: Record<Medal, string> = { gold: 'Gold', silver: 'Silver', bronze: 'Bronze' };
+
+/** My certificates (spec 016): one line per finalised battle, newest first, with view and download links. */
+function MyCertificates({ list }: { list: MyCertificatesResponse['certificates'] | 'error' | null }) {
+  if (list === 'error') return <p className="muted">Your certificates could not be loaded. Reload the page to try again.</p>;
+  if (list === null) return <p className="muted">Loading…</p>;
+  if (list.length === 0) return <p className="muted">Your certificates appear here once a battle you played is final.</p>;
+  return (
+    <ul className="certificate-list">
+      {list.map((c) => (
+        <li key={c.gameId}>
+          <span>
+            <Link to={c.path}>{c.name}</Link>
+            <span className="small muted">
+              {' '}
+              {ordinal(c.rank)} of {c.operators} · {c.score} points{c.medal ? ` · ${MEDAL[c.medal]} medal` : ''}
+            </span>
+          </span>
+          <span className="small certificate-list__downloads">
+            <Link to={`${c.path}?download=pdf`} aria-label={`Download the ${c.name} certificate as PDF`}>
+              PDF
+            </Link>{' '}
+            ·{' '}
+            <Link to={`${c.path}?download=png`} aria-label={`Download the ${c.name} certificate as PNG`}>
+              PNG
+            </Link>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function Profile() {
   const { principal, setPrincipal } = useApp();
   const { navigate } = useRouter();
@@ -30,12 +64,17 @@ export function Profile() {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [rotated, setRotated] = useState<KeyIssuedResponse | null>(null);
+  const [certificates, setCertificates] = useState<MyCertificatesResponse['certificates'] | 'error' | null>(null);
 
   useEffect(() => {
     if (!principal) return;
     void get<{ imports: ImportStatus[] }>('/me/imports').then(
       (r) => setImports(r.imports),
       (e) => setError(errorText(e)),
+    );
+    void get<MyCertificatesResponse>('/me/certificates').then(
+      (r) => setCertificates(r.certificates),
+      () => setCertificates('error'),
     );
   }, [principal]);
 
@@ -103,6 +142,9 @@ export function Profile() {
           {error}
         </p>
       ) : null}
+
+      <h2 className="h3">My certificates</h2>
+      <MyCertificates list={certificates} />
 
       <h2 className="h3">Import history</h2>
       {imports === null ? (

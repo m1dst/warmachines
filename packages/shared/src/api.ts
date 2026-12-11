@@ -307,6 +307,90 @@ export interface MonthSummary {
   fleetDestroyed: { at: string; by: string[] } | null;
 }
 
+// ---------------------------------------------------------------------------
+// Certificates (spec 016)
+// ---------------------------------------------------------------------------
+
+/** Podium medal for final ranks 1 to 3 (ties share it). Display only: scoring is unchanged. */
+export type Medal = 'gold' | 'silver' | 'bronze';
+
+/**
+ * GET /games/:id/certificates/:callsign: one player's certificate for a finalised battle. Same
+ * visibility as the leaderboard. Holds no worked station, and for a battle whose fleet was not
+ * revealed no board and no square (Principle V).
+ */
+export interface CertificateResponse {
+  /** e.g. "WM-2612B-K7Q4XM2D": stable for this player and battle, unique within the installation. */
+  number: string;
+  /** Site-relative path of the certificate page, e.g. "/certificates/2026-12b/G4ABC". */
+  path: string;
+  /** The battle, as on its history page. */
+  game: GameDetail;
+  /** Callsign as recorded in the final standings. */
+  callsign: string;
+  rank: number;
+  /** Ranked operators in the battle. */
+  operators: number;
+  /** Another player shares this rank ("Joint 2nd"). */
+  tied: boolean;
+  score: number;
+  hits: number;
+  uniqueShots: number;
+  machinesDestroyed: number;
+  /** Machines in the fleet. */
+  fleetSize: number;
+  qsosToFinalScore: number | null;
+  consumedQsos: number;
+  achievements: Achievement[];
+  /** Ranks 1 to 3 only. */
+  medal: Medal | null;
+  /** Every player ranked 1. */
+  victory: boolean;
+  /** Shared and team months whose fleet was destroyed, for a player credited with a hit. */
+  fleetDestroyedTogether: { at: string } | null;
+  /** Club average points (month in numbers); null when not known. */
+  clubAverage: number | null;
+  /** Null when no record exists and the battle's contacts are no longer kept. */
+  details: CertificateDetails | null;
+}
+
+export interface CertificateDetails {
+  /** Machines the player destroyed (or was credited with), oldest first. */
+  destroyed: { type: string; name: string; at: string }[];
+  /** The contact that destroyed their first machine, else their first hit; null with no hits. `square` only when the fleet was revealed. Never the station worked. */
+  bestShot: { at: string; machineName?: string; square?: string } | null;
+  /** Only when the fleet was revealed: hit squares of an unrevealed fleet would show where machines were. */
+  board: CertificateBoard | null;
+}
+
+export interface CertificateBoard {
+  cols: number;
+  rows: number;
+  /** One character per cell, row by row: '.' unplayed, 'o' miss, 'x' hit, '#' destroyed, '-' blocked (cannot hold a machine). */
+  cells: string;
+  /** Machines the player did not destroy, as outlines (cell indices). */
+  unfound: { name: string; cells: number[] }[];
+  /** Locator squares of the first and last cell, for the caption. */
+  firstSquare: string;
+  lastSquare: string;
+}
+
+/** GET /me/certificates: the signed-in player's certificates, newest battle first. */
+export interface MyCertificatesResponse {
+  certificates: {
+    gameId: string;
+    name: string;
+    startsAt: string;
+    endsAt: string;
+    rank: number;
+    operators: number;
+    score: number;
+    medal: Medal | null;
+    /** Same as CertificateResponse.path. */
+    path: string;
+  }[];
+}
+
 export interface PlayerGameState {
   game: GameDetail;
   counters: PlayerCounters;

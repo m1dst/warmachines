@@ -117,7 +117,8 @@ describe('migration 0005 (replacement games)', () => {
     expect(before.qsos).toHaveLength(3);
     expect(before.machines).toHaveLength(6);
 
-    await applyD1Migrations(db, all);
+    // Up to and including 0005 only: later migrations may add columns, which this check is not about.
+    await applyD1Migrations(db, all.slice(0, at + 1));
 
     expect(await dump(db)).toEqual(before);
     const indexes = await db.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name NOT LIKE 'sqlite_%' ORDER BY name").all();

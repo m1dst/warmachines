@@ -30,7 +30,7 @@
 | `UNAUTHENTICATED` | 401 | No valid session for a session/visibility route | `reason: "missing"\|"expired"\|"revoked"`, `requirement?: "members_only"` |
 | `INVALID_CREDENTIALS` | 401 | Callsign/key pair not accepted (login, rotate-key current key) | — |
 | `RECOVERY_INVALID` | 401 | Recovery code/callsign not accepted | — |
-| `FORBIDDEN` | 403 | Authenticated but not permitted (reserved for future organiser-only routes; no v1 route returns it today) | — |
+| `FORBIDDEN` | 403 | Not permitted: a month not yet finalised on `/games/:id/summary` (spec 014) and `/games/:id/certificates/:callsign` (spec 016); otherwise reserved for future organiser-only routes | - |
 | `CSRF_REJECTED` | 403 | Content type or `Origin` check failed; preflight | `reason: "content_type"\|"origin"\|"preflight"` |
 | `REGISTRATION_CLOSED` | 403 | Registration mode `closed` | — |
 | `NOT_ALLOWLISTED` | 403 | Mode `allowlist` and callsign not listed | — |
@@ -80,6 +80,7 @@ interface PlayerSummary { id: number; callsign: string; displayName: string | nu
 | GET | `/games/:id/leaderboard` | visibility | 200 | completed `public, max-age=3600`; else `public, max-age=30`; members `private, no-store` | finalise if due |
 | GET | `/games/:id/summary` | visibility | 200 | `public, max-age=3600` · members `private, max-age=30` | finalise if due |
 | GET | `/games/:id/fleet` | public | 200 | `public, max-age=86400, immutable` + `ETag` | finalise if due |
+| GET | `/games/:id/certificates/:callsign` | visibility | 200 | `public, max-age=3600` · members `private, max-age=30` | finalise if due |
 | POST | `/auth/register` | public | 201 | `no-store` | — |
 | POST | `/auth/login` | public | 200 | `no-store` | — |
 | POST | `/auth/recover` | public | 200 | `no-store` | — |
@@ -91,6 +92,7 @@ interface PlayerSummary { id: number; callsign: string; displayName: string | nu
 | GET | `/me/imports` | session | 200 | `no-store` | — |
 | GET | `/me/games/:id` | session | 200 | `no-store` | finalise if due |
 | GET | `/me/qsos` | session | 200 | `no-store` | — |
+| GET | `/me/certificates` | session | 200 | `private, no-store` | - |
 | POST | `/me/games/:id/rebuild` | session | 200 | `no-store` | — |
 | GET | `/me/export` | session | 200 | `no-store` | — |
 | POST | `/me/deletion-request` | session | 202 | `no-store` | — |
@@ -164,6 +166,9 @@ Only when the game is completed and `fleetRevealed`:
 ```
 Otherwise `404 NOT_FOUND`. `ETag: "<fleetCommitment>"`; `If-None-Match` ⇒ `304`.
 
+### GET `/games/:id/certificates/:callsign` (spec 016)
+One ranked player's certificate for a finalised battle. `:callsign` is URL-encoded (`DL%2FG4ABC%2FP`) and matched case-insensitively against the callsign in the final standings. `200 CertificateResponse` (see `packages/shared/src/api.ts` and specs/016-battle-certificates/contracts/api-changes.md): certificate number (`WM-<battle id>-<code>`), path, battle, callsign, rank, operators, tie, numbers, achievements, medal, victory, fleet destroyed together, club average and `details` (machines destroyed, best shot, board; `null` when the battle's contacts were purged before a record was kept). Not finalised ⇒ `403 FORBIDDEN` "Certificates are issued once the results are final.". Callsign not ranked in the final standings, or a deleted player ⇒ `404 NOT_FOUND`. Same visibility as the leaderboard. Errors: `400`, `401`, `403`, `404`.
+
 ## 7. Authentication, imports and player routes
 
 ### 7.1 Auth and privacy
@@ -224,6 +229,9 @@ Query `limit` (1–50, default 20), `before` (ISO timestamp, exclusive).
 ```
 Spec 014 adds `bestContact` (the caller's own; never on public boards), `lastUploadAt`, `fleetDestroyedAt` and, in shared and team months, `destroyed[].destroyedBy`. No results yet ⇒ all counters 0 except `allowance`/`remaining`, empty arrays, `rank: null`. `rank`: provisional (non-completed, null if not listed) or `final_rank`. `destroyedMachines[].cells` only for machines this player destroyed; `fleet` never includes cells. Errors: `400`, `401`, `404` (game absent or scheduled).
 
+### 7.5a GET `/me/certificates` (spec 016)
+`200 MyCertificatesResponse`: `{"certificates":[{gameId, name, startsAt, endsAt, rank, operators, score, medal, path}]}`, one entry per finalised battle the caller is ranked in, newest first (`startsAt` descending, then id). One query. Empty list when there are none. Errors: `401`.
+
 ### 7.6 GET `/me/qsos`
 Query `game` (required id), `cursor` (opaque), `limit` (1–500, default 200).
 ```json
@@ -244,6 +252,7 @@ Body `{}` (≤ 1 KB). Recomputes the caller's results deterministically. `200` =
 - `games.fleet_seed` appears only in `/games/:id/fleet` after reveal. `machines.cells_json` appears only there and, filtered to destroyed machines of the caller, in `/me/games/:id` and `/me/games/:id/rebuild`.
 - No error message or `details` ever contains seeds, cells, verifiers, tokens or SQL.
 - `/games/:id/summary` with the fleet unrevealed holds no square (`mostShot` and `longestSurvivor` null, `firstHit.square` absent), and never holds a worked station's callsign (spec 014).
+- `/games/:id/certificates/:callsign` with the fleet unrevealed has `details.board: null` and no `details.bestShot.square`, so it holds no square or cell index; it never holds a worked station's callsign (spec 016).
 
 ## 9. Versioning
 
@@ -253,3 +262,4 @@ Breaking changes require `/api/v2` alongside v1; additive optional fields are al
 
 - 2026-11-27 — initial v1 contract.
 - 2026-12-07: spec 014 (end-of-game moments): `GET /games/:id/summary`; `committedAt` on games; `bestContact`, `lastUploadAt`, `fleetDestroyedAt`, `destroyedBy` on `/me/games/:id`. See specs/014-end-of-game-moments/contracts/api-changes.md.
+- 2026-12-10: spec 016 (battle certificates): `GET /games/:id/certificates/:callsign` and `GET /me/certificates`; hidden-information rule for certificates. See specs/016-battle-certificates/contracts/api-changes.md.

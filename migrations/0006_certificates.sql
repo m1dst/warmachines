@@ -1,0 +1,14 @@
+-- Battle certificates (spec 016, ADR-0026).
+--
+-- game_results.certificate_json: one certificate record per ranked player of a finalised battle
+-- ({"v": 1, "h": [hit cells], "m": [miss cells], "d": [[ordinal, at], ...], "b": [at, ordinal, cell]}).
+-- Written once in the batch that finalises the battle (before the shot records are cleared), or on
+-- the first certificate request for a battle finalised before this migration; never updated. It
+-- holds no worked callsign and no time other than destruction times and the best shot, and is kept
+-- with the final standings after contacts are removed by the retention policy. Account deletion
+-- sets it to NULL.
+--
+-- Rollback: ignore the column (older code never reads it), or
+-- ALTER TABLE game_results DROP COLUMN certificate_json; only certificate details (board picture,
+-- machines destroyed, best shot) are lost; standings and results are unaffected.
+ALTER TABLE game_results ADD COLUMN certificate_json TEXT;

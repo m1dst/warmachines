@@ -1,5 +1,5 @@
-import type { BestContact, DestroyedMachine, MyQsosResponse, PlayerGameState } from '@war-machines/shared';
-import { isGameId, isoUtc } from '@war-machines/shared';
+import type { BestContact, DestroyedMachine, MyCertificatesResponse, MyQsosResponse, PlayerGameState } from '@war-machines/shared';
+import { certificatePath, gameDisplayName, isGameId, isoUtc, medalFor } from '@war-machines/shared';
 import { cellSquare, isMonthWide, playerBoard, type FleetMachine, type PlayerResult } from '@war-machines/game-engine';
 import { LIMITS, assertSameOrigin, auditStatement, consumeLimit } from '../auth/guards.js';
 import { requirePrincipal } from '../auth/session.js';
@@ -211,6 +211,34 @@ async function exportData(c: RequestContext): Promise<Response> {
   return json(body, { headers: { 'Content-Disposition': `attachment; filename="war-machines-${p.callsign}-export.json"` } });
 }
 
+/** GET /me/certificates (spec 016): my ranked results in finalised battles, newest first, in one query. */
+async function myCertificates(c: RequestContext): Promise<Response> {
+  const p = await requirePrincipal(c, { allowSuspended: true });
+  const { results } = await c.env.DB.prepare(
+    `SELECT g.id, g.starts_at, g.ends_at, r.final_rank, r.score, COALESCE(r.display_callsign, ?2) AS callsign,
+            (SELECT COUNT(*) FROM game_results o WHERE o.game_id = g.id AND o.final_rank IS NOT NULL) AS operators
+       FROM game_results r JOIN games g ON g.id = r.game_id
+      WHERE r.player_id = ?1 AND r.final_rank IS NOT NULL AND g.finalised_at IS NOT NULL
+      ORDER BY g.starts_at DESC, g.id DESC`,
+  )
+    .bind(p.playerId, p.callsign)
+    .all<{ id: string; starts_at: number; ends_at: number; final_rank: number; score: number; callsign: string; operators: number }>();
+  const body: MyCertificatesResponse = {
+    certificates: results.map((r) => ({
+      gameId: r.id,
+      name: gameDisplayName(r.id),
+      startsAt: isoUtc(r.starts_at),
+      endsAt: isoUtc(r.ends_at),
+      rank: r.final_rank,
+      operators: r.operators,
+      score: r.score,
+      medal: medalFor(r.final_rank),
+      path: certificatePath(r.id, r.callsign),
+    })),
+  };
+  return json(body, { headers: { 'Cache-Control': 'private, no-store' } });
+}
+
 async function deletionRequest(c: RequestContext): Promise<Response> {
   assertSameOrigin(c);
   const p = await requirePrincipal(c, { allowSuspended: true });
@@ -226,5 +254,6 @@ export function registerMeRoutes(router: Router): void {
   router.post('/me/games/:id/rebuild', rebuild);
   router.get('/me/qsos', myQsos);
   router.get('/me/export', exportData);
+  router.get('/me/certificates', myCertificates);
   router.post('/me/deletion-request', deletionRequest);
 }
