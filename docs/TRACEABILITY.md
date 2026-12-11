@@ -4,6 +4,33 @@ Maps each functional requirement to the tests that check it (Constitution: requi
 stable IDs and `docs/TRACEABILITY.md` maps them to tests). Paths are from the repository root.
 Earlier specs still list their own traceability tasks; their rows are to be added here.
 
+## 017 Fog and thick fog
+
+Spec: [specs/017-fog-of-war/spec.md](../specs/017-fog-of-war/spec.md). Decision:
+[ADR-0027](decisions/0027-fog.md).
+
+| Requirement | Summary | Tests |
+|---|---|---|
+| FR-1701 | Optional `fog` rule, "fog" or "thick"; nothing changes without it | `packages/game-engine/test/fog.test.ts` (fog rule: accepts and rejects; a rules change, not an engine change); `apps/worker/test/fog.test.ts` (a month without fog is unchanged); `scripts/test/unit.test.ts` (game.defaultRules refuses `"fog": true`); every existing test (SC-1704) |
+| FR-1702 | Fog never changes a result | `packages/game-engine/test/fog.test.ts` (fog never changes a result, 4 modes); `apps/worker/test/fog.test.ts` (every result is as without fog; final responses equal the month without fog) |
+| FR-1703 | No mask or map in any response while fogged | `apps/worker/test/fog.test.ts` (the mask and rules hash are withheld; no square is blocked); `apps/web/src/web.test.tsx` (a fogged board loads no map); `tests/e2e/fog.spec.ts` (no map file requested) |
+| FR-1704 | A shot on a blocked square is a plain miss or "fired" | `apps/worker/test/fog.test.ts` (a blocked square is a plain miss); `packages/game-engine/test/fog.test.ts` (shows fired squares only) |
+| FR-1705 | Thick fog reveals no hit, position, score or rank | `apps/worker/test/fog.test.ts` (thick fog: the same whatever the fleet, individual and team); `packages/game-engine/test/fog.test.ts` (the fogged view is the same whatever the fleet, 200 seeds per mode); `apps/web/src/lib/seen-board.test.ts` (thick fog); `apps/web/src/web.test.tsx` (thick fog) |
+| FR-1706 | Thick-fog leaderboard: players and shots fired only | `apps/worker/test/fog.test.ts` (thick fog leaderboard; fog leaderboard not fogged); `apps/web/src/web.test.tsx` (the fogged leaderboard lists callsigns and shots fired); `tests/e2e/fog.spec.ts` (a leaderboard without scores) |
+| FR-1707 | Clears at finalisation, not at month end | `apps/worker/test/fog.test.ts` (thick fog holds through the grace window) |
+| FR-1708 | Drifting fog, no map, labels readable | `apps/web/src/web.test.tsx` (fog board); `tests/e2e/fog.spec.ts` (status line, drifting layers, readable labels, no map) |
+| FR-1709 | Palette, contrast, reduced motion, thick denser, named in text | `apps/web/src/contrast.test.ts` (fog contrast; thick fog is denser); `tests/e2e/fog.spec.ts` (reduced motion: the fog stands still; accessibility scans); `apps/web/src/web.test.tsx` (says what is hidden) |
+| FR-1710 | The fog lifts once per browser before the replay | `apps/web/src/web.test.tsx` (fog clearing: lifts once per browser, then the replay starts after it); `tests/e2e/fog.spec.ts` (the fog lifts once on the finalised month) |
+| FR-1711 | `game prepare --fog [thick]` and `game.defaultRules` | `scripts/test/unit.test.ts` (--fog gives fog, --fog thick gives thick fog, anything else is refused; describes fog in the prepare summary; game.defaultRules); `apps/worker/test/fog.test.ts` (game.defaultRules with "fog": "thick") |
+| FR-1712 | Rules, help, What counts, options page and docs explain fog | `apps/web/src/web.test.tsx` (What counts shows the fog; next battle links to option-fog; every rules field has an options row); `tests/e2e/fog.spec.ts` (Help has a Fog section); README, docs/OPERATIONS.md §4.9e, docs/ARCHITECTURE.md and ADR-0027 checked by hand |
+| FR-1713 | No em dash in website text | A search of `apps/web/src` and `apps/web/index.html` for the em dash (U+2014) finds none (checked by hand, task T043) |
+| SC-1701 | No mask or map in any fogged response | `apps/worker/test/fog.test.ts` (fog: rules; fog: the board) |
+| SC-1702 | No position, hit, score or rank in thick fog | `apps/worker/test/fog.test.ts` (byte-identical responses for two fleets); `packages/game-engine/test/fog.test.ts` (200 seeds per mode) |
+| SC-1703 | Identical final results with and without fog | `packages/game-engine/test/fog.test.ts` (fog never changes a result); `apps/worker/test/fog.test.ts` (final responses equal the month without fog) |
+| SC-1704 | Existing tests pass unchanged for months without fog | The full suite (`npm test`, `npm run test:e2e`) |
+| SC-1705 | Fogged board and clearing pass accessibility checks | `tests/e2e/fog.spec.ts` (accessibility scans; reduced motion); `apps/web/src/contrast.test.ts` (fog contrast) |
+| SC-1706 | Strength and clearing date readable at once | `apps/web/src/web.test.tsx` (says what is hidden and when it clears); `tests/e2e/fog.spec.ts` (status line) |
+
 ## 016 Battle certificates
 
 Spec: [specs/016-battle-certificates/spec.md](../specs/016-battle-certificates/spec.md). Decision:

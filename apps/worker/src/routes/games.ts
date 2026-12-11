@@ -22,6 +22,7 @@ import type { RequestContext, Router } from '../http/router.js';
 import {
   currentGameRow,
   ensureGame,
+  fogMode,
   getGame,
   isOpenForImports,
   listGames,
@@ -37,6 +38,7 @@ import {
 import { loadClubLogo, loadSettings } from '../services/settings.js';
 import { getSquareActivity } from '../services/activity.js';
 import { loadSummary } from '../services/summary.js';
+import { fogLeaderboard } from '../services/fog.js';
 
 const PUBLIC_CACHE = 'public, max-age=30';
 
@@ -78,6 +80,7 @@ interface ResultRow {
   hits: number;
   machines_destroyed: number;
   consumed_qsos: number;
+  on_board_contacts: number;
   qsos_to_final_score: number | null;
   last_scoring_at: number | null;
   achievements_json: string;
@@ -85,18 +88,31 @@ interface ResultRow {
   display_callsign: string | null;
 }
 
+/**
+ * A standings entry with every result present: what the Worker works with. Thick fog (spec 017)
+ * withholds results only when the leaderboard is sent (`fogLeaderboard`).
+ */
+export interface StandingsEntry extends LeaderboardEntry {
+  playerId: number;
+  rank: number;
+  score: number;
+  uniqueShots: number;
+  hits: number;
+  machinesDestroyed: number;
+}
+
 /** Live or final leaderboard entries for a game (C-7: only active players with eligible QSOs). */
-export async function leaderboardEntries(db: D1Database, g: GameRow): Promise<(LeaderboardEntry & { playerId: number })[]> {
+export async function leaderboardEntries(db: D1Database, g: GameRow): Promise<StandingsEntry[]> {
   const { results } = await db
     .prepare(
-      `SELECT r.player_id, p.callsign, p.status, r.score, r.unique_shots, r.hits, r.machines_destroyed, r.consumed_qsos,
+      `SELECT r.player_id, p.callsign, p.status, r.score, r.unique_shots, r.hits, r.machines_destroyed, r.consumed_qsos, r.on_board_contacts,
               r.qsos_to_final_score, r.last_scoring_at, r.achievements_json, r.final_rank, r.display_callsign
          FROM game_results r JOIN players p ON p.id = r.player_id
         WHERE r.game_id = ?1 AND r.eligible_qsos > 0`,
     )
     .bind(g.id)
     .all<ResultRow>();
-  const toEntry = (r: ResultRow, rank: number, callsign: string): LeaderboardEntry & { playerId: number } => ({
+  const toEntry = (r: ResultRow, rank: number, callsign: string): StandingsEntry => ({
     playerId: r.player_id,
     rank,
     callsign,
@@ -105,6 +121,7 @@ export async function leaderboardEntries(db: D1Database, g: GameRow): Promise<(L
     hits: r.hits,
     machinesDestroyed: r.machines_destroyed,
     consumedQsos: r.consumed_qsos,
+    shotsFired: r.on_board_contacts,
     qsosToFinalScore: r.qsos_to_final_score,
     lastScoringAt: r.last_scoring_at === null ? null : isoUtc(r.last_scoring_at),
     achievements: JSON.parse(r.achievements_json) as Achievement[],
@@ -246,11 +263,16 @@ export function registerGameRoutes(router: Router): void {
   router.get('/games/:id/leaderboard', async (c) => {
     const cache = await leaderboardCache(c);
     const g = await resolveGame(c, c.params.id!);
-    const entries = (await leaderboardEntries(c.env.DB, g)).map(({ playerId: _p, ...e }) => e);
+    const fog = fogMode(g, JSON.parse(g.rules_json) as GameRules);
+    const entries = fogLeaderboard(
+      (await leaderboardEntries(c.env.DB, g)).map(({ playerId: _p, ...e }) => e),
+      fog,
+    );
     const body: LeaderboardResponse = {
       game: { ...toSummary(g, c.now), playerCount: entries.length },
       provisional: g.finalised_at === null,
       entries,
+      fogged: fog === 'thick',
       generatedAt: isoUtc(c.now),
       boardsAvailable: boardsAvailable(g),
     };

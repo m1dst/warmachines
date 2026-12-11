@@ -104,7 +104,7 @@ describe('certificates: GET /games/:id/certificates/:callsign', () => {
         consumedQsos: e.consumedQsos,
         qsosToFinalScore: e.qsosToFinalScore,
         achievements: e.achievements,
-        medal: (['gold', 'silver', 'bronze'] as const)[e.rank - 1],
+        medal: (['gold', 'silver', 'bronze'] as const)[e.rank! - 1],
         victory: e.rank === 1,
         path: `/certificates/2026-11/${e.callsign}`,
       });

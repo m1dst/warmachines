@@ -1,4 +1,5 @@
 import { useApp } from '../lib/app-state.js';
+import { boardFog } from '../lib/rules.js';
 import { Link } from '../lib/router.js';
 import { Board, emptyCells } from '../components/Board.js';
 import { Emblem, MachineIcon } from '../components/Art.js';
@@ -57,6 +58,7 @@ export function Welcome() {
               cells={emptyCells(rules)}
               caption="The battlefield"
               compact
+              fog={currentGame ? boardFog(currentGame) : null}
               activity={!!config?.activityEnabled}
               live={!!config?.liveActivityEnabled}
             />

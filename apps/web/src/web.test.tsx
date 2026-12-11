@@ -1,17 +1,18 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { GameDetail } from '@war-machines/shared';
+import type { GameDetail, LeaderboardResponse } from '@war-machines/shared';
 import { gameMonthWindow } from '@war-machines/shared';
 import { DEFAULT_RULES } from '@war-machines/game-engine';
 import { Board, Legend, emptyCells } from './components/Board.js';
-import { buildPreview, type ParsedFile } from './features/upload/importer.js';
+import { buildPreview, uploadResultText, type ParsedFile } from './features/upload/importer.js';
 import { RulesChangedNotice, RulesSummary, describeRulesChange } from './components/Rules.js';
 import { SquareActivityPanel } from './components/Activity.js';
 import { forgetKey, isRemembered, loadRememberedKey, rememberKey } from './lib/remembered-key.js';
 import { InfoTip } from './components/InfoTip.js';
 import { OPTION_FOR_RULE, OPTION_NAMES, optionAnchor } from './pages/Options.js';
 import { CeaseFire, MomentFrame, Stamp, VerifyMoment } from './components/Moments.js';
-import { countdown, notableOptions, useNow } from './lib/moments.js';
+import { ammo, ammoMessage, countdown, notableOptions, useNow } from './lib/moments.js';
+import { LeaderboardTable } from './pages/Game.js';
 
 afterEach(cleanup);
 
@@ -82,6 +83,7 @@ const game = (id: string): GameDetail => ({
   rulesHash: 'x',
   engineVersion: '1.0.0',
   rulesChanges: [],
+  fog: null,
   fleetCommitment: 'c',
   committedAt: `${id}-01T00:00:00Z`,
 });
@@ -108,6 +110,164 @@ describe('Board', () => {
   });
 });
 
+describe('fog board (spec 017)', () => {
+  const fogged = { ...DEFAULT_RULES, fog: 'fog' as const, mask: null };
+  const clearsAt = '2026-12-03T23:59:00Z';
+
+  it('without a mask no square is blocked, so the live heatmap listens to every square', () => {
+    const cells = emptyCells(fogged);
+    expect(cells).toHaveLength(100);
+    expect(cells.every((c) => !c.blocked)).toBe(true);
+  });
+
+  it('a fogged board loads no map, shows no blocked squares and says what is hidden', async () => {
+    const plain = render(<Board rules={DEFAULT_RULES} cells={emptyCells(DEFAULT_RULES)} caption="Clear" />);
+    expect(await plain.findByText('Map layer')).toBeTruthy();
+    cleanup();
+
+    const cells = emptyCells(fogged);
+    cells[0] = { ...cells[0]!, state: 'miss', shotBy: 'DL1AA', shotAt: '2026-11-02T12:00:00Z' };
+    const { container } = render(<Board rules={fogged} cells={cells} caption="Foggy" fog={{ mode: 'fog', clearsAt }} />);
+    await act(async () => {});
+    expect(screen.queryByText('Map layer')).toBeNull();
+    expect(container.querySelector('.map-land')).toBeNull();
+    expect(container.querySelector('.cell--blocked')).toBeNull();
+    expect(container.querySelector('.board--fog')).not.toBeNull();
+    const layers = [...container.querySelectorAll('.fog')];
+    expect(layers).toHaveLength(2);
+    expect(layers.every((l) => l.getAttribute('aria-hidden') === 'true')).toBe(true);
+    expect(screen.getByText('Fog: the map and the deployable squares are hidden until the results are final on 3 Dec.')).toBeTruthy();
+    expect(screen.queryByText(/machines cannot deploy here/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^A1, square JO12: Miss/ }));
+    expect(screen.queryByText('Deployment')).toBeNull();
+  });
+
+  it('the fogged legend has no blocked squares', () => {
+    render(<Legend fog="fog" />);
+    expect(screen.queryByText('Blocked (sea)')).toBeNull();
+    cleanup();
+    render(<Legend />);
+    expect(screen.getByText('Blocked (sea)')).toBeTruthy();
+  });
+});
+
+describe('thick fog (spec 017, US2)', () => {
+  const thick = { ...DEFAULT_RULES, fog: 'thick' as const, mask: null };
+  const clearsAt = '2026-12-03T23:59:00Z';
+
+  it('fired squares have their own symbol and name, and the legend explains them', () => {
+    const cells = emptyCells(thick);
+    cells[21] = { ...cells[21]!, state: 'fired', shotBy: 'DL1AA', shotAt: '2026-11-02T12:00:00Z' };
+    const { container } = render(<Board rules={thick} cells={cells} caption="Thick" fog={{ mode: 'thick', clearsAt }} />);
+    expect(screen.getByRole('button', { name: /^B3, square JO20: Fired, shot by contact with DL1AA/ })).toBeTruthy();
+    expect(container.querySelector('.cell--fired .sym--fired')).not.toBeNull();
+    expect(container.querySelectorAll('.fog')).toHaveLength(3);
+    expect(container.querySelector('.board--thick-fog')).not.toBeNull();
+    expect(screen.getByText('Thick fog: the map, the deployable squares and all results are hidden until the results are final on 3 Dec.')).toBeTruthy();
+    cleanup();
+    render(<Legend fog="thick" />);
+    expect(screen.getByText('Fired - result hidden until the fog clears')).toBeTruthy();
+    expect(screen.queryByText('Hit')).toBeNull();
+    expect(screen.queryByText('Miss')).toBeNull();
+    expect(screen.queryByText('Destroyed machine')).toBeNull();
+  });
+
+  it('the out-of-ammunition message names no score in thick fog', () => {
+    expect(ammoMessage(ammo(250, 250, null), null)).toBe(
+      'Your 250 contacts are used up. Your board is locked in; the fog hides how you did until the results are final.',
+    );
+  });
+
+  it('the fogged leaderboard lists callsigns and shots fired, with no rank or score', () => {
+    const lb: LeaderboardResponse = {
+      game: game('2026-11'),
+      provisional: true,
+      fogged: true,
+      generatedAt: '2026-11-15T12:00:00Z',
+      boardsAvailable: false,
+      entries: [
+        {
+          rank: null,
+          callsign: 'G4AAA',
+          score: null,
+          uniqueShots: null,
+          hits: null,
+          machinesDestroyed: null,
+          consumedQsos: 12,
+          shotsFired: 9,
+          qsosToFinalScore: null,
+          lastScoringAt: null,
+          achievements: [],
+        },
+      ],
+    };
+    render(<LeaderboardTable lb={lb} fogClearsAt={clearsAt} />);
+    const headers = screen.getAllByRole('columnheader').map((h) => h.firstChild?.textContent);
+    expect(headers).toEqual(['Callsign', 'Shots fired', 'Contacts used']);
+    expect(screen.getByText('Thick fog: scores and ranks are hidden until the results are final on 3 Dec.')).toBeTruthy();
+    expect(screen.getByRole('rowheader').textContent).toBe('G4AAA');
+    expect(screen.getAllByRole('cell').map((c) => c.textContent)).toEqual(['9', '12']);
+  });
+
+  it('the upload result says shots were fired into the fog', () => {
+    expect(
+      uploadResultText({ gameId: '2026-11', score: null, hits: null, machinesDestroyed: null, uniqueShots: null, consumedQsos: 12, onBoardContacts: 9 }),
+    ).toBe('2026-11: 9 shots fired into the fog. Results are revealed when the month is finalised.');
+    expect(uploadResultText({ gameId: '2026-11', score: 7, hits: 2, machinesDestroyed: 1, uniqueShots: 5, consumedQsos: 12, onBoardContacts: 9 })).toBe(
+      '2026-11: 7 points · 2 hits · 1 destroyed · 5 squares · 12 QSOs used',
+    );
+  });
+});
+
+describe('fog clearing (spec 017, US3)', () => {
+  const cleared = { ...DEFAULT_RULES, fog: 'thick' as const };
+  const motion = (reduce: boolean) =>
+    Object.defineProperty(globalThis, 'matchMedia', {
+      configurable: true,
+      value: (q: string) => ({ matches: reduce && q.includes('reduce'), media: q, addEventListener: () => undefined, removeEventListener: () => undefined }),
+    });
+  // Node's own experimental localStorage hides jsdom's here, so provide a simple in-memory one.
+  const original = Object.getOwnPropertyDescriptor(window, 'localStorage');
+  beforeEach(() => {
+    const data = new Map<string, string>();
+    const mem = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, String(v)), clear: () => data.clear() };
+    Object.defineProperty(window, 'localStorage', { value: mem, configurable: true });
+  });
+  afterEach(() => {
+    delete (globalThis as { matchMedia?: unknown }).matchMedia;
+    if (original) Object.defineProperty(window, 'localStorage', original);
+    else delete (window as { localStorage?: unknown }).localStorage;
+  });
+
+  it('the fog lifts once per browser, then the replay starts after it', () => {
+    motion(false);
+    const cells = emptyCells(cleared);
+    const fresh = new Map([[21, { kind: 'hit' as const, delay: 300 }]]);
+    const first = render(<Board rules={cleared} cells={cells} caption="Cleared" fresh={fresh} fogLift={{ mode: 'thick', gameId: '2026-11' }} />);
+    expect(first.container.querySelector('.board--fog-clearing')).not.toBeNull();
+    expect(first.container.querySelectorAll('.fog')).toHaveLength(3);
+    expect(screen.getByText('The fog has cleared. Here is what really happened.')).toBeTruthy();
+    expect((first.container.querySelector('.cell--fresh') as HTMLElement).style.getPropertyValue('--fresh-delay')).toBe('1800ms');
+    expect(localStorage.getItem('wm.fogCleared.2026-11')).toBe('1');
+    cleanup();
+    const again = render(<Board rules={cleared} cells={cells} caption="Cleared" fresh={fresh} fogLift={{ mode: 'thick', gameId: '2026-11' }} />);
+    expect(again.container.querySelector('.board--fog-clearing')).toBeNull();
+    expect(again.container.querySelector('.fog')).toBeNull();
+    expect(screen.queryByText(/The fog has cleared/)).toBeNull();
+    expect((again.container.querySelector('.cell--fresh') as HTMLElement).style.getPropertyValue('--fresh-delay')).toBe('300ms');
+  });
+
+  it('with reduced motion there is no lift, only the line', () => {
+    motion(true);
+    const { container } = render(
+      <Board rules={{ ...DEFAULT_RULES, fog: 'fog' }} cells={emptyCells(DEFAULT_RULES)} caption="Cleared" fogLift={{ mode: 'fog', gameId: '2026-10' }} />,
+    );
+    expect(container.querySelector('.board--fog-clearing')).toBeNull();
+    expect(container.querySelector('.fog')).toBeNull();
+    expect(screen.getByText('The fog has cleared. Here is what you hit.')).toBeTruthy();
+  });
+});
+
 describe('what counts', () => {
   it('summarises a month from its own rules', () => {
     render(<RulesSummary game={{ ...game('2026-12'), name: 'December 2026', rules: { ...DEFAULT_RULES, modes: ['FT8', 'FT4'] } }} />);
@@ -115,6 +275,23 @@ describe('what counts', () => {
     expect(box.textContent).toContain('FT8 and FT4 only');
     expect(box.textContent).toContain('Your earliest 250 QSOs');
     expect(box.textContent).toContain('use no allowance');
+  });
+
+  it('shows the fog while it is in force and says it was there once cleared (spec 017)', () => {
+    const fogged = { ...DEFAULT_RULES, fog: 'thick' as const, mask: null };
+    render(<RulesSummary game={{ ...game('2026-12'), name: 'December 2026', rules: fogged }} />);
+    expect(screen.getByRole('region').textContent).toContain(
+      'Thick fog: the map, the deployable squares and all results are hidden until the results are final',
+    );
+    cleanup();
+    render(<RulesSummary game={{ ...game('2026-12'), name: 'December 2026', rules: { ...DEFAULT_RULES, fog: 'fog' as const, mask: null } }} />);
+    expect(screen.getByRole('region').textContent).toContain('Fog: the map and the deployable squares are hidden until the results are final');
+    cleanup();
+    render(<RulesSummary game={{ ...game('2026-11'), name: 'November 2026', state: 'completed', rules: { ...DEFAULT_RULES, fog: 'thick' as const } }} />);
+    expect(screen.getByRole('region').textContent).toContain('This month was played in thick fog');
+    cleanup();
+    render(<RulesSummary game={{ ...game('2026-12'), name: 'December 2026', rules: DEFAULT_RULES }} />);
+    expect(screen.getByRole('region').textContent).not.toMatch(/fog/i);
   });
 
   it("counts a replacement game's allowance from its own start", () => {
@@ -340,6 +517,7 @@ describe('Game options page', () => {
       if (row !== null) expect(OPTION_NAMES, `rules field "${field}"`).toContain(row);
     }
     for (const field of Object.keys(DEFAULT_RULES)) expect(OPTION_FOR_RULE).toHaveProperty(field);
+    expect(OPTION_FOR_RULE.fog).toBe('Fog');
   });
 
   it('shows damage and armour in the board legend', () => {
@@ -481,5 +659,8 @@ describe('next battle links', () => {
     expect(everything.length).toBeGreaterThan(5);
     for (const o of everything) expect(anchors.has(o.anchor), o.anchor).toBe(true);
     expect(notableOptions({ ...DEFAULT_RULES, hitMode: 'shared' })[0]!.anchor).toBe('option-hits');
+    expect(notableOptions({ ...DEFAULT_RULES, fog: 'thick' })).toEqual([{ name: 'thick fog', anchor: 'option-fog' }]);
+    expect(notableOptions({ ...DEFAULT_RULES, fog: 'fog' })).toEqual([{ name: 'fog', anchor: 'option-fog' }]);
+    expect(anchors.has('option-fog')).toBe(true);
   });
 });

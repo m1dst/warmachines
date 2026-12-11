@@ -1,4 +1,4 @@
-import type { BestContact, DestroyedMachine, MyCertificatesResponse, MyQsosResponse, PlayerGameState } from '@war-machines/shared';
+import type { BestContact, DestroyedMachine, GameRules, MyCertificatesResponse, MyQsosResponse, PlayerGameState } from '@war-machines/shared';
 import { certificatePath, gameDisplayName, isGameId, isoUtc, medalFor } from '@war-machines/shared';
 import { cellSquare, isMonthWide, playerBoard, type FleetMachine, type PlayerResult } from '@war-machines/game-engine';
 import { LIMITS, assertSameOrigin, auditStatement, consumeLimit } from '../auth/guards.js';
@@ -6,9 +6,10 @@ import { requirePrincipal } from '../auth/session.js';
 import { ApiError } from '../http/errors.js';
 import { json } from '../http/response.js';
 import type { RequestContext, Router } from '../http/router.js';
-import { currentGameRow, ensureGame, getGame, maybeFinalise, loadRulesChanges, toDetail, type GameRow } from '../services/games.js';
+import { currentGameRow, ensureGame, fogMode, getGame, maybeFinalise, loadRulesChanges, toDetail, type GameRow } from '../services/games.js';
 import { playerView, recomputeGame, scoringContext, upsertResultStatement } from '../services/results.js';
 import { leaderboardEntries } from './games.js';
+import { fogPlayerState } from '../services/fog.js';
 
 async function gameFor(c: RequestContext, id: string): Promise<GameRow> {
   if (!isGameId(id)) throw new ApiError('VALIDATION_FAILED', 'Game id must look like YYYY-MM or YYYY-MMb');
@@ -92,7 +93,8 @@ async function myGame(c: RequestContext): Promise<Response> {
     lastUploadAt: lastUpload?.at ? isoUtc(lastUpload.at) : null,
     fleetDestroyedAt,
   };
-  return json(body);
+  // Fog (spec 017): no square says whether machines may be placed there; thick fog, no result either.
+  return json(fogPlayerState(body, result, sc.rules, fogMode(g, sc.rules)));
 }
 
 /**
@@ -135,7 +137,8 @@ async function rebuild(c: RequestContext): Promise<Response> {
   }
   if (isMonthWide(sc.rules)) await recomputeGame(c.env.DB, g, c.now, sc);
   else await upsertResultStatement(c.env.DB, g.id, p.playerId, result, c.now).run();
-  return json({ gameId: g.id, rebuilt: true, verified: true, score: result.score });
+  // Thick fog (spec 017): the rebuild runs, but the score stays hidden until the month is final.
+  return json({ gameId: g.id, rebuilt: true, verified: true, score: fogMode(g, sc.rules) === 'thick' ? null : result.score });
 }
 
 async function myQsos(c: RequestContext): Promise<Response> {
@@ -195,18 +198,25 @@ async function exportData(c: RequestContext): Promise<Response> {
       .bind(p.playerId),
     db
       .prepare(
-        'SELECT game_id, score, hits, machines_destroyed, unique_shots, consumed_qsos, final_rank FROM game_results WHERE player_id = ?1 ORDER BY game_id',
+        'SELECT r.game_id, r.score, r.hits, r.machines_destroyed, r.unique_shots, r.consumed_qsos, r.final_rank, g.rules_json, g.finalised_at FROM game_results r JOIN games g ON g.id = r.game_id WHERE r.player_id = ?1 ORDER BY r.game_id',
       )
       .bind(p.playerId),
   ]);
+  // Thick fog (spec 017): results of a month still in thick fog stay out until its fog clears.
+  type ResultExportRow = Record<string, unknown> & { rules_json: string; finalised_at: number | null };
+  const resultRows = ((results?.results ?? []) as ResultExportRow[])
+    .filter((r) => fogMode(r, JSON.parse(r.rules_json) as GameRules) !== 'thick')
+    .map(({ rules_json: _r, finalised_at: _f, ...row }) => row);
   const body = {
     exportedAt: isoUtc(c.now),
-    note: 'Personal data held by this War Machines installation. Credentials and sessions are stored only as one-way hashes and are not included.',
+    note:
+      'Personal data held by this War Machines installation. Credentials and sessions are stored only as one-way hashes and are not included.' +
+      ' Results of months in thick fog are included once their fog clears.',
     player: player?.results[0] ?? null,
     aliases: aliases?.results ?? [],
     qsos: qsos?.results ?? [],
     imports: imports?.results ?? [],
-    results: results?.results ?? [],
+    results: resultRows,
   };
   return json(body, { headers: { 'Content-Disposition': `attachment; filename="war-machines-${p.callsign}-export.json"` } });
 }

@@ -54,6 +54,11 @@
   --c-land: #353b2c;
   --c-land-line: #687250;
   --c-lake: #1c2c35;
+  /* Fog (spec 017): gunmetal mist. Each layer peaks at this alpha; fog has two layers, thick fog
+     three and a higher alpha. contrast.test.ts checks every symbol against the layers stacked. */
+  --c-fog-rgb: 96, 104, 112;
+  --c-fog-a: 0.3;
+  --c-fog-thick-a: 0.36;
   /* Camouflage: an original, seamless 240px woodland tile in gunmetal, olive-grey, field drab and
      black (shapes repeat across the tile edges).
      Always drawn under a veil (page: strong, top bar: light) so text contrast holds. */
@@ -753,6 +758,78 @@ input[aria-invalid='true'] {
   font: 0.22px var(--font-body);
   pointer-events: none;
 }
+/* ---- Fog (spec 017, research R8). Layers sit over the sea and under the cells, so symbols and
+   locators keep their contrast; labels outside the grid are never covered. Motion is transform
+   only (no layout or paint per frame), slow, and off with reduced motion. ---- */
+.board__fog-status {
+  margin: 0 0 0.5rem;
+  font-size: 0.9rem;
+  color: var(--c-text);
+}
+.fog {
+  --fog-a: var(--c-fog-a);
+  position: absolute;
+  inset: -25%;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 34% 22% at 22% 30%, rgba(var(--c-fog-rgb), var(--fog-a)), transparent 70%),
+    radial-gradient(ellipse 30% 26% at 68% 22%, rgba(var(--c-fog-rgb), var(--fog-a)), transparent 70%),
+    radial-gradient(ellipse 40% 24% at 45% 62%, rgba(var(--c-fog-rgb), var(--fog-a)), transparent 70%),
+    radial-gradient(ellipse 28% 30% at 82% 78%, rgba(var(--c-fog-rgb), var(--fog-a)), transparent 70%),
+    radial-gradient(ellipse 30% 20% at 14% 82%, rgba(var(--c-fog-rgb), var(--fog-a)), transparent 70%);
+  will-change: transform;
+}
+.fog--a {
+  animation: fog-drift-a 70s linear infinite alternate;
+}
+.fog--b {
+  animation: fog-drift-b 90s linear infinite alternate;
+  transform: scale(1.15) rotate(180deg);
+}
+.fog--c {
+  animation: fog-drift-a 120s linear infinite alternate-reverse;
+  transform: scale(1.3);
+}
+.board--thick-fog .fog {
+  --fog-a: var(--c-fog-thick-a);
+}
+@keyframes fog-drift-a {
+  from {
+    transform: translate3d(-8%, -3%, 0);
+  }
+  to {
+    transform: translate3d(8%, 3%, 0);
+  }
+}
+@keyframes fog-drift-b {
+  from {
+    transform: translate3d(7%, 4%, 0) scale(1.15) rotate(180deg);
+  }
+  to {
+    transform: translate3d(-7%, -4%, 0) scale(1.15) rotate(180deg);
+  }
+}
+/* The fog clears (spec 017): on the first look after finalisation the layers lift outwards and fade,
+   in FOG_LIFT_MS (Board.tsx); the board's replay is delayed by the same time. */
+.board--fog-clearing .fog {
+  animation: fog-lift 1.5s ease-in forwards;
+}
+@keyframes fog-lift {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+}
+/* Reduced motion: a still veil, no drift. */
+@media (prefers-reduced-motion: reduce) {
+  .fog {
+    animation: none;
+  }
+}
 .board__grid {
   position: absolute;
   inset: 0;
@@ -793,6 +870,24 @@ input[aria-invalid='true'] {
 .cell--hit {
   background-color: rgba(242, 177, 52, 0.35);
   color: var(--c-amber);
+}
+/* Thick fog (spec 017): a fired square whose result is hidden. Neutral, so it suggests neither. */
+.cell--fired {
+  background-color: rgba(30, 60, 80, 0.4);
+  color: #b8dcef;
+}
+.sym--fired {
+  width: 60%;
+  height: 60%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+}
+.counter__fogged,
+.scorecard__value--fogged {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--c-muted);
 }
 /* Armoured months: a machine square hit but not yet knocked out. Paler than a full hit, with diagonal
    bands so it reads as "partly done" without relying on colour; the badge gives the count. */

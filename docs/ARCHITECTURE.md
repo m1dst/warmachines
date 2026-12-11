@@ -131,6 +131,7 @@ Optional fields added later (absent means the original behaviour, so older snaps
 | `armour` | 1.4.0 | hits each machine square needs, 1–5 (default 1, ADR-0021) |
 | `hideFleet` | 1.4.0 | the fleet's make-up stays secret until the month is finalised (ADR-0021) |
 | `uploadWithinHours` | 1.5.0 | contacts count only if uploaded within this many hours of the QSO (ADR-0022) |
+| `fog` | 1.6.0 | `"fog"`: the mask and map are hidden until the month is finalised; `"thick"`: the results too (ADR-0027) |
 
 ### 3.4 QSO eligibility (consumes allowance)
 
@@ -172,6 +173,16 @@ ADR-0018).
 * **Hidden fleet** (`hideFleet`): until finalisation, public rules carry an empty `fleet`,
   `rulesHash` is sent as null (it could be used to test guesses of the fleet), and boards list only
   destroyed machines. The fleet commitment still binds the fleet.
+* **Fogged views** (`fog`, ADR-0027): nothing in the engine's results changes. While a month is
+  fogged (`fogMode` in `services/games.ts`: `rules.fog` until `finalised_at` is set) the Worker
+  fogs its output only, with the pure functions in `game-engine/src/fog.ts`, applied in
+  `services/fog.ts`. Public rules carry `mask: null`, `rulesHash` is null and every cell has
+  `blocked: false` (`/games/current`, `/games/:id`, `/games/:id/rules`, `/me/games/:id`); the web
+  does not load the map. Thick fog also turns the player's shot squares into `fired`, sends the
+  six hit-dependent counters as null (`/me/games/:id`, `/me/games/:id/rebuild`), reduces the
+  leaderboard to callsign, shots fired (`on_board_contacts`) and contacts used with `fogged: true`,
+  and leaves the month out of `/me/export`. Standings, certificates and finalisation use the true
+  numbers.
 * Results: score, hits, machinesDestroyed, uniqueShots, consumed, eligibleTotal, remaining,
   counters, `qsosToFinalScore` (1-based index of the last score-changing consumed QSO),
   `lastScoringAt`, achievements (`first_destroyed`, `three_destroyed`, `fleet_destroyed`).

@@ -5,12 +5,13 @@
  */
 import { computeFleetCommitment, generateFleet } from '@war-machines/game-engine';
 import type { FleetRevealResponse, GameDetail } from '@war-machines/shared';
+import { withMask } from './rules.js';
 
 export type FleetCheckResult = { ok: true } | { ok: false; reason: string };
 
 export async function checkFleet(game: Pick<GameDetail, 'rules' | 'fleetCommitment'>, fleet: FleetRevealResponse): Promise<FleetCheckResult> {
   try {
-    const regenerated = generateFleet(fleet.seed, game.rules);
+    const regenerated = generateFleet(fleet.seed, withMask(game.rules));
     const same = JSON.stringify(regenerated.map((m) => m.cells)) === JSON.stringify(fleet.machines.map((m) => m.cells));
     if (!same) return { ok: false, reason: 'the fleet rebuilt from the revealed seed is not the fleet that was published.' };
     if ((await computeFleetCommitment(fleet.seed, regenerated)) !== game.fleetCommitment)

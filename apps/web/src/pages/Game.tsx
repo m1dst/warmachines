@@ -12,6 +12,7 @@ import type {
 import { certificatePath, nextMonthGameId } from '@war-machines/shared';
 import { revealedBoard } from '@war-machines/game-engine';
 import { checkFleet } from '../lib/fleet-check.js';
+import { boardFog, boardFogLift, withMask } from '../lib/rules.js';
 import { ApiClientError, errorText, get } from '../lib/api.js';
 import { useApp } from '../lib/app-state.js';
 import { ACHIEVEMENT_LABELS, plural, utc } from '../lib/format.js';
@@ -29,6 +30,7 @@ import {
   boardMoments,
   countdown,
   debrief,
+  dayMonth,
   fleetDestroyedMessage,
   historyMoments,
   honourRoll,
@@ -123,7 +125,11 @@ export function UploadPage() {
   );
 }
 
-function Counter({ label, value, hint, info }: { label: string; value: number | string; hint?: string; info?: ReactNode }) {
+/** Shown in place of a number thick fog withholds (spec 017). */
+export const HIDDEN_IN_FOG = 'Hidden in the fog';
+
+/** `value` null: withheld by thick fog. */
+function Counter({ label, value, hint, info }: { label: string; value: number | string | null; hint?: string; info?: ReactNode }) {
   return (
     <div className="counter">
       <dt>
@@ -131,7 +137,7 @@ function Counter({ label, value, hint, info }: { label: string; value: number | 
         {info ? <InfoTip label={label}>{info}</InfoTip> : null}
       </dt>
       <dd>
-        {value}
+        {value === null ? <span className="counter__fogged">{HIDDEN_IN_FOG}</span> : value}
         {hint ? <span className="counter__hint">{hint}</span> : null}
       </dd>
     </div>
@@ -229,6 +235,8 @@ export function MyBoard() {
               rules={data.game.rules}
               cells={data.cells}
               caption={`${principal.callsign} · ${data.game.name}`}
+              fog={boardFog(data.game)}
+              fogLift={boardFogLift(data.game)}
               activity={!!config?.activityEnabled && data.game.id === config.currentGameId}
               live={!!config?.liveActivityEnabled && data.game.id === config.currentGameId}
               fresh={activeFresh?.cells}
@@ -265,21 +273,28 @@ export function MyBoard() {
                 <HonourRollCard roll={honourRoll(data, principal.callsign)} />
               </MomentFrame>
             ) : null}
-            <Legend shared={data.game.rules.hitMode === 'shared' || data.game.rules.hitMode === 'team'} armour={data.game.rules.armour} />
+            <Legend shared={data.game.rules.hitMode === 'shared' || data.game.rules.hitMode === 'team'} armour={data.game.rules.armour} fog={data.game.fog} />
             <RulesSummary game={data.game} />
             {data.game.id === config?.currentGameId ? <NextMonthRules current={data.game} /> : null}
           </div>
           <aside className="boardpage__side" aria-label="Progress">
             <div className="scorecard infotip-host">
               <p className="scorecard__score">
-                <span className="scorecard__value">{data.counters.score}</span> points
+                {data.counters.score === null ? (
+                  <span className="scorecard__value scorecard__value--fogged">{HIDDEN_IN_FOG}</span>
+                ) : (
+                  <>
+                    <span className="scorecard__value">{data.counters.score}</span> points
+                  </>
+                )}
                 <InfoTip label="points">
                   {plural(data.game.rules.scoring.hitPoints, 'point')} for each hit, plus {data.game.rules.scoring.destroyBonus} for each machine you destroy.
+                  {data.game.fog === 'thick' ? ' This month is in thick fog: your points, hits and rank are revealed when the results are final.' : ''}
                   Your rank is your place among all players this month; scores can still change until the month is finalised.
                 </InfoTip>
               </p>
               <p className="muted">
-                {data.rank ? `Rank ${data.rank}` : 'Not ranked yet'} ·{' '}
+                {data.rank ? `Rank ${data.rank}` : data.game.fog === 'thick' ? `Rank: ${HIDDEN_IN_FOG.toLowerCase()}` : 'Not ranked yet'} ·{' '}
                 {data.game.state === 'completed' ? 'final' : data.game.state === 'closed' ? 'grace period' : 'in progress'}
               </p>
               {ammoNow ? (
@@ -385,6 +400,7 @@ export function MyBoard() {
                 month is finalised.
               </InfoTip>
             </h2>
+            {data.game.fog === 'thick' ? <p className="small muted">Which machines you hit is revealed when the fog clears.</p> : null}
             {fleetHidden ? (
               <p className="small muted">
                 {data.fleetStatus.length
@@ -465,8 +481,46 @@ export function playerBoardPath(gameId: string, callsign: string): string {
   return `/history/${gameId}/${encodeURIComponent(callsign)}`;
 }
 
-function LeaderboardTable({ lb, scoring }: { lb: LeaderboardResponse; scoring?: GameRules['scoring'] }) {
+/**
+ * Thick fog (spec 017): callsigns, shots fired and contacts used only, with no rank or score,
+ * until the results are final. Sorted by callsign by the server.
+ */
+function FoggedLeaderboardTable({ lb, clearsAt }: { lb: LeaderboardResponse; clearsAt: string }) {
+  return (
+    <div className="tablewrap" tabIndex={0} role="region" aria-label={`Leaderboard table for ${lb.game.name}`}>
+      <p className="small">Thick fog: scores and ranks are hidden until the results are final on {dayMonth(clearsAt)}.</p>
+      <table className="table table--leaderboard">
+        <caption className="visually-hidden">Players in {lb.game.name}, in thick fog</caption>
+        <thead>
+          <tr>
+            <ColumnHeader label="Callsign" />
+            <ColumnHeader label="Shots fired" num info="Contacts that landed on the board. Whether they hit is hidden until the fog clears." />
+            <ColumnHeader
+              label="Contacts used"
+              num
+              info="Contacts used so far: the operator's earliest counting contacts of the month, up to the month's allowance."
+            />
+          </tr>
+        </thead>
+        <tbody>
+          {lb.entries.map((e) => (
+            <tr key={e.callsign}>
+              <th scope="row" className="mono">
+                {e.callsign}
+              </th>
+              <td className="num">{e.shotsFired}</td>
+              <td className="num">{e.consumedQsos}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export function LeaderboardTable({ lb, scoring, fogClearsAt }: { lb: LeaderboardResponse; scoring?: GameRules['scoring']; fogClearsAt?: string }) {
   if (lb.entries.length === 0) return <p className="muted">No scores yet for {lb.game.name}. Be the first to upload!</p>;
+  if (lb.fogged) return <FoggedLeaderboardTable lb={lb} clearsAt={fogClearsAt ?? lb.game.submissionClosesAt} />;
   return (
     <div className="tablewrap" tabIndex={0} role="region" aria-label={`Leaderboard table for ${lb.game.name}`}>
       <table className="table table--leaderboard">
@@ -749,6 +803,7 @@ export function HistoryGame({ id }: { id: string }) {
             rules={g.rules}
             cells={mine.cells}
             caption={`${mine.game.name} - your board and the fleet you did not destroy`}
+            fogLift={boardFogLift(g)}
             outlines={shown('reveal') ? reveal.outlines : undefined}
             outlinesRun={seq.run('reveal')}
             outlinesPlay={revealPhase === 'playing'}
@@ -778,10 +833,10 @@ export function HistoryGame({ id }: { id: string }) {
           ) : null}
         </>
       ) : fleet ? (
-        <Board rules={g.rules} cells={revealedBoard(fleet.machines, g.rules)} caption={`${g.name} - revealed fleet`} />
+        <Board rules={g.rules} cells={revealedBoard(fleet.machines, withMask(g.rules))} caption={`${g.name} - revealed fleet`} />
       ) : (
         <>
-          {mine ? <Board rules={g.rules} cells={mine.cells} caption={`${mine.game.name} - your board`} /> : null}
+          {mine ? <Board rules={g.rules} cells={mine.cells} caption={`${mine.game.name} - your board`} fog={boardFog(g)} fogLift={boardFogLift(g)} /> : null}
           <p className="notice">
             {g.state === 'completed' ? 'The organiser chose not to reveal this fleet.' : 'The fleet is revealed after the month is finalised.'}
           </p>
@@ -806,11 +861,12 @@ export function HistoryGame({ id }: { id: string }) {
               {
                 rank: mine.rank,
                 of: summary.data?.players ?? lb.data?.entries.length ?? null,
-                score: mine.counters.score,
+                // A finalised month: its fog, if any, has cleared, so every value is present.
+                score: mine.counters.score ?? 0,
                 average: summary.data?.averageScore ?? null,
-                hits: mine.counters.hits,
-                shots: mine.counters.uniqueShots,
-                destroyed: mine.counters.machinesDestroyed,
+                hits: mine.counters.hits ?? 0,
+                shots: mine.counters.uniqueShots ?? 0,
+                destroyed: mine.counters.machinesDestroyed ?? 0,
                 best: mine.bestContact,
               },
               true,
@@ -896,11 +952,12 @@ export function PlayerBoardPage({ id, callsign }: { id: string; callsign: string
               {
                 rank: data.rank,
                 of: summary.data?.players ?? null,
-                score: data.counters.score,
+                // Public boards exist only for finalised months: never fogged.
+                score: data.counters.score ?? 0,
                 average: summary.data?.averageScore ?? null,
-                hits: data.counters.hits,
-                shots: data.counters.uniqueShots,
-                destroyed: data.counters.machinesDestroyed,
+                hits: data.counters.hits ?? 0,
+                shots: data.counters.uniqueShots ?? 0,
+                destroyed: data.counters.machinesDestroyed ?? 0,
               },
               false,
             )}

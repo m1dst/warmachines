@@ -4,7 +4,7 @@
  * screen; the same SVG becomes the PNG and the PDF image; the text elements also become the PDF's
  * invisible text layer. No browser APIs: text widths come from the bundled fonts' metrics.
  */
-import type { Achievement, CertificateResponse, GameRules, Medal } from '@war-machines/shared';
+import type { Achievement, CertificateResponse, Medal, PublicGameRules } from '@war-machines/shared';
 import { placing } from '@war-machines/shared';
 import { METRICS, type Face } from './metrics.js';
 import { CERT } from './palette.js';
@@ -132,7 +132,7 @@ export const ACHIEVEMENT_NAMES: Record<Achievement, string> = {
 export const MEDAL_NAMES: Record<Medal, string> = { gold: 'Gold', silver: 'Silver', bronze: 'Bronze' };
 
 /** Short names of the battle's playing options, as on the Game options page. */
-export function optionLabels(rules: GameRules): string[] {
+export function optionLabels(rules: PublicGameRules): string[] {
   const out: string[] = [];
   if (rules.hitMode === 'team') out.push('Team game');
   else if (rules.hitMode === 'shared') out.push('First come, first served');

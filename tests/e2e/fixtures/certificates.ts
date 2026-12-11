@@ -7,7 +7,7 @@ const SYMBOL: Record<string, string> = { miss: 'o', hit: 'x', destroyed: '#' };
 
 export function certificate(f: Fixtures): CertificateResponse {
   const { cols, rows } = f.finalGame.rules.region;
-  const mask = f.finalGame.rules.mask;
+  const mask = f.finalGame.rules.mask!; // a finalised month: never fogged
   const destroyedCells = new Set(f.myFinal.destroyed.flatMap((d) => d.cells));
   const m0 = f.myFinal.destroyed[0]!;
   return {
@@ -18,10 +18,11 @@ export function certificate(f: Fixtures): CertificateResponse {
     rank: 2,
     operators: 4,
     tied: true,
-    score: f.myFinal.counters.score,
-    hits: f.myFinal.counters.hits,
-    uniqueShots: f.myFinal.counters.uniqueShots,
-    machinesDestroyed: f.myFinal.counters.machinesDestroyed,
+    // A finalised month: never fogged, so every result is present.
+    score: f.myFinal.counters.score!,
+    hits: f.myFinal.counters.hits!,
+    uniqueShots: f.myFinal.counters.uniqueShots!,
+    machinesDestroyed: f.myFinal.counters.machinesDestroyed!,
     fleetSize: f.fleet.length,
     qsosToFinalScore: 40,
     consumedQsos: f.myFinal.counters.consumedQsos,

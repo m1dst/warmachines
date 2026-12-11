@@ -7,13 +7,13 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { SquareActivityPanel } from './Activity.js';
 import { HeatLegend, LiveStatusLine, useLiveActivity, useLivePreference } from './LiveActivity.js';
-import { describeBands, describeModes, type BoardCell, type GameRules } from '@war-machines/shared';
+import { describeBands, describeModes, type BoardCell, type FogMode, type PublicGameRules } from '@war-machines/shared';
 import { heatLevel } from '../lib/live-spots.js';
 import { cellBounds, cellLabel, cellSquare, columnLabel } from '@war-machines/game-engine';
 import { MachineIcon } from './Art.js';
 import { utc } from '../lib/format.js';
-import type { FreshCell } from '../lib/seen-board.js';
-import { usePrefersReducedMotion } from '../lib/moments.js';
+import { fogLiftSeen, markFogLiftSeen, type FreshCell } from '../lib/seen-board.js';
+import { dayMonth, usePrefersReducedMotion } from '../lib/moments.js';
 
 interface GeoData {
   regionId: string;
@@ -31,23 +31,26 @@ export const STATE_TEXT: Record<BoardCell['state'], string> = {
   miss: 'Miss',
   hit: 'Hit',
   destroyed: 'Destroyed',
+  fired: 'Fired',
 };
 
-export function emptyCells(rules: GameRules): BoardCell[] {
+export function emptyCells(rules: PublicGameRules): BoardCell[] {
   const n = rules.region.cols * rules.region.rows;
   return Array.from({ length: n }, (_, index) => ({
     index,
     label: cellLabel(index, rules.region),
     square: cellSquare(index, rules.region),
     state: 'unplayed' as const,
-    blocked: rules.mask.cells[index] !== '1',
+    // No mask while fog is in force (spec 017): no square is shown as blocked.
+    blocked: rules.mask ? rules.mask.cells[index] !== '1' : false,
   }));
 }
 
-function useGeo(regionId: string): GeoData | null {
+/** The region's map, loaded on demand. `null`: none, and nothing is requested (fog, spec 017). */
+function useGeo(regionId: string | null): GeoData | null {
   const [geo, setGeo] = useState<GeoData | null>(null);
   useEffect(() => {
-    const loader = geoModules[`../geo/${regionId}.json`];
+    const loader = regionId === null ? undefined : geoModules[`../geo/${regionId}.json`];
     if (!loader) {
       setGeo(null);
       return;
@@ -74,7 +77,7 @@ function cellDescription(c: BoardCell, heard?: number): string {
 }
 
 export interface BoardProps {
-  rules: GameRules;
+  rules: PublicGameRules;
   cells: BoardCell[];
   caption: string;
   /** Show the geographic layer initially. */
@@ -103,6 +106,46 @@ export interface BoardProps {
   dimUnplayed?: boolean;
   /** Drawn over the board, centred (a stamp such as ALL TARGETS DESTROYED). Visual only. */
   stamp?: ReactNode;
+  /**
+   * Fog in force (spec 017): no map is loaded, nothing says which squares are deployable, and
+   * drifting fog covers the squares. `clearsAt` is when the results become final.
+   */
+  fog?: { mode: FogMode; clearsAt: string } | null;
+  /**
+   * The month was played in fog that has now cleared (spec 017): on the first look in this browser
+   * the fog lifts off the board before the replay, and a line says so.
+   */
+  fogLift?: { mode: FogMode; gameId: string } | null;
+}
+
+/** How long the fog takes to lift; the replay starts after it. Keep in step with `fog-lift` in styles.css. */
+export const FOG_LIFT_MS = 1500;
+
+/** The line above a fogged board: everything the fog hides, in words (spec 017). */
+export function fogStatusText(mode: FogMode, clearsAt: string): string {
+  return mode === 'thick'
+    ? `Thick fog: the map, the deployable squares and all results are hidden until the results are final on ${dayMonth(clearsAt)}.`
+    : `Fog: the map and the deployable squares are hidden until the results are final on ${dayMonth(clearsAt)}.`;
+}
+
+/**
+ * Drifting layers of mist; decorative only (the status line says what is hidden). `onLifted`: the
+ * layers are lifting off the board (`fog-lift`), and this is called when the first one has gone.
+ */
+function FogLayers({ mode, onLifted }: { mode: FogMode; onLifted?: () => void }) {
+  const layers = mode === 'thick' ? ['a', 'b', 'c'] : ['a', 'b'];
+  return (
+    <>
+      {layers.map((l, i) => (
+        <div
+          key={l}
+          className={`fog fog--${l}`}
+          aria-hidden="true"
+          onAnimationEnd={i === 0 && onLifted ? (e) => e.animationName === 'fog-lift' && onLifted() : undefined}
+        />
+      ))}
+    </>
+  );
 }
 
 export interface BoardOutline {
@@ -138,7 +181,7 @@ function useHeatPings(levels: readonly number[] | null, settled: boolean): Reado
 }
 
 /** What the month counts, for the live status line, or null when everything counts. */
-function liveFilterText(rules: GameRules): string | null {
+function liveFilterText(rules: PublicGameRules): string | null {
   const parts: string[] = [];
   if (rules.bands !== undefined && rules.bands !== 'all') parts.push(describeBands(rules));
   if (rules.modes !== 'all') parts.push(describeModes(rules));
@@ -161,10 +204,21 @@ export function Board({
   outlinesPlay = false,
   dimUnplayed = false,
   stamp,
+  fog = null,
+  fogLift = null,
 }: BoardProps) {
   const reducedMotion = usePrefersReducedMotion();
+  // Decided once per page view: a later visit in this browser shows the board at once.
+  const [lift] = useState(() => (fogLift && !fogLiftSeen(fogLift.gameId) ? fogLift : null));
+  useEffect(() => {
+    if (lift) markFogLiftSeen(lift.gameId);
+  }, [lift]);
+  const [liftDone, setLiftDone] = useState(false);
+  const lifting = lift !== null && !reducedMotion && !liftDone;
+  const liftDelay = lift !== null && !reducedMotion ? FOG_LIFT_MS : 0;
   const { cols, rows, west, north } = rules.region;
-  const geo = useGeo(rules.region.id);
+  // Fog: the map would show where the land is, so it is not even requested.
+  const geo = useGeo(fog ? null : rules.region.id);
   const [showGeo, setShowGeo] = useState(initialGeo);
   const [focus, setFocus] = useState(0);
   const [selected, setSelected] = useState<number | null>(null);
@@ -207,7 +261,9 @@ export function Board({
   const viewBox = `${west * X_SCALE} ${-north} ${cols} ${rows}`;
 
   return (
-    <figure className={`board${compact ? ' board--compact' : ''}${dimUnplayed ? ' board--dim' : ''}`}>
+    <figure
+      className={`board${compact ? ' board--compact' : ''}${dimUnplayed ? ' board--dim' : ''}${fog ? ` board--fog${fog.mode === 'thick' ? ' board--thick-fog' : ''}` : ''}${lifting ? ` board--fog-clearing${lift.mode === 'thick' ? ' board--thick-fog' : ''}` : ''}`}
+    >
       <figcaption className="board__caption">
         <span>{caption}</span>
         <span className="board__controls">
@@ -230,6 +286,16 @@ export function Board({
           ) : null}
         </span>
       </figcaption>
+      {fog ? (
+        <p className="board__fog-status" role="status">
+          {fogStatusText(fog.mode, fog.clearsAt)}
+        </p>
+      ) : null}
+      {lift ? (
+        <p className="board__fog-status" role="status">
+          {lift.mode === 'thick' ? 'The fog has cleared. Here is what really happened.' : 'The fog has cleared. Here is what you hit.'}
+        </p>
+      ) : null}
       {snap ? <LiveStatusLine snap={snap} filterText={liveFilterText(rules)} /> : null}
       <div className="board__frame" style={{ ['--cols' as string]: cols, ['--rows' as string]: rows }}>
         <div className="board__collabels" aria-hidden="true">
@@ -276,6 +342,7 @@ export function Board({
               ))}
             </div>
           ) : null}
+          {fog ? <FogLayers mode={fog.mode} /> : lifting ? <FogLayers mode={lift.mode} onLifted={() => setLiftDone(true)} /> : null}
           <div
             className="board__grid"
             role="grid"
@@ -298,7 +365,7 @@ export function Board({
                         }}
                         tabIndex={index === focus ? 0 : -1}
                         className={`cell cell--${cell.state}${isDamaged(cell) ? ' cell--damaged' : ''}${cell.claimedBy ? ' cell--claimed' : ''}${cell.blocked ? ' cell--blocked' : ''}${selected === index ? ' cell--selected' : ''}${f ? ` cell--fresh cell--fresh-${f.kind}` : ''}`}
-                        style={f ? { ['--fresh-delay' as string]: `${f.delay}ms` } : undefined}
+                        style={f ? { ['--fresh-delay' as string]: `${f.delay + liftDelay}ms` } : undefined}
                         aria-label={cellDescription(cell, heardIn(cell.square))}
                         aria-pressed={selected === index}
                         onFocus={() => setFocus(index)}
@@ -378,10 +445,12 @@ export function Board({
                 {selBounds.west}°…{selBounds.east}°E, {selBounds.south}°…{selBounds.north}°N
               </dd>
             </div>
-            <div>
-              <dt>Deployment</dt>
-              <dd>{sel.blocked ? 'Blocked - mostly sea; machines are never placed here' : 'Eligible for machines'}</dd>
-            </div>
+            {fog ? null : (
+              <div>
+                <dt>Deployment</dt>
+                <dd>{sel.blocked ? 'Blocked - mostly sea; machines are never placed here' : 'Eligible for machines'}</dd>
+              </div>
+            )}
             {sel.shotBy ? (
               <div>
                 <dt>Shot</dt>
@@ -468,6 +537,14 @@ function CellSymbol({ cell }: { cell: BoardCell }) {
         <circle cx="10" cy="10" r="2.6" fill="#fff3c4" stroke="none" />
       </svg>
     );
+  // Thick fog (spec 017): a crosshair ring, a shape unlike miss and hit; the result is hidden.
+  if (cell.state === 'fired')
+    return (
+      <svg viewBox="0 0 20 20" aria-hidden="true" className="sym sym--fired">
+        <circle cx="10" cy="10" r="5.5" />
+        <path d="M10 2v4M10 14v4M2 10h4M14 10h4" />
+      </svg>
+    );
   if (cell.state === 'miss')
     return (
       <svg viewBox="0 0 20 20" aria-hidden="true" className="sym sym--miss">
@@ -481,7 +558,21 @@ function CellSymbol({ cell }: { cell: BoardCell }) {
  * Board key. `shared`: the month uses shared or team hits, so other players' hits are shown too.
  * `armour` above 1: machine squares need several hits, so damaged squares are explained.
  */
-export function Legend({ shared = false, armour = 1 }: { shared?: boolean; armour?: number }) {
+export function Legend({ shared = false, armour = 1, fog = null }: { shared?: boolean; armour?: number; fog?: FogMode | null }) {
+  if (fog === 'thick')
+    return (
+      <ul className="legend" aria-label="Board legend">
+        <li>
+          <span className="cell cell--unplayed legend__swatch" aria-hidden="true" /> Not targeted
+        </li>
+        <li>
+          <span className="cell cell--fired legend__swatch" aria-hidden="true">
+            <CellSymbol cell={{ index: 0, label: '', square: '', state: 'fired', blocked: false }} />
+          </span>{' '}
+          Fired - result hidden until the fog clears
+        </li>
+      </ul>
+    );
   return (
     <ul className="legend" aria-label="Board legend">
       <li>
@@ -522,9 +613,11 @@ export function Legend({ shared = false, armour = 1 }: { shared?: boolean; armou
         </span>{' '}
         Destroyed machine
       </li>
-      <li>
-        <span className="cell cell--unplayed cell--blocked legend__swatch" aria-hidden="true" /> Blocked (sea)
-      </li>
+      {fog ? null : (
+        <li>
+          <span className="cell cell--unplayed cell--blocked legend__swatch" aria-hidden="true" /> Blocked (sea)
+        </li>
+      )}
     </ul>
   );
 }

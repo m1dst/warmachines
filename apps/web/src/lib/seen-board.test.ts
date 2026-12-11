@@ -48,7 +48,7 @@ describe('freshSince', () => {
         [3, 'hit'],
       ]),
     );
-    expect(f.counts).toEqual({ hits: 1, misses: 1, others: 1 });
+    expect(f.counts).toEqual({ hits: 1, misses: 1, others: 1, fired: 0 });
     // The fleet stamp comes after the last square.
     expect(f.machines.get(1)).toBeGreaterThan(Math.max(...[...f.cells.values()].map((c) => c.delay)));
     expect(freshSummary(f)).toBe('New since you last looked: 1 hit, 1 miss, 1 square hit by another player and Tank destroyed.');
@@ -62,7 +62,7 @@ describe('freshSince', () => {
       [{ ...fleet[0]!, destroyed: true }, fleet[1]!],
     );
     expect(f.cells.get(0)!.kind).toBe('destroyed');
-    expect(f.counts).toEqual({ hits: 1, misses: 0, others: 0 });
+    expect(f.counts).toEqual({ hits: 1, misses: 0, others: 0, fired: 0 });
     expect(freshSummary(f)).toBe('New since you last looked: 1 hit and Tank destroyed.');
   });
 
@@ -78,5 +78,19 @@ describe('freshSince', () => {
     const cells = Array.from({ length: 400 }, (_, i) => cell(i, { state: 'miss' }));
     const f = freshSince(null, cells, fleet);
     expect(Math.max(...[...f.cells.values()].map((c) => c.delay))).toBeLessThanOrEqual(1800);
+  });
+});
+
+describe('thick fog (spec 017)', () => {
+  it('fired squares fade in like a shot and are never counted as hits', () => {
+    const seen = seenFrom([cell(0)], fleet);
+    const f = freshSince(
+      seen,
+      [cell(0, { state: 'fired', shotAt: '2026-12-02T10:00:00Z' }), cell(1, { state: 'fired', shotAt: '2026-12-03T10:00:00Z' })],
+      fleet,
+    );
+    expect([...f.cells.values()].map((c) => c.kind)).toEqual(['shot', 'shot']);
+    expect(f.counts).toEqual({ misses: 0, hits: 0, others: 0, fired: 2 });
+    expect(freshSummary(f)).toBe('New since you last looked: 2 squares fired at in the fog.');
   });
 });

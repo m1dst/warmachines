@@ -11,6 +11,7 @@ import {
   newImportToken,
   parseFile,
   sendImport,
+  uploadResultText,
   type ImportOutcome,
   type ImportPreview,
   type ImportProgress,
@@ -329,10 +330,7 @@ export function UploadFlow({ identity, submitLabel, beforeSend, onComplete, disa
           ) : null}
           <ul>
             {outcome.results.map((r) => (
-              <li key={r.gameId}>
-                {r.gameId}: <strong>{r.score} points</strong> · {r.hits} hits · {r.machinesDestroyed} destroyed · {r.uniqueShots} squares · {r.consumedQsos}{' '}
-                QSOs used
-              </li>
+              <li key={r.gameId}>{uploadResultText(r)}</li>
             ))}
           </ul>
           {outcome.results.length ? <p className="small">Your battle board plays in what is new since you last looked at it.</p> : null}

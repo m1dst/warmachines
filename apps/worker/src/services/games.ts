@@ -2,7 +2,7 @@
  * Monthly game lifecycle (ADR-0012): idempotent race-safe creation, effective state,
  * cheap finalisation. Hidden fleet data never leaves this module except via reveal.
  */
-import type { GameDetail, GameRules, GameState, GameSummary, RulesChange } from '@war-machines/shared';
+import type { FogMode, GameDetail, GameRules, GameState, GameSummary, PublicGameRules, RulesChange } from '@war-machines/shared';
 import { SECONDS_PER_DAY, addMonths, gameDisplayName, gameMonthWindow, isoUtc, monthIdOf, monthWindow, parseGameId, randomHex } from '@war-machines/shared';
 import { ENGINE_VERSION, RULES_VERSION, computeFleetCommitment, generateFleet, rankResults, rulesHash, type FleetMachine } from '@war-machines/game-engine';
 import { auditStatement } from '../auth/guards.js';
@@ -62,12 +62,14 @@ export function toSummary(g: GameRow, now: number): GameSummary {
 
 /**
  * The rules as the public may see them. With `hideFleet` (ADR-0021) the fleet's make-up stays secret
- * until the month is finalised: `fleet` is sent empty. The rules hash still covers the full rules, so
- * anyone can check it once the fleet is published.
+ * until the month is finalised: `fleet` is sent empty. With `fog` (spec 017) the mask is withheld
+ * (`mask: null`) until then. The rules hash still covers the full rules, so anyone can check it once
+ * everything is published.
  */
-export function publicRules(g: GameRow): GameRules {
+export function publicRules(g: GameRow): PublicGameRules {
   const rules = JSON.parse(g.rules_json) as GameRules;
-  return fleetSecret(g, rules) ? { ...rules, fleet: [] } : rules;
+  const out: PublicGameRules = fleetSecret(g, rules) ? { ...rules, fleet: [] } : rules;
+  return fogMode(g, rules) !== null ? { ...out, mask: null } : out;
 }
 
 /** A hidden fleet stays secret until the month is finalised (ADR-0021). */
@@ -75,13 +77,21 @@ function fleetSecret(g: GameRow, rules: GameRules): boolean {
   return rules.hideFleet === true && g.finalised_at === null;
 }
 
+/** The fog in force for a month (spec 017): the month's `fog` setting until it is finalised, then none. */
+export function fogMode(g: Pick<GameRow, 'finalised_at'>, rules: Pick<GameRules, 'fog'>): FogMode | null {
+  return g.finalised_at === null ? (rules.fog ?? null) : null;
+}
+
 export function toDetail(g: GameRow, now: number, rulesChanges: RulesChange[] = []): GameDetail {
-  const secret = fleetSecret(g, JSON.parse(g.rules_json) as GameRules);
+  const rules = JSON.parse(g.rules_json) as GameRules;
+  const fog = fogMode(g, rules);
   return {
     ...toSummary(g, now),
     rules: publicRules(g),
-    // The full rules hash would let anyone test guesses of the hidden fleet; withheld until it is published.
-    rulesHash: secret ? null : g.rules_hash,
+    // The full rules hash would let anyone test guesses of the hidden fleet or the fogged mask;
+    // withheld until they are published.
+    rulesHash: fleetSecret(g, rules) || fog !== null ? null : g.rules_hash,
+    fog,
     engineVersion: g.engine_version,
     fleetCommitment: g.fleet_commitment,
     committedAt: isoUtc(g.created_at),
