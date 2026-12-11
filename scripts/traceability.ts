@@ -71,7 +71,17 @@ export function parseTraceability(doc: string, from = TRACEABILITY): Section[] {
 
 /** Requirement IDs a spec defines (`**FR-1601**`, `**SC-1601**`). */
 export function specIds(spec: string): string[] {
-  return [...new Set([...spec.matchAll(/\*\*((?:FR|SC)-\d+[a-z]?)\*\*/g)].map((m) => m[1]!))];
+  const ids: string[] = [];
+  // `**FR-1601**`, or a range such as `**FR-001–FR-005**` (en dash or hyphen), which defines each ID in it.
+  for (const m of spec.matchAll(/\*\*((FR|SC)-(\d+)[a-z]?)(?:\s*[–-]\s*\2-(\d+))?\*\*/g)) {
+    if (!m[4]) {
+      ids.push(m[1]!);
+      continue;
+    }
+    const width = m[3]!.length;
+    for (let n = Number(m[3]); n <= Number(m[4]); n++) ids.push(`${m[2]}-${String(n).padStart(width, '0')}`);
+  }
+  return [...new Set(ids)];
 }
 
 export interface Repo {

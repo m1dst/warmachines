@@ -169,7 +169,7 @@ Workspace packages: `packages/shared/src`, `packages/shared/test`, `packages/gam
 - [ ] T053 [P] Add benchmark test asserting median < 5 ms for one player with 5,000 contacts and < 2 ms ranking 250 players (SC-104) in `packages/game-engine/test/perf.test.ts`
 - [ ] T054 [P] Add property tests (random contact sets: no shot from missing/off-board; consumed = min(N, eligible); score = hits·hitPoints + destroyed·destroyBonus) (SC-107) in `packages/game-engine/test/properties.test.ts`
 - [ ] T055 [P] Document mapping, eligibility, allowance, scoring and ranking rules for members in `docs/RULES.md`
-- [ ] T056 [P] Add FR-101–FR-132 rows to `docs/TRACEABILITY.md`
+- [X] T056 [P] Add FR-101–FR-132 rows to `docs/TRACEABILITY.md`
 - [ ] T057 [P] Run the golden games and a 100-iteration determinism sample inside the Workers runtime and compare hashes with the Node run (platform parity, FR-126) in `tests/integration/engine-parity.test.ts`
 - [ ] T058 Run quickstart.md validation and record results in `specs/001-game-engine-maidenhead-and-scoring/quickstart.md`
 

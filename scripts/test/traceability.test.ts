@@ -24,6 +24,14 @@ describe('traceability', () => {
     expect(s).toMatchObject({ number: '009', title: 'Example', links: ['specs/009-x/spec.md', 'docs/decisions/0001-a.md'] });
     expect(s!.rows).toEqual([{ id: 'FR-0901', line: 11, files: ['apps/worker/test/a.test.ts', 'tests/e2e/b.spec.ts'], manual: false }]);
     expect(specIds(SPEC)).toEqual(['FR-0901', 'FR-0902', 'SC-0901']);
+    expect(specIds('- **FR-001–FR-003**: Range.\n- **FR-003a**: One.\n- **FR-007-FR-008**: Hyphen.')).toEqual([
+      'FR-001',
+      'FR-002',
+      'FR-003',
+      'FR-003a',
+      'FR-007',
+      'FR-008',
+    ]);
   });
 
   it('passes a complete table; success criteria are optional', () => {

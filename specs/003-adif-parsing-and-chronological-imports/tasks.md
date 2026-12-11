@@ -152,7 +152,7 @@ description: "Task list for 003-adif-parsing-and-chronological-imports"
 
 - [ ] T056 [P] Measure Worker CPU and D1 query count for a 500-record batch with 5,000 stored contacts (`wrangler dev --local` + `tests/integration/imports-budget.test.ts` asserting ≤ 20 queries) and record results in `docs/FREE_TIER_BUDGET.md`
 - [ ] T057 [P] Write member help "Uploading your log" (preview figures, merge vs replace, grace days, errors) in `docs/RULES.md`
-- [ ] T058 [P] Add FR-301–FR-329 rows to `docs/TRACEABILITY.md`
+- [X] T058 [P] Add FR-301–FR-329 rows to `docs/TRACEABILITY.md`
 - [ ] T059 [P] Add "Related Spec Kit artifacts" links to `docs/decisions/0003-browser-side-adif-parsing.md` and `docs/decisions/0011-import-batch-protocol.md`
 - [ ] T060 Run quickstart.md validation in `specs/003-adif-parsing-and-chronological-imports/quickstart.md`
 
