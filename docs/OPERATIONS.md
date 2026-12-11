@@ -696,7 +696,7 @@ migration damaged data, restore the pre-deploy backup or use D1 Time Travel
 
 * Feature specifications live in `specs/NNN-*/` (spec, plan, tasks, contracts). Change behaviour
   by updating the spec first (`/speckit-specify`, `/speckit-plan`, `/speckit-tasks`), then the
-  code; `npm run traceability` checks the links.
+  code; `npm run traceability` checks the links in `docs/TRACEABILITY.md`, and CI runs it.
 * The project constitution is `.specify/memory/constitution.md`; amendments bump its version and
   are logged in it.
 * Significant decisions get a new ADR in `docs/decisions/` (append-only; supersede rather than
