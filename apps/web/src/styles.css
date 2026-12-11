@@ -2217,28 +2217,53 @@ details summary {
   width: 100%;
   height: auto;
 }
+/* Certificate details: a two-column table in a panel, styled like the "What counted" summary. */
 .certificate__facts {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 8px;
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
   margin: 12px 0 24px;
-}
-.certificate__facts > div {
   background: var(--c-panel);
   border: 1px solid var(--c-line);
   border-radius: var(--radius);
-  padding: 8px 10px;
-  min-width: 0;
 }
-.certificate__facts dt {
-  font-size: 0.72rem;
+.certificate__facts th,
+.certificate__facts td {
+  padding: 9px 16px;
+  border-bottom: 1px solid var(--c-line);
+  text-align: left;
+  vertical-align: baseline;
+}
+.certificate__facts tr:last-child > * {
+  border-bottom: 0;
+}
+.certificate__facts th {
+  width: 13rem;
+  font-weight: normal;
+  font-size: 0.75rem;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.08em;
   color: var(--c-muted);
+  white-space: nowrap;
 }
-.certificate__facts dd {
-  margin: 2px 0 0;
+.certificate__facts td {
   overflow-wrap: anywhere;
+}
+/* Phones: each label sits above its value. */
+@media (max-width: 480px) {
+  .certificate__facts tr,
+  .certificate__facts th,
+  .certificate__facts td {
+    display: block;
+    width: auto;
+  }
+  .certificate__facts th {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+  .certificate__facts td {
+    padding-top: 2px;
+  }
 }
 .certificate-link {
   display: flex;

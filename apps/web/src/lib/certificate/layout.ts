@@ -453,7 +453,7 @@ function battleLog(els: El[], fact: (l: string, v: string) => void, cert: Certif
       });
       y += Math.min(rows, 5) * 36 + 4;
     }
-    fact('Machines destroyed', d.destroyed.length ? d.destroyed.map((m) => `${m.name} (${day(m.at)})`).join(', ') : 'None');
+    fact('Machines destroyed (dates)', d.destroyed.length ? d.destroyed.map((m) => `${m.name} (${day(m.at)})`).join(', ') : 'None');
     sub('BEST SHOT');
     const best = !d.bestShot
       ? 'No hits this battle'
