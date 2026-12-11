@@ -11,6 +11,8 @@ import {
   nextMonthGameId,
   type GameDetail,
   type GameRules,
+  type FogMode,
+  type PublicGameRules,
   type GameSummary,
   type RulesChange,
 } from '@war-machines/shared';
@@ -25,7 +27,7 @@ export function modesText(modes: Modes): string {
   return modes === 'all' ? 'Any mode' : `${describeModes({ modes })} only`;
 }
 
-export function locatorText(rules: GameRules): string {
+export function locatorText(rules: PublicGameRules): string {
   return rules.locatorRequired
     ? 'Contacts without a valid locator are ignored: no shot, and they use no allowance.'
     : 'Contacts without a valid locator use allowance but never fire a shot.';
@@ -37,7 +39,7 @@ export function sharedHitsText(): string {
 }
 
 /** Team months (ADR-0021): hits from different operators add up on one board. */
-export function teamHitsText(rules: GameRules): string {
+export function teamHitsText(rules: PublicGameRules): string {
   const armour = rules.armour ?? 1;
   return armour > 1
     ? `Team game: everyone fires at the same fleet. Each machine square needs ${armour} hits from ${armour} different operators, and everyone who hits it scores. When a machine is destroyed, every operator who hit it gets the destroy bonus. Everyone sees who hit each square.`
@@ -45,7 +47,7 @@ export function teamHitsText(rules: GameRules): string {
 }
 
 /** Armoured months (ADR-0021), individual play: how a square takes several hits. */
-export function armourText(rules: GameRules): string {
+export function armourText(rules: PublicGameRules): string {
   return `Armoured machines: each machine square needs ${rules.armour} hits to knock out. After the first hit, work another station in that square to hit it again (the same station twice does not count). Every hit scores.`;
 }
 
@@ -60,7 +62,18 @@ export function hiddenFleetText(): string {
   return "Hidden fleet: how many machines there are, and their sizes, stay secret. Each machine appears in your fleet list once it is destroyed, and the whole fleet is revealed when the month's results are final.";
 }
 
-function scoringText(rules: GameRules): string {
+/** Fog months (spec 017): what is hidden while the fog is in force, or that it was, once cleared. */
+export function fogText(mode: FogMode, cleared: boolean): string {
+  if (cleared)
+    return mode === 'thick'
+      ? 'This month was played in thick fog. The fog has cleared: every result is shown.'
+      : 'This month was played in fog. The fog has cleared: the map and the deployable squares are shown.';
+  return mode === 'thick'
+    ? 'Thick fog: the map, the deployable squares and all results are hidden until the results are final. Your board shows only the squares you fired at.'
+    : 'Fog: the map and the deployable squares are hidden until the results are final. Your hits and misses are shown as usual.';
+}
+
+function scoringText(rules: PublicGameRules): string {
   const { hitPoints, destroyBonus } = rules.scoring;
   return `${hitPoints} point${hitPoints === 1 ? '' : 's'} per hit, plus ${destroyBonus} for each machine destroyed`;
 }
@@ -121,6 +134,12 @@ export function RulesSummary({ game, heading }: { game: SummaryGame; heading?: s
           <div className="details__wide">
             <dt>Fleet</dt>
             <dd>{hiddenFleetText()}</dd>
+          </div>
+        ) : null}
+        {r.fog ? (
+          <div className="details__wide">
+            <dt>Fog</dt>
+            <dd>{fogText(r.fog, game.state === 'completed')}</dd>
           </div>
         ) : null}
         <div>
@@ -187,7 +206,7 @@ export function RulesChangedNotice({ game }: { game: Pick<GameDetail, 'name' | '
   );
 }
 
-function sameCounting(a: GameRules, b: GameRules): boolean {
+function sameCounting(a: PublicGameRules, b: PublicGameRules): boolean {
   return (
     JSON.stringify(a.modes ?? null) === JSON.stringify(b.modes ?? null) &&
     JSON.stringify(a.bands ?? 'all') === JSON.stringify(b.bands ?? 'all') &&
@@ -195,6 +214,7 @@ function sameCounting(a: GameRules, b: GameRules): boolean {
     (a.hitMode ?? 'individual') === (b.hitMode ?? 'individual') &&
     (a.armour ?? 1) === (b.armour ?? 1) &&
     !!a.hideFleet === !!b.hideFleet &&
+    (a.fog ?? null) === (b.fog ?? null) &&
     a.uploadWithinHours === b.uploadWithinHours &&
     a.qsoAllowance === b.qsoAllowance &&
     a.scoring.hitPoints === b.scoring.hitPoints &&

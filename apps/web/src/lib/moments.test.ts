@@ -168,6 +168,7 @@ function game(state: GameDetail['state'], rules: Partial<GameRules> = {}): GameD
     fleetCommitment: 'c',
     committedAt: '2026-12-01T00:00:05Z',
     rulesChanges: [],
+    fog: null,
   };
 }
 
@@ -322,6 +323,7 @@ describe('podium (Story 4)', () => {
     hits: 0,
     machinesDestroyed: 0,
     consumedQsos: 0,
+    shotsFired: 0,
     qsosToFinalScore: null,
     lastScoringAt: null,
     achievements: [],

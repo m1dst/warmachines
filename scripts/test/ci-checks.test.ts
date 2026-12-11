@@ -266,6 +266,7 @@ describe('CI workflow (ci.yml)', () => {
       'npm run check:portability',
       'npm run check:kit-pin -- --strict',
       'npm run check:no-duplicates',
+      'npm run traceability',
       'npm run check:rollback-note -- --base',
       'npm audit --audit-level=high',
     ];

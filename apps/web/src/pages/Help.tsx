@@ -46,6 +46,23 @@ export function Help() {
       </p>
       <p>Squares that are mostly sea are marked as blocked: machines are never deployed there, but a contact there still counts as a (missed) shot.</p>
 
+      <h2 id="fog">Fog</h2>
+      <p>
+        {g.fog === 'thick'
+          ? `This month is played in thick fog until the results are final on ${utc(g.submissionClosesAt)}.`
+          : g.fog === 'fog'
+            ? `This month is played in fog until the results are final on ${utc(g.submissionClosesAt)}.`
+            : 'Some months are played in fog.'}{' '}
+        In fog the map and the blocked squares are hidden, so nobody knows which area to target; your hits and misses, scores and ranks are shown as usual. In
+        thick fog every result is hidden too: your board shows only the squares you fired at, and the leaderboard shows only who has played and how many shots
+        they fired.
+      </p>
+      <p>
+        The site is not just blurring the board: the hidden squares and results are never sent to your browser until the fog clears, so there is nothing to find
+        by looking at the page. The fog never changes a result. It lifts when uploads close and the results are final, and your board then shows everything,
+        scored exactly as it would have been without fog. With nothing to aim at, the best plan is to spread your contacts across the whole board.
+      </p>
+
       <h2>Your ammunition</h2>
       <ul>
         <li>

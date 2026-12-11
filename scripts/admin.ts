@@ -314,6 +314,8 @@ export function describeSpecialRules(rules: GameRules): string {
   if (rules.hitMode === 'team') parts.push('in team mode');
   if ((rules.armour ?? 1) > 1) parts.push(`armour ${rules.armour} (hits per machine square)`);
   if (rules.hideFleet) parts.push('fleet hidden until finalised');
+  if (rules.fog === 'fog') parts.push('in fog (map and deployable squares hidden until finalised)');
+  if (rules.fog === 'thick') parts.push('in thick fog (map, deployable squares and all results hidden until finalised)');
   if (rules.uploadWithinHours !== undefined) parts.push(`contacts must be uploaded within ${rules.uploadWithinHours} h`);
   return parts.length ? ' ' + parts.join(', ') : '';
 }
@@ -322,8 +324,8 @@ type Flags = ParsedArgs['flags'];
 
 /**
  * A game's rules from `base` changed by the flags `game prepare` and `game replace` take (spec 015):
- * --hit-mode, --armour, --hide-fleet, --upload-within, --region, --fleet, --modes, --bands. Anything
- * not given is kept from `base`. Validated with the engine; problems are INVALID_RULES (exit 2).
+ * --hit-mode, --armour, --hide-fleet, --fog [thick], --upload-within, --region, --fleet, --modes, --bands.
+ * Anything not given is kept from `base`. Validated with the engine; problems are INVALID_RULES (exit 2).
  */
 export function rulesFromFlags(flags: Flags, base: GameRules, id: string): GameRules {
   const hitMode = flags['hit-mode'];
@@ -336,6 +338,11 @@ export function rulesFromFlags(flags: Flags, base: GameRules, id: string): GameR
   const hideFleetFlag = flags['hide-fleet'];
   if (typeof hideFleetFlag === 'string')
     throw new CliError('INVALID_RULES', `--hide-fleet takes no value; put the game first, e.g. game prepare ${id} --hide-fleet`, EXIT.USAGE);
+  // --fog: the map and mask are hidden until the month is final; --fog thick: all results too (spec 017).
+  const fogFlag = flags.fog;
+  if (fogFlag !== undefined && fogFlag !== true && fogFlag !== 'thick')
+    throw new CliError('INVALID_RULES', `--fog takes no value or "thick"; put the game first, e.g. game prepare ${id} --fog`, EXIT.USAGE);
+  const fog = fogFlag === true ? 'fog' : fogFlag === 'thick' ? 'thick' : undefined;
   // --upload-within N: contacts count only if uploaded within N hours of the QSO (ADR-0022).
   const uploadFlag = flags['upload-within'];
   const uploadWithinHours = typeof uploadFlag === 'string' ? Number(uploadFlag) : undefined;
@@ -359,6 +366,7 @@ export function rulesFromFlags(flags: Flags, base: GameRules, id: string): GameR
     ...(hitMode ? { hitMode } : {}),
     ...(armour !== undefined ? { armour } : {}),
     ...(hideFleetFlag === true ? { hideFleet: true } : {}),
+    ...(fog ? { fog } : {}),
     ...(uploadWithinHours !== undefined ? { uploadWithinHours } : {}),
     ...(typeof modesFlag === 'string' ? { modes: parseModesArg(modesFlag) } : {}),
     ...(typeof bandsFlag === 'string' ? { bands: parseBandsArg(bandsFlag) } : {}),
@@ -1223,6 +1231,8 @@ async function cmdGame(ctx: Ctx, sub: string | undefined, rest: string[]): Promi
           scoring: rules.scoring,
           submissionGraceDays: rules.submissionGraceDays,
           region: rules.region?.id,
+          hideFleet: rules.hideFleet === true,
+          fog: rules.fog ?? 'none',
         },
         qsos: c?.qsos ?? 0,
         playersWithQsos: c?.players ?? 0,
@@ -1253,7 +1263,7 @@ async function cmdGame(ctx: Ctx, sub: string | undefined, rest: string[]): Promi
         ctx.print(`Game ${id} already exists (${gameState(existing, ctx.now)}); nothing changed.`);
         return { created: false, id };
       }
-      // --hit-mode, --armour, --hide-fleet, --upload-within, --region, --fleet, --modes, --bands: this
+      // --hit-mode, --armour, --hide-fleet, --fog, --upload-within, --region, --fleet, --modes, --bands: this
       // month only, without changing the default rules (ADR-0016, ADR-0021, ADR-0022).
       const rules = rulesFromFlags(ctx.args.flags, await effectiveDefaultRules(ctx), id);
       let built;
@@ -1343,7 +1353,7 @@ async function cmdGame(ctx: Ctx, sub: string | undefined, rest: string[]): Promi
       return dispute(ctx, parseGameIdArg(rest[0]), parseCallsignArg(rest[1]));
     default:
       return usage(
-        'game list|inspect <ID> [--show-fleet]|load <ID> <file> [--merge FROM=TO,...] [--dry-run]|prepare [ID] [--region ID] [--fleet PRESET] [--hit-mode shared|team] [--armour N] [--hide-fleet] [--upload-within HOURS] [--modes LIST] [--bands LIST]|replace <ID> [same options as prepare] [--dry-run]|regenerate <ID>|set-modes <ID> <all|MODE,...>|require-locator <ID> <yes|no>|set-bands <ID> <all|BAND,...>|finalise <ID> [--allow-early]|rebuild <ID>|verify <ID>|dispute <ID> <CALL>',
+        'game list|inspect <ID> [--show-fleet]|load <ID> <file> [--merge FROM=TO,...] [--dry-run]|prepare [ID] [--region ID] [--fleet PRESET] [--hit-mode shared|team] [--armour N] [--hide-fleet] [--fog [thick]] [--upload-within HOURS] [--modes LIST] [--bands LIST]|replace <ID> [same options as prepare] [--dry-run]|regenerate <ID>|set-modes <ID> <all|MODE,...>|require-locator <ID> <yes|no>|set-bands <ID> <all|BAND,...>|finalise <ID> [--allow-early]|rebuild <ID>|verify <ID>|dispute <ID> <CALL>',
       );
   }
 }
@@ -2152,7 +2162,7 @@ Usage: npm run admin -- <group> <command> [args] [--env local|remote] [--json] [
   settings get [key] | set <key> <json|@file.json> | set-logo <file.png|.jpg|.webp> | clear-logo
   recovery issue <CALL>
   sessions revoke <CALL>
-  game list | inspect <YYYY-MM> [--show-fleet] | prepare [YYYY-MM] [--region uk-europe-v1] [--fleet light-12] [--hit-mode individual|shared|team] [--armour 1-5] [--hide-fleet] [--upload-within 24] [--modes FT8,CW] [--bands 20m,40m] | regenerate <YYYY-MM> | set-modes <YYYY-MM> <all|FT8,FT4,...>
+  game list | inspect <YYYY-MM> [--show-fleet] | prepare [YYYY-MM] [--region uk-europe-v1] [--fleet light-12] [--hit-mode individual|shared|team] [--armour 1-5] [--hide-fleet] [--fog [thick]] [--upload-within 24] [--modes FT8,CW] [--bands 20m,40m] | regenerate <YYYY-MM> | set-modes <YYYY-MM> <all|FT8,FT4,...>
        require-locator <YYYY-MM> <yes|no> | set-bands <YYYY-MM> <all|20m,40m,...> (before the month starts)
        finalise <YYYY-MM> [--allow-early] | rebuild <YYYY-MM> | verify <YYYY-MM>|--all | dispute <YYYY-MM> <CALL>
        replace <YYYY-MM|YYYY-MMb> [same options as prepare] [--dry-run]  (end the running game now; a new one runs to the month end)

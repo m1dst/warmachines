@@ -253,6 +253,7 @@ Body `{}` (≤ 1 KB). Recomputes the caller's results deterministically. `200` =
 - No error message or `details` ever contains seeds, cells, verifiers, tokens or SQL.
 - `/games/:id/summary` with the fleet unrevealed holds no square (`mostShot` and `longestSurvivor` null, `firstHit.square` absent), and never holds a worked station's callsign (spec 014).
 - `/games/:id/certificates/:callsign` with the fleet unrevealed has `details.board: null` and no `details.bestShot.square`, so it holds no square or cell index; it never holds a worked station's callsign (spec 016).
+- While a month's fog is in force (spec 017), no response holds its mask: `rules.mask` and `rulesHash` are null and every `cells[].blocked` is false. In thick fog no response reveals a hit, a score, a rank or a machine square: shot squares are `fired`, hit-dependent counters and leaderboard fields are null, and the month is left out of `/me/export`.
 
 ## 9. Versioning
 
@@ -263,3 +264,4 @@ Breaking changes require `/api/v2` alongside v1; additive optional fields are al
 - 2026-11-27 — initial v1 contract.
 - 2026-12-07: spec 014 (end-of-game moments): `GET /games/:id/summary`; `committedAt` on games; `bestContact`, `lastUploadAt`, `fleetDestroyedAt`, `destroyedBy` on `/me/games/:id`. See specs/014-end-of-game-moments/contracts/api-changes.md.
 - 2026-12-10: spec 016 (battle certificates): `GET /games/:id/certificates/:callsign` and `GET /me/certificates`; hidden-information rule for certificates. See specs/016-battle-certificates/contracts/api-changes.md.
+- 2026-12-11: spec 017 (fog): `GameDetail.rules` is a `PublicGameRules` (`mask` null while fogged); new `GameDetail.fog`; `rules.fog`; cell state `fired`; nullable `PlayerCounters` fields; `LeaderboardResponse.fogged` and `entries[].shotsFired`, with nullable leaderboard fields; `rebuild` `score` may be null; `/me/export` leaves out thick-fog months. See specs/017-fog-of-war/contracts/api-changes.md.

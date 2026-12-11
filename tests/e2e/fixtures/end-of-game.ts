@@ -79,12 +79,14 @@ export function detail(id: string, state: GameDetail['state'], rules: GameRules,
     replacesGameId: null,
     replacedByGameId: null,
     endedEarly: false,
-    rules,
+    // Fog in force (spec 017): the mask and the rules hash are withheld, as the Worker does.
+    rules: rules.fog && state !== 'completed' ? { ...rules, mask: null } : rules,
     rulesHash: state === 'completed' ? 'sha256:fixture' : null,
     engineVersion: rules.engineVersion,
     fleetCommitment: commitment,
     committedAt: iso(start + 5),
     rulesChanges: [],
+    fog: state === 'completed' ? null : (rules.fog ?? null),
     ...extra,
   };
 }
@@ -179,6 +181,7 @@ export async function mockEndOfGame(page: Page, scenario: Scenario = {}): Promis
     hits: 5,
     machinesDestroyed: 1,
     consumedQsos: 100,
+    shotsFired: 95,
     qsosToFinalScore: 90,
     lastScoringAt: iso(t0 + 86_400 * 9),
     achievements: [],
@@ -188,6 +191,7 @@ export async function mockEndOfGame(page: Page, scenario: Scenario = {}): Promis
     provisional: false,
     entries: [entry(1, 'G4WIN', 31), entry(2, ME, 14), entry(2, 'G4TIE', 14), entry(4, 'G4FOUR', 3)],
     generatedAt: iso(t0 + 86_400 * 34),
+    fogged: false,
     boardsAvailable: finalGame.fleetRevealed,
   };
   const revealed = finalGame.fleetRevealed;

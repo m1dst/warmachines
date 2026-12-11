@@ -118,3 +118,31 @@ describe('certificate contrast (spec 016, WCAG 2.2 AA)', () => {
     for (const c of [CERT.hit, CERT.destroyed, CERT.miss, CERT.accent]) expect(contrast(hex(c), hex(CERT.sea))).toBeGreaterThanOrEqual(3);
   });
 });
+
+describe('fog contrast (spec 017, WCAG 2.2 AA)', () => {
+  /** The densest point of the fog: every layer's peak alpha stacked over the sea. */
+  function densest(alphaToken: string, layers: number): RGB {
+    const rgb = /--c-fog-rgb:\s*(\d+),\s*(\d+),\s*(\d+)/.exec(root)!;
+    const a = Number(new RegExp(`--${alphaToken}:\\s*([\\d.]+)`).exec(root)![1]);
+    const fog = { rgb: [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])] as RGB, a };
+    let under = token('c-sea');
+    for (let i = 0; i < layers; i++) under = over(fog, under);
+    return under;
+  }
+  const fogs: [string, RGB][] = [
+    ['fog (2 layers)', densest('c-fog-a', 2)],
+    ['thick fog (3 layers)', densest('c-fog-thick-a', 3)],
+  ];
+  for (const [name, under] of fogs) {
+    it(`text, locators and the status line on ${name} ≥ 4.5:1`, () => {
+      for (const c of ['c-text', 'c-radar-ink']) expect(contrast(token(c), under)).toBeGreaterThanOrEqual(4.5);
+    });
+    it(`cell symbols and the grid on ${name} ≥ 3:1 (non-text)`, () => {
+      for (const c of ['c-amber', 'c-accent', 'c-text']) expect(contrast(token(c), under)).toBeGreaterThanOrEqual(3);
+      expect(contrast(hex('#b8dcef'), under)).toBeGreaterThanOrEqual(3); // miss and fired symbols
+    });
+  }
+  it('thick fog is denser than fog', () => {
+    expect(luminance(densest('c-fog-thick-a', 3))).toBeGreaterThan(luminance(densest('c-fog-a', 2)));
+  });
+});

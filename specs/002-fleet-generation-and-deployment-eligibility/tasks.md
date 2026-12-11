@@ -120,7 +120,7 @@ description: "Task list for 002-fleet-generation-and-deployment-eligibility"
 ## Phase 7: Polish & Cross-Cutting Concerns
 
 - [ ] T037 [P] Add "Related Spec Kit artifacts" links (this feature's spec.md, plan.md, research.md R1–R8) and the land-fraction/override/activity decisions to `docs/decisions/0007-eligibility-mask.md`
-- [ ] T038 [P] Add FR-201–FR-221 rows to `docs/TRACEABILITY.md`
+- [X] T038 [P] Add FR-201–FR-221 rows to `docs/TRACEABILITY.md`
 - [ ] T039 Run quickstart.md validation in `specs/002-fleet-generation-and-deployment-eligibility/quickstart.md`
 
 ---

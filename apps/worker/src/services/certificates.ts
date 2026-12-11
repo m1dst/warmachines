@@ -5,7 +5,7 @@
  * request. What may be shown is decided here (research R3): never a worked station, and for a
  * battle whose fleet was not revealed no board and no square.
  */
-import type { Achievement, CertificateBoard, CertificateDetails, CertificateResponse, GameRules, LeaderboardEntry } from '@war-machines/shared';
+import type { Achievement, CertificateBoard, CertificateDetails, CertificateResponse, GameRules } from '@war-machines/shared';
 import { certificateNumber, certificatePath, crockford32, gameDisplayName, isoUtc, medalFor } from '@war-machines/shared';
 import { cellSquare, certificateRecord, parseCertificateRecord, shotRecord, type CertificateRecord, type FleetMachine } from '@war-machines/game-engine';
 import { ApiError } from '../http/errors.js';
@@ -13,10 +13,11 @@ import type { RequestContext } from '../http/router.js';
 import { loadFleet, loadRulesChanges, toDetail, type GameRow } from './games.js';
 import { playerView, scoringContext } from './results.js';
 import { loadSummary } from './summary.js';
+import type { StandingsEntry } from '../routes/games.js';
 
 const DELETED_PLAYER = 'Deleted player';
 
-type Entry = LeaderboardEntry & { playerId: number };
+type Entry = StandingsEntry;
 
 /** One player's certificate for a finalised battle. `entries`: the battle's final standings. */
 export async function loadCertificate(c: RequestContext, g: GameRow, callsign: string, entries: readonly Entry[]): Promise<CertificateResponse> {

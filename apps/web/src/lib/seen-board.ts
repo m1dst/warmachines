@@ -25,7 +25,8 @@ export interface FreshSince {
   machines: Map<number, number>;
   /** Nothing stored for this board in this browser. */
   firstLook: boolean;
-  counts: { misses: number; hits: number; others: number };
+  /** `fired`: thick fog (spec 017), squares fired at whose result is hidden. */
+  counts: { misses: number; hits: number; others: number; fired: number };
   destroyed: FreshMachine[];
 }
 
@@ -69,7 +70,7 @@ export function freshSince(seen: Seen | null, cells: readonly BoardCell[], fleet
     cells: new Map(),
     machines: new Map(),
     firstLook: seen === null,
-    counts: { misses: 0, hits: 0, others: 0 },
+    counts: { misses: 0, hits: 0, others: 0, fired: 0 },
     destroyed: [],
   };
   changed.forEach((c, i) => {
@@ -81,6 +82,7 @@ export function freshSince(seen: Seen | null, cells: readonly BoardCell[], fleet
     const newShot = prev === '' || prev.split('|')[1] !== String(c.damage?.hits ?? '');
     if (!newShot) return;
     if (c.claimedBy) result.counts.others++;
+    else if (c.state === 'fired') result.counts.fired++;
     else if (c.state === 'miss') result.counts.misses++;
     else result.counts.hits++;
   });
@@ -96,6 +98,23 @@ export function freshSince(seen: Seen | null, cells: readonly BoardCell[], fleet
 }
 
 const storageKey = (callsign: string, gameId: string) => `wm.seenBoard.v1.${callsign}.${gameId}`;
+
+/** The fog-lifting animation has played for this month in this browser (spec 017). */
+export function fogLiftSeen(gameId: string): boolean {
+  try {
+    return globalThis.localStorage?.getItem(`wm.fogCleared.${gameId}`) === '1';
+  } catch {
+    return true; // No storage: never replay the lift on every visit.
+  }
+}
+
+export function markFogLiftSeen(gameId: string): void {
+  try {
+    globalThis.localStorage?.setItem(`wm.fogCleared.${gameId}`, '1');
+  } catch {
+    // Storage full or blocked: the lift may play again; nothing else depends on it.
+  }
+}
 
 function load(callsign: string, gameId: string): Seen | null {
   try {
@@ -136,6 +155,7 @@ export function freshSummary(f: FreshSince): string | null {
   const parts: string[] = [];
   if (f.counts.hits) parts.push(n(f.counts.hits, 'hit', 'hits'));
   if (f.counts.misses) parts.push(n(f.counts.misses, 'miss', 'misses'));
+  if (f.counts.fired) parts.push(n(f.counts.fired, 'square fired at in the fog', 'squares fired at in the fog'));
   if (f.counts.others) parts.push(n(f.counts.others, 'square hit by another player', 'squares hit by other players'));
   if (f.destroyed.length) parts.push(`${f.destroyed.map((m) => m.name).join(', ')} destroyed`);
   if (!parts.length) return null;

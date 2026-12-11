@@ -15,7 +15,7 @@ never deploys by accident.
 
 | Job | Checks |
 |---|---|
-| `validate` | `npm ci`, lint, format, typecheck, unit tests (except scripts) + integration tests, production build, migrations (naming, forward-only since the base commit, fresh apply, foreign keys), portability scan, rollback note (PRs only), `npm audit --audit-level=high` |
+| `validate` | `npm ci`, lint, format, typecheck, unit tests (except scripts) + integration tests, production build, migrations (naming, forward-only since the base commit, fresh apply, foreign keys), portability scan, traceability (`docs/TRACEABILITY.md`: every requirement mapped, every named test file present), rollback note (PRs only), `npm audit --audit-level=high` |
 | `scripts-tests` | the scripts tests (admin CLI on a local database, and the cross-platform guard), then `npm run dev -- --setup-only` |
 | `e2e` | Playwright browser tests against a fresh local stack; the report is uploaded if they fail |
 | `secret-scan` | gitleaks over the full history ([`.gitleaks.toml`](../.gitleaks.toml)) |

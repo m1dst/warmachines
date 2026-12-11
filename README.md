@@ -31,6 +31,9 @@ Each club runs its **own independent installation** in its own Cloudflare accoun
     damaged square to hit it again.
   - **Hidden fleet:** nobody knows how many machines there are or how big they are until each one
     is destroyed.
+  - **Fog:** the map and the squares where machines can be are hidden until the results are
+    final, so nobody knows which area to aim at. **Thick fog** hides every hit, miss and score too:
+    players see only where they fired. Not just a blur: the browser is never sent what is hidden.
   - **Upload deadline:** contacts count only if uploaded within, say, 24 hours of the QSO, so the
     board shows what is happening now.
   - **Another board:** a month can be fought over a different area, such as the UK and north-west

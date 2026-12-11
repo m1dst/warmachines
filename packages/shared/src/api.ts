@@ -82,6 +82,11 @@ export interface GameRules {
    * shot, no allowance). Contacts an organiser loads for a member (`game load`) are exempt.
    */
   uploadWithinHours?: number;
+  /**
+   * Fog (spec 017, ADR-0027): until the month is finalised, the map and the mask are not sent.
+   * 'thick' also withholds every result (hits, scores, ranks). Absent means no fog.
+   */
+  fog?: FogMode;
   fleet: MachineSpec[];
   scoring: { hitPoints: number; destroyBonus: number };
   placement: { noTouch: boolean };
@@ -90,6 +95,15 @@ export interface GameRules {
   region: RegionDefinition;
   mask: EligibilityMask;
 }
+
+/** The two strengths of fog (spec 017). */
+export type FogMode = 'fog' | 'thick';
+
+/** The rules as sent to players and visitors. */
+export type PublicGameRules = Omit<GameRules, 'mask'> & {
+  /** Null while fog is in force (spec 017). */
+  mask: EligibilityMask | null;
+};
 
 export type GameState = 'scheduled' | 'active' | 'closed' | 'completed';
 
@@ -114,13 +128,16 @@ export interface GameSummary {
 }
 
 export interface GameDetail extends GameSummary {
-  rules: GameRules;
+  rules: PublicGameRules;
   /**
-   * SHA-256 of the full rules snapshot. Null while a hidden fleet is secret (ADR-0021): the hash
-   * covers the fleet's make-up, which could otherwise be guessed and checked against it. The fleet
-   * commitment, salted with the secret seed, still binds the fleet in the meantime.
+   * SHA-256 of the full rules snapshot. Null while a hidden fleet is secret (ADR-0021) or fog is in
+   * force (spec 017): the hash covers the fleet's make-up and the mask, which could otherwise be
+   * guessed and checked against it. The fleet commitment, salted with the secret seed, still binds
+   * the fleet in the meantime.
    */
   rulesHash: string | null;
+  /** The fog in force now, or null (none, or cleared). */
+  fog: FogMode | null;
   engineVersion: string;
   /** SHA-256 commitment to the secret fleet published at creation. */
   fleetCommitment: string;
@@ -156,14 +173,23 @@ export interface FleetRevealResponse {
 
 export type Achievement = 'first_destroyed' | 'three_destroyed' | 'fleet_destroyed';
 
+/** Values marked "null in thick fog" are withheld while thick fog is in force (spec 017). */
 export interface LeaderboardEntry {
-  rank: number;
+  /** Null in thick fog. */
+  rank: number | null;
   callsign: string;
-  score: number;
-  uniqueShots: number;
-  hits: number;
-  machinesDestroyed: number;
+  /** Null in thick fog. */
+  score: number | null;
+  /** Null in thick fog. */
+  uniqueShots: number | null;
+  /** Null in thick fog. */
+  hits: number | null;
+  /** Null in thick fog. */
+  machinesDestroyed: number | null;
   consumedQsos: number;
+  /** Contacts that landed on the board: shots fired (spec 017). */
+  shotsFired: number;
+  /** Null in thick fog. */
   qsosToFinalScore: number | null;
   lastScoringAt: string | null;
   achievements: Achievement[];
@@ -173,6 +199,8 @@ export interface LeaderboardResponse {
   game: GameSummary;
   provisional: boolean;
   entries: LeaderboardEntry[];
+  /** Thick fog in force: entries carry no results (spec 017). */
+  fogged: boolean;
   generatedAt: string;
   /** Each ranked player's board can be opened (`GET /games/:id/players/:callsign`): the month is final and its fleet revealed. */
   boardsAvailable: boolean;
@@ -220,7 +248,8 @@ export interface PublicConfig {
 // Player state
 // ---------------------------------------------------------------------------
 
-export type CellState = 'unplayed' | 'miss' | 'hit' | 'destroyed';
+/** 'fired': thick fog only (spec 017), a square the player fired at, result hidden. */
+export type CellState = 'unplayed' | 'miss' | 'hit' | 'destroyed' | 'fired';
 
 export interface BoardCell {
   index: number;
@@ -248,17 +277,22 @@ export interface PlayerCounters {
   consumedQsos: number;
   remainingAllowance: number;
   onBoardContacts: number;
-  uniqueShots: number;
-  duplicateSquareContacts: number;
+  /** Null in thick fog (spec 017): a hit changes how it counts in shared and team months. */
+  uniqueShots: number | null;
+  /** Null in thick fog: a hit changes how it counts in armoured months. */
+  duplicateSquareContacts: number | null;
   missingLocator: number;
   outOfBoard: number;
-  /** Contacts with squares another player had already hit (shared-hits months; else 0). */
-  takenSquares: number;
+  /** Contacts with squares another player had already hit (shared-hits months; else 0). Null in thick fog. */
+  takenSquares: number | null;
   /** Contacts uploaded after the month's deadline (rules.uploadWithinHours; else 0). */
   lateUploads: number;
-  hits: number;
-  machinesDestroyed: number;
-  score: number;
+  /** Null in thick fog. */
+  hits: number | null;
+  /** Null in thick fog. */
+  machinesDestroyed: number | null;
+  /** Null in thick fog. */
+  score: number | null;
 }
 
 export interface DestroyedMachine {

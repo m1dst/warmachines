@@ -5,7 +5,7 @@
  * every moment is shown in its finished state at once.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { BestContact, BoardCell, GameDetail, GameRules, LeaderboardResponse, PlayerGameState, RevealedMachine } from '@war-machines/shared';
+import type { BestContact, BoardCell, GameDetail, LeaderboardResponse, PublicGameRules, PlayerGameState, RevealedMachine } from '@war-machines/shared';
 import { pct, plural } from './format.js';
 import type { MomentId } from './seen-moments.js';
 
@@ -240,7 +240,7 @@ export function shortUtc(iso: string): string {
   return `${dayMonth(iso)} ${new Date(iso).toISOString().slice(11, 16)} UTC`;
 }
 
-const isMonthWideRules = (rules: GameRules) => rules.hitMode === 'shared' || rules.hitMode === 'team';
+const isMonthWideRules = (rules: PublicGameRules) => rules.hitMode === 'shared' || rules.hitMode === 'team';
 
 // ---- Reveal (Story 1) ----
 
@@ -423,9 +423,12 @@ export function ammo(used: number, allowance: number, lastUsed: number | null): 
   return { used, allowance, spent: used >= allowance, fromFraction: Math.min(1, from / cap), fraction: Math.min(1, used / cap) };
 }
 
-export function ammoMessage(a: Ammo, score: number): string {
+/** `score` null: thick fog hides it (spec 017). */
+export function ammoMessage(a: Ammo, score: number | null): string {
+  if (a.spent && score === null)
+    return `Your ${a.allowance} contacts are used up. Your board is locked in; the fog hides how you did until the results are final.`;
   return a.spent
-    ? `Your ${a.allowance} contacts are used up. Your board is locked in at ${plural(score, 'point')}. Your rank can still change as others upload.`
+    ? `Your ${a.allowance} contacts are used up. Your board is locked in at ${plural(score ?? 0, 'point')}. Your rank can still change as others upload.`
     : `${a.used} of your ${a.allowance} contacts used, ${a.allowance - a.used} left.`;
 }
 
@@ -477,7 +480,8 @@ export function podium(lb: Pick<LeaderboardResponse, 'provisional' | 'entries'>)
   if (lb.provisional) return [];
   const steps: PodiumStep[] = [];
   for (const e of lb.entries) {
-    if (e.rank > 3) break;
+    // Final standings always carry ranks and scores (thick fog has cleared by then).
+    if (e.rank === null || e.score === null || e.rank > 3) break;
     const step = steps.find((s) => s.place === e.rank);
     if (step) step.callsigns.push(e.callsign);
     else steps.push({ place: e.rank as 1 | 2 | 3, callsigns: [e.callsign], score: e.score });
@@ -488,12 +492,13 @@ export function podium(lb: Pick<LeaderboardResponse, 'provisional' | 'entries'>)
 // ---- Next battle (Story 7) ----
 
 /** The month's options that differ from the usual set, with their entry on the Game options page. */
-export function notableOptions(rules: GameRules): { name: string; anchor: string }[] {
+export function notableOptions(rules: PublicGameRules): { name: string; anchor: string }[] {
   const out: { name: string; anchor: string }[] = [];
   if (rules.hitMode === 'shared') out.push({ name: 'first come, first served', anchor: 'option-hits' });
   if (rules.hitMode === 'team') out.push({ name: 'team game', anchor: 'option-hits' });
   if ((rules.armour ?? 1) > 1) out.push({ name: `armoured machines (${rules.armour} hits)`, anchor: 'option-armour' });
   if (rules.hideFleet) out.push({ name: 'hidden fleet', anchor: 'option-hidden-fleet' });
+  if (rules.fog) out.push({ name: rules.fog === 'thick' ? 'thick fog' : 'fog', anchor: 'option-fog' });
   if (rules.uploadWithinHours !== undefined) out.push({ name: `upload within ${plural(rules.uploadWithinHours, 'hour')}`, anchor: 'option-upload-deadline' });
   if (rules.modes !== undefined && rules.modes !== 'all') out.push({ name: `${rules.modes.join(', ')} only`, anchor: 'option-modes-that-count' });
   if (rules.bands !== undefined && rules.bands !== 'all') out.push({ name: `${rules.bands.join(', ')} only`, anchor: 'option-bands-that-count' });

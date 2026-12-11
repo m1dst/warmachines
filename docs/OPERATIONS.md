@@ -83,6 +83,7 @@ session tokens or verifiers.
 | `game set-bands <YYYY-MM> <all\|20m,40m,...>` | Changes which bands count, only before the month starts (see §4.8a) |
 | `game prepare <YYYY-MM> --hit-mode shared` | Creates a month in shared-hits ("first come, first served") mode (see §4.9) |
 | `game prepare <YYYY-MM> [--hit-mode team] [--armour N] [--hide-fleet]` | Creates a team month, armoured machines and/or a secret fleet (see §4.9a) |
+| `game prepare <YYYY-MM> --fog [thick]` | Creates a month in fog or thick fog: the map, the deployable squares and (thick) the results stay hidden until finalisation (see §4.9e) |
 | `game prepare <YYYY-MM> --upload-within HOURS` | Creates a month where contacts count only if uploaded within HOURS of the QSO (see §4.9c) |
 | `game prepare <YYYY-MM> [--region ID] [--fleet PRESET]` | Creates a month on another board and/or with another fleet preset (see §4.9b) |
 | `game replace <GAME_ID> [prepare options] [--dry-run]` | Ends the running game now, finalises it and starts a replacement for the rest of the month (see §4.9d). Typed confirmation |
@@ -398,7 +399,7 @@ npm run admin -- --env remote game set-bands 2026-12 all               # back to
 
 Bands cannot change once a month has started. `game prepare` also takes `--modes` (e.g. `--modes CW`)
 and `--hit-mode shared|team`, `--armour N`, `--hide-fleet` (§4.9a), `--region`, `--fleet` (§4.9b) and
-`--upload-within` (§4.9c), all for that month only.
+`--upload-within` (§4.9c) and `--fog [thick]` (§4.9e), all for that month only.
 
 ### 4.9 Shared-hits ("first come, first served") months
 
@@ -524,7 +525,7 @@ npm run admin -- --env remote game replace 2026-12 --armour 2             # type
   "December 2026 (game 2)". Both games appear in history; each says when the change happened.
 - The replacement **keeps the old game's rules** and changes only the options you give: the same
   options as `game prepare` (`--armour`, `--hit-mode`, `--hide-fleet`, `--region`, `--fleet`,
-  `--modes`, `--bands`, `--upload-within`). It always draws a **new fleet** with a new commitment.
+  `--modes`, `--bands`, `--upload-within`, `--fog [thick]`). It always draws a **new fleet** with a new commitment.
   `--armour` above 1 still cannot be combined with `--hit-mode shared`.
 - Only contacts made after the replacement moment count for it, each player with a full allowance.
   Earlier contacts stay with the old game.
@@ -535,6 +536,36 @@ npm run admin -- --env remote game replace 2026-12 --armour 2             # type
 
 Every other `game` and `qso` command accepts a replacement's id (`game verify 2026-12b`,
 `game dispute 2026-12b DL1ABC`). `game prepare` takes months only.
+
+### 4.9e Fog and thick fog
+
+In a fog month players do not know which area of the board to aim at until the results are final
+(spec 017, ADR-0027). Two strengths:
+
+- **`--fog`**: the map and the deployable squares (the eligibility mask) are hidden. Players still
+  see their own hits and misses, and the leaderboard shows scores and ranks as usual.
+- **`--fog thick`**: as fog, and every result is hidden too. A player's board shows only the
+  squares they fired at, with no hit, miss or damage; scores, hits and machines destroyed read
+  "Hidden in the fog"; the leaderboard lists players with their shots fired and contacts used
+  only, by callsign, with no rank. The month is left out of members' data exports until it clears.
+
+```text
+npm run admin -- --env remote game prepare 2027-04 --fog            # fog
+npm run admin -- --env remote game prepare 2027-05 --fog thick --hide-fleet   # the hardest month
+```
+
+The fog is not just a blur: the hidden squares and results are never sent to the browser, so
+nothing can be found in the page. The public rules hash is withheld too (it is a hash over the
+mask). The fog never changes a result, and it clears by itself when the month is finalised; every
+board then shows everything, with a short animation the first time. Put the game first (`game
+prepare 2027-04 --fog`): any other value after `--fog` is refused. Or set `"fog": "fog"` or
+`"fog": "thick"` in `game.defaultRules` for every new month; `settings set` refuses any other value.
+`game inspect` shows the month's fog.
+
+The board areas and their masks are public in the source, and land is on any atlas, so a
+determined player can still work out the deployable squares. If the mask itself should mean
+nothing, pair fog with a board where every square is deployable. Thick fog's results stay secret
+whatever players look up. Combine freely with the other options in §4.9 to §4.9c.
 
 ### 4.10 Loading a club log export for members
 
@@ -665,7 +696,7 @@ migration damaged data, restore the pre-deploy backup or use D1 Time Travel
 
 * Feature specifications live in `specs/NNN-*/` (spec, plan, tasks, contracts). Change behaviour
   by updating the spec first (`/speckit-specify`, `/speckit-plan`, `/speckit-tasks`), then the
-  code; `npm run traceability` checks the links.
+  code; `npm run traceability` checks the links in `docs/TRACEABILITY.md`, and CI runs it.
 * The project constitution is `.specify/memory/constitution.md`; amendments bump its version and
   are logged in it.
 * Significant decisions get a new ADR in `docs/decisions/` (append-only; supersede rather than

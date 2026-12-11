@@ -75,6 +75,7 @@ export function steps(ctx: Context): Step[] {
     npmRun('validate', 'check:portability'),
     npmRun('validate', 'check:kit-pin', ['--strict']),
     npmRun('validate', 'check:no-duplicates'),
+    npmRun('validate', 'traceability'),
     {
       ...npmRun('validate', 'check:rollback-note', baseArgs, { PR_BODY: ctx.prBody ?? '' }),
       workflow: 'npm run check:rollback-note --',

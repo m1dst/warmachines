@@ -14,6 +14,7 @@ import {
   parseCallsignArg,
   parseGameIdArg,
   parseSettingValue,
+  describeSpecialRules,
   rulesFromFlags,
   validateSetting,
 } from '../admin.js';
@@ -113,6 +114,9 @@ describe('argument validation', () => {
     expect(() => validateSetting('nope', 1)).toThrow(/unknown setting/);
     expect(validateSetting('game.defaultRules', DEFAULT_RULES)).toEqual(DEFAULT_RULES);
     expect(() => validateSetting('game.defaultRules', { ...DEFAULT_RULES, qsoAllowance: 0 })).toThrow(/qsoAllowance/);
+    // Fog (spec 017): "fog" or "thick"; anything else is refused.
+    expect(validateSetting('game.defaultRules', { ...DEFAULT_RULES, fog: 'thick' })).toEqual({ ...DEFAULT_RULES, fog: 'thick' });
+    expect(() => validateSetting('game.defaultRules', { ...DEFAULT_RULES, fog: true })).toThrow(/fog must be/);
     // Valid per validateRules but impossible to place: 12 machines of length 10 on a 10×10 board.
     const huge = { ...DEFAULT_RULES, fleet: Array.from({ length: 12 }, (_, i) => ({ type: `m${i}`, name: `M${i}`, length: 10 })) };
     expect(() => validateSetting('game.defaultRules', huge)).toThrow(CliError);
@@ -304,5 +308,24 @@ describe('rulesFromFlags', () => {
     expect(code(() => rulesFromFlags({ region: 'atlantis' }, base, '2026-12'))).toBe('INVALID_RULES');
     expect(code(() => rulesFromFlags({ 'hit-mode': 'solo' }, base, '2026-12'))).toBe('INVALID_RULES');
     expect(code(() => rulesFromFlags({ 'hide-fleet': 'yes' }, base, '2026-12'))).toBe('INVALID_RULES');
+  });
+
+  it('--fog gives fog, --fog thick gives thick fog, anything else is refused (spec 017)', () => {
+    expect(rulesFromFlags({ fog: true }, base, '2027-01').fog).toBe('fog');
+    expect(rulesFromFlags({ fog: 'thick' }, base, '2027-01').fog).toBe('thick');
+    expect(rulesFromFlags({}, base, '2027-01').fog).toBeUndefined();
+    expect(code(() => rulesFromFlags({ fog: 'light' }, base, '2027-01'))).toBe('INVALID_RULES');
+    let message = '';
+    try {
+      rulesFromFlags({ fog: '2027-01' }, base, '2027-01');
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    expect(message).toContain('put the game first, e.g. game prepare 2027-01 --fog');
+  });
+
+  it('describes fog and thick fog in the prepare summary', () => {
+    expect(describeSpecialRules({ ...base, fog: 'fog' })).toContain('in fog (map and deployable squares hidden until finalised)');
+    expect(describeSpecialRules({ ...base, fog: 'thick' })).toContain('in thick fog (map, deployable squares and all results hidden until finalised)');
   });
 });

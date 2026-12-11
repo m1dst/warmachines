@@ -45,6 +45,8 @@ jobs:
       # Strict since the switch to the tag: only a pinned release tag passes.
       - run: npm run check:kit-pin -- --strict
       - run: npm run check:no-duplicates
+      # docs/TRACEABILITY.md: every requirement mapped, every named test file present.
+      - run: npm run traceability
       - name: Rollback note (PRs touching migrations, scripts, workflows)
         if: github.event_name == 'pull_request'
         run: npm run check:rollback-note -- --base "$BASE_SHA"

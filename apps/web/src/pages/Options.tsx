@@ -9,7 +9,7 @@
  */
 import { useEffect } from 'react';
 import { FLEET_PRESETS } from '@war-machines/game-engine';
-import { describeBands, describeModes, type GameRules } from '@war-machines/shared';
+import { describeBands, describeModes, type GameRules, type PublicGameRules } from '@war-machines/shared';
 import { useApp } from '../lib/app-state.js';
 import { Link } from '../lib/router.js';
 
@@ -37,7 +37,7 @@ interface Row {
   /** One sentence, or a list shown as bullets. */
   choices: string | string[];
   standard: string;
-  current: (r: GameRules) => string;
+  current: (r: PublicGameRules) => string;
 }
 
 const ROWS: Row[] = [
@@ -99,6 +99,14 @@ const ROWS: Row[] = [
       'Shown: the fleet is listed from the start. Hidden: its size and make-up stay secret; each machine appears once destroyed, and all are revealed when results are final.',
     standard: 'Shown',
     current: (r) => (r.hideFleet ? 'Hidden' : 'Shown'),
+  },
+  {
+    name: 'Fog',
+    what: 'Whether players can see where to aim. The fog lifts when the results are final.',
+    choices:
+      'None: the map and the deployable squares are shown. Fog: the map and the deployable squares are hidden, so nobody knows which area to target; your hits and misses, scores and ranks are shown as usual. Thick fog: as fog, and every result is hidden too: your board shows only the squares you fired at, and the leaderboard shows only who has played and how many shots they fired.',
+    standard: 'None',
+    current: (r) => (r.fog === 'thick' ? 'Thick fog' : r.fog === 'fog' ? 'Fog' : 'None'),
   },
   {
     name: 'Upload deadline',
@@ -166,6 +174,7 @@ export const OPTION_FOR_RULE: Record<keyof GameRules, string | null> = {
   armour: 'Armour',
   hideFleet: 'Hidden fleet',
   uploadWithinHours: 'Upload deadline',
+  fog: 'Fog',
   fleet: 'Fleet',
   scoring: 'Scoring',
   placement: 'Machine placement',
@@ -207,6 +216,10 @@ const MONTH_END: { option: string; text: string }[] = [
     option: 'Fleet reveal kept secret',
     text: 'There is no reveal and no fleet check, and the month in numbers names no square, since a square could show where a machine was. Your debrief is still shown.',
   },
+  {
+    option: 'Fog and thick fog',
+    text: 'When the results are final the fog lifts off your board once, then the reveal and debrief play as usual. In thick fog there is no fleet-destroyed moment during the month, since nobody can know they have destroyed the fleet until the fog clears.',
+  },
   { option: 'Another board', text: "Every moment works the same; captions use that board's locator squares." },
   {
     option: 'Replacement game',
@@ -235,6 +248,10 @@ const CERTIFICATES: { option: string; text: string }[] = [
   {
     option: 'Upload deadline',
     text: 'Certificates are issued once the results are final, after uploads close; the certificate gives the date the results became final.',
+  },
+  {
+    option: 'Fog and thick fog',
+    text: 'Certificates are issued once the results are final, when the fog has cleared, so they show the full board and every number as usual.',
   },
   { option: 'Another board', text: "The certificate names the board area and uses that board's locator squares." },
   {
@@ -274,12 +291,13 @@ const SCENARIOS: { name: string; settings: string }[] = [
   { name: 'Newcomers’ month', settings: 'Any mode, 250 QSOs, Skirmish (easy) fleet, 7-day grace period.' },
   { name: 'Club team night', settings: 'Team game, armour 2, Light fleet: every square needs two members, and everyone who helps shares the bonus.' },
   { name: 'Armoured assault', settings: 'Individual, armour 2, Skirmish (easy) fleet, 250 QSOs: work two different stations in each machine square.' },
-  { name: 'Fog of war', settings: 'Hidden fleet, Standard fleet, any mode: nobody knows what is out there until it is destroyed.' },
+  { name: 'Unknown enemy', settings: 'Hidden fleet, Standard fleet, any mode: nobody knows what is out there until it is destroyed.' },
   {
     name: '2m UK month',
     settings: 'UK and north-west Europe board, 2m FT8 only, Light fleet: VHF contacts reach fewer squares, so the fleet is smaller.',
   },
   { name: 'Daily dispatches', settings: 'Upload within 24 hours, first come, first served, any mode: log it, upload it, claim it before anyone else.' },
+  { name: 'A blind month', settings: 'Thick fog plus a hidden fleet. Nobody knows what they hit or what they are hunting until the results are final.' },
   { name: 'Secret siege', settings: 'Team game, armour 3, hidden fleet, Skirmish (easy) fleet: the whole club against an unknown enemy.' },
 ];
 
@@ -403,6 +421,13 @@ export function Options() {
           the month, such as &quot;December 2026 (game 2)&quot;. It keeps every option of the game it replaced unless they change some (adding armour, a
           different board, another fleet), and always has a new fleet in new places. Only contacts made after the change count in the new game, with a full
           allowance; the first game&apos;s results are final as they stood.
+        </li>
+        <li>
+          <strong>Fog hides where to aim:</strong> with a hidden fleet, fog keeps the map, the deployable squares and the fleet's make-up secret, but hits are
+          still found. Thick fog with a hidden fleet is the hardest month: nothing is known until the end. With armour, thick fog hides the damage too (a square
+          shows only that you fired at it); in team and first come, first served games it hides the other players&apos; shots. With an upload deadline, players
+          must still upload in time without knowing whether it helps. On a board where every square can hold a machine, hiding the deployable squares means
+          nothing, so fog only hides the map.
         </li>
         <li>
           <strong>First come, first served cannot use armour:</strong> for several hits from different players on the same square, use a team game instead.

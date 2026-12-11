@@ -10,6 +10,7 @@ import type { GameDetail, ImportStatus, PlayerGameState, PlayerIdentity, QsoInpu
 import { MAX_IMPORT_RECORDS_PER_BATCH, isBandAllowed, isModeAllowed, parseGameId, parseLocator } from '@war-machines/shared';
 import { computePlayerResult, earliestPerMonth, prepareQsos } from '@war-machines/game-engine';
 import { apiClient, get } from '../../lib/api.js';
+import { countingRules } from '../../lib/rules.js';
 
 export const MAX_FILE_BYTES = 50 * 1024 * 1024;
 
@@ -155,7 +156,7 @@ export function buildPreview(
       return [...new Set([...earliest, ...fresh])];
     };
     const capped = needsLocator ? [...cap(mine.filter(hasLocator)), ...cap(mine.filter((q) => !hasLocator(q)))] : cap(mine);
-    const result = computePlayerResult({ qsos: mine, rules: g.rules, fleet: [], window: { start, end } });
+    const result = computePlayerResult({ qsos: mine, rules: countingRules(g.rules), fleet: [], window: { start, end } });
     games.push({
       gameId: g.id,
       name: g.name,
@@ -196,14 +197,26 @@ export interface ImportOutcome {
   rejections: Partial<Record<QsoRejectReason, number>>;
 }
 
-/** A game's result after an upload, read from GET /me/games/:id (the batch responses carry none, D4). */
+/**
+ * A game's result after an upload, read from GET /me/games/:id (the batch responses carry none, D4).
+ * In thick fog (spec 017) the results are null: only the contacts used and shots fired are known.
+ */
 export interface GameResultSummary {
   gameId: string;
-  score: number;
+  score: number | null;
   consumedQsos: number;
-  uniqueShots: number;
-  hits: number;
-  machinesDestroyed: number;
+  uniqueShots: number | null;
+  hits: number | null;
+  machinesDestroyed: number | null;
+  /** Contacts that landed on the board: shots fired. */
+  onBoardContacts: number;
+}
+
+/** The line shown for a game after an upload. */
+export function uploadResultText(r: GameResultSummary): string {
+  if (r.score === null || r.hits === null || r.machinesDestroyed === null || r.uniqueShots === null)
+    return `${r.gameId}: ${r.onBoardContacts} shot${r.onBoardContacts === 1 ? '' : 's'} fired into the fog. Results are revealed when the month is finalised.`;
+  return `${r.gameId}: ${r.score} points · ${r.hits} hits · ${r.machinesDestroyed} destroyed · ${r.uniqueShots} squares · ${r.consumedQsos} QSOs used`;
 }
 
 /**
@@ -242,8 +255,8 @@ export async function sendImport(opts: {
   const results: GameResultSummary[] = [];
   for (const gameId of r.status.affectedScopes) {
     const g = await get<PlayerGameState>(`/me/games/${encodeURIComponent(gameId)}`);
-    const { score, consumedQsos, uniqueShots, hits, machinesDestroyed } = g.counters;
-    results.push({ gameId, score, consumedQsos, uniqueShots, hits, machinesDestroyed });
+    const { score, consumedQsos, uniqueShots, hits, machinesDestroyed, onBoardContacts } = g.counters;
+    results.push({ gameId, score, consumedQsos, uniqueShots, hits, machinesDestroyed, onBoardContacts });
   }
   return { status: r.status, results, rejections };
 }
