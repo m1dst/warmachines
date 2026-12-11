@@ -209,14 +209,16 @@ export default function CertificatePage({ id, callsign }: { id: string; callsign
         <CertificateSvg ref={svgRef} layout={layout} logoHref={logo} labelledBy="certificate-heading" describedBy="certificate-details" />
       </div>
       <h2 id="certificate-details">Certificate details</h2>
-      <dl className="certificate__facts">
-        {layout.facts.map((f, i) => (
-          <div key={`${f.label}-${i}`}>
-            <dt>{f.label}</dt>
-            <dd>{f.value}</dd>
-          </div>
-        ))}
-      </dl>
+      <table className="certificate__facts" aria-labelledby="certificate-details">
+        <tbody>
+          {layout.facts.map((f, i) => (
+            <tr key={`${f.label}-${i}`}>
+              <th scope="row">{f.label}</th>
+              <td>{f.value}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </section>
   );
 }

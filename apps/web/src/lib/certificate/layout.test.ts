@@ -201,6 +201,15 @@ describe('certificate layout: honours (US3)', () => {
   });
 });
 
+describe('certificate layout: details table', () => {
+  it('gives every fact its own label, apart from badges and honours, which repeat one per row', () => {
+    const l = layoutCertificate(input(cert({ achievements: ['first_destroyed', 'three_destroyed'] })));
+    const labels = l.facts.map((f) => f.label).filter((x) => x !== 'Badge' && x !== 'Honour');
+    expect(new Set(labels).size).toBe(labels.length);
+    expect(fact(l, 'Machines destroyed (dates)')[0]).toMatch(/\(\d+ \w+ 2026\)/);
+  });
+});
+
 describe('certificate layout: club logo', () => {
   it('a club logo becomes a seal in the "Issued by" panel, and its text stays clear of the verification column', () => {
     const none = layoutCertificate(input(cert()));

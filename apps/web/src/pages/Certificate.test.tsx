@@ -94,7 +94,9 @@ describe('certificate page', () => {
     expect(svg.querySelector('style')).toBeNull();
     expect(svg.querySelector('[style]')).toBeNull();
     expect(svg.hasAttribute('style')).toBe(false);
-    const terms = [...document.querySelectorAll('.certificate__facts dt')].map((d) => d.textContent);
+    // The details are a table: one row per fact, its label as the row header.
+    const table = screen.getByRole('table', { name: 'Certificate details' });
+    const terms = [...table.querySelectorAll('th[scope="row"]')].map((d) => d.textContent);
     expect(terms).toContain('Callsign');
     expect(terms).toContain('Certificate number');
     expect(screen.getByRole('button', { name: 'Download PDF' })).toBeTruthy();
