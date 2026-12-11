@@ -27,7 +27,7 @@ Spec: [specs/017-fog-of-war/spec.md](../specs/017-fog-of-war/spec.md). Decision:
 | SC-1701 | No mask or map in any fogged response | `apps/worker/test/fog.test.ts` (fog: rules; fog: the board) |
 | SC-1702 | No position, hit, score or rank in thick fog | `apps/worker/test/fog.test.ts` (byte-identical responses for two fleets); `packages/game-engine/test/fog.test.ts` (200 seeds per mode) |
 | SC-1703 | Identical final results with and without fog | `packages/game-engine/test/fog.test.ts` (fog never changes a result); `apps/worker/test/fog.test.ts` (final responses equal the month without fog) |
-| SC-1704 | Existing tests pass unchanged for months without fog | The full suite (`npm test`, `npm run test:e2e`) |
+| SC-1704 | Existing tests pass unchanged for months without fog | `apps/worker/test/fog.test.ts` (a month without fog is unchanged); every existing test passes unchanged (`npm test`, `npm run test:e2e`) |
 | SC-1705 | Fogged board and clearing pass accessibility checks | `tests/e2e/fog.spec.ts` (accessibility scans; reduced motion); `apps/web/src/contrast.test.ts` (fog contrast) |
 | SC-1706 | Strength and clearing date readable at once | `apps/web/src/web.test.tsx` (says what is hidden and when it clears); `tests/e2e/fog.spec.ts` (status line) |
 
