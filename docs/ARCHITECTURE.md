@@ -188,7 +188,8 @@ ADR-0018).
   handicap)` in `services/fog.ts` is the stronger of the month's fog and the handicap until
   `finalised_at` is set, and is used by `/me/games/:id` (its `game` detail is built with that fog
   through `toDetail(..., fogOverride)`), the rebuild, `/me/export` and `/auth/me`
-  (`principal.fogHandicap`). In a live month `leaderboardEntries` leaves thick-handicapped players
+  (`principal.fogHandicap` and `fogHandicapSince`, which also drive the dismissible handicap
+  banner under the header). In a live month `leaderboardEntries` leaves thick-handicapped players
   out of the ranking and gives them `rank: null`; `fogLeaderboard` sends their rows with every
   result withheld (`withheldEntry`), after the ranked rows. Public game routes are unchanged (the
   plain fog handicap is honour-based). Finalisation copies each player's handicap into

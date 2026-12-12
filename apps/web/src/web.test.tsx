@@ -14,6 +14,8 @@ import { CeaseFire, MomentFrame, Stamp, VerifyMoment } from './components/Moment
 import { ammo, ammoMessage, countdown, notableOptions, podium, useNow } from './lib/moments.js';
 import { LeaderboardTable, thickFogScoreText } from './pages/Game.js';
 import { boardFogLift, handicapView } from './lib/rules.js';
+import { HandicapBanner as Banner } from './components/HandicapBanner.js';
+import { RouterProvider } from './lib/router.js';
 
 afterEach(cleanup);
 
@@ -872,5 +874,66 @@ describe('fog handicap: the leaderboard (spec 018, US2)', () => {
 
   it('the podium ignores withheld entries', () => {
     expect(podium(board([ranked(1, 'G4BBB', 9), withheld('G4AAA', 7)], false, false))).toEqual([{ place: 1, callsigns: ['G4BBB'], score: 9 }]);
+  });
+});
+
+const HandicapBanner = (p: Parameters<typeof Banner>[0]) => (
+  <RouterProvider>
+    <Banner {...p} />
+  </RouterProvider>
+);
+
+describe('fog handicap banner (spec 018)', () => {
+  const original = Object.getOwnPropertyDescriptor(window, 'localStorage');
+  beforeEach(() => {
+    const data = new Map<string, string>();
+    const mem = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, String(v)), clear: () => data.clear() };
+    Object.defineProperty(window, 'localStorage', { value: mem, configurable: true });
+  });
+  afterEach(() => {
+    if (original) Object.defineProperty(window, 'localStorage', original);
+    else delete (window as { localStorage?: unknown }).localStorage;
+  });
+  const thick = { callsign: 'G4ME', fogHandicap: 'thick' as const, fogHandicapSince: '2026-11-15T12:00:00Z' };
+
+  it('tells a handicapped player what is hidden, and links to how handicaps work', () => {
+    render(<HandicapBanner principal={thick} />);
+    const banner = screen.getByRole('region', { name: 'Your fog handicap' });
+    expect(banner.textContent).toContain('You are playing under a thick fog handicap, set by the organisers.');
+    expect(banner.textContent).toContain('Your board, score and rank are hidden from you and from everyone else until each month');
+    expect(banner.textContent).toContain('It never changes your score.');
+    expect(screen.getByRole('link', { name: 'How handicaps work' }).getAttribute('href')).toBe('/options#player-handicaps');
+    cleanup();
+    render(<HandicapBanner principal={{ ...thick, fogHandicap: 'fog' }} />);
+    expect(screen.getByRole('region', { name: 'Your fog handicap' }).textContent).toContain(
+      'You are playing under a fog handicap, set by the organisers. The map and the deployable squares are hidden from you only; your hits, score and rank show as usual.',
+    );
+  });
+
+  it('shows nothing without a handicap or without a signed-in player', () => {
+    const { container } = render(<HandicapBanner principal={{ ...thick, fogHandicap: null, fogHandicapSince: null }} />);
+    expect(container.textContent).toBe('');
+    cleanup();
+    expect(render(<HandicapBanner principal={null} />).container.textContent).toBe('');
+  });
+
+  it('dismissed once per browser, and back when the handicap changes', () => {
+    render(<HandicapBanner principal={thick} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss the fog handicap notice' }));
+    expect(screen.queryByRole('region', { name: 'Your fog handicap' })).toBeNull();
+    cleanup();
+    render(<HandicapBanner principal={thick} />);
+    expect(screen.queryByRole('region', { name: 'Your fog handicap' })).toBeNull();
+    cleanup();
+    // Another strength, or the same one set again later: shown again.
+    render(<HandicapBanner principal={{ ...thick, fogHandicap: 'fog' }} />);
+    expect(screen.getByRole('region', { name: 'Your fog handicap' })).toBeTruthy();
+    cleanup();
+    render(<HandicapBanner principal={{ ...thick, fogHandicapSince: '2027-01-02T09:00:00Z' }} />);
+    expect(screen.getByRole('region', { name: 'Your fog handicap' })).toBeTruthy();
+    cleanup();
+    // Another player on the same browser still sees theirs.
+    render(<HandicapBanner principal={{ ...thick, callsign: 'G4XYZ' }} />);
+    expect(screen.getByRole('region', { name: 'Your fog handicap' })).toBeTruthy();
   });
 });

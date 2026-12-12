@@ -23,7 +23,8 @@ feel hidden or unfair.
   stronger of the month's fog and the player's handicap while the month is not finalised (thick
   beats fog beats none). Every route that answers for the signed-in player uses it: `/me/games/:id`
   (the `game` detail is built with it, so the mask and hash are left out), the rebuild, the data
-  export, and `/auth/me` (`principal.fogHandicap`, for the welcome page's board).
+  export, and `/auth/me` (`principal.fogHandicap`, for the welcome page's board, and
+  `fogHandicapSince`, for the banner below).
 - **Withheld leaderboard rows.** In a live month a player under a thick fog handicap is not
   ranked: the others are ranked among themselves, so no rank, gap or tie gives the hidden score
   away, and the player's row is sent with every result null, after the ranked rows, sorted by
@@ -39,7 +40,10 @@ feel hidden or unfair.
   player, once per browser, with a line naming the handicap when the month had no fog of its own.
 - **Openly shown.** Every entry carries `handicap`; a badge (a fog symbol and the strength in
   words, never colour alone) sits by the callsign on the leaderboard, the player's own board and
-  public board. The certificate says "Played under a (thick) fog handicap" under the placing.
+  public board. The certificate says "Played under a (thick) fog handicap" under the placing. A
+  banner under the site header tells the handicapped player on every page, so a handicap is not
+  mistaken for a foggy month; it can be dismissed per browser and returns when the handicap
+  changes.
 - **Organiser tools.** `player handicap <CALL> fog|thick|none` (audited as
   `player.handicap_set` / `player.handicap_removed`), `player list --handicapped`, a Handicap line
   in `player show`; deleting a player clears it, suspending keeps it.

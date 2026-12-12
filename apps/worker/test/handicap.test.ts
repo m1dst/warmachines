@@ -206,6 +206,9 @@ describe("a handicapped player's own view (spec 018, US1)", () => {
     expect((await me(t.a)).fogHandicap).toBe('thick');
     expect((await me(t.b)).fogHandicap).toBe('fog');
     expect((await me(t.c)).fogHandicap).toBeNull();
+    // When the handicap was set, so the banner can show again after a change.
+    expect((await me(t.a)).fogHandicapSince).toBe(new Date(NOV_15 * 1000).toISOString().replace('.000Z', 'Z'));
+    expect((await me(t.c)).fogHandicapSince).toBeNull();
     const anon = await new Client().json(await new Client().get('/auth/me'));
     expect(anon).toEqual({ authenticated: false, principal: null });
   });

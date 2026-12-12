@@ -1,5 +1,6 @@
 /** Sign-in routes (ADR-0004; spec 011-adopt-radio-kit): radio-kit's handlers under War Machines' identity and policy. */
 import type { FogHandicap } from '@war-machines/shared';
+import { isoUtc } from '@war-machines/shared';
 import { auth } from '../auth/auth.js';
 import type { RequestContext, Router } from '../http/router.js';
 
@@ -22,10 +23,13 @@ async function me(c: RequestContext): Promise<Response> {
   if (!res.ok) return res;
   const body = (await res.clone().json()) as { principal?: { playerId: number } | null };
   if (!body.principal) return res;
-  const row = await c.env.DB.prepare('SELECT fog_handicap FROM players WHERE id = ?1')
+  const row = await c.env.DB.prepare('SELECT fog_handicap, fog_handicap_set_at FROM players WHERE id = ?1')
     .bind(body.principal.playerId)
-    .first<{ fog_handicap: FogHandicap | null }>();
-  const out = { ...body, principal: { ...body.principal, fogHandicap: row?.fog_handicap ?? null } };
+    .first<{ fog_handicap: FogHandicap | null; fog_handicap_set_at: number | null }>();
+  const handicap = row?.fog_handicap ?? null;
+  // When it was set, so the web can show its banner again after a change (dismissed per browser).
+  const since = handicap && row?.fog_handicap_set_at != null ? isoUtc(row.fog_handicap_set_at) : null;
+  const out = { ...body, principal: { ...body.principal, fogHandicap: handicap, fogHandicapSince: since } };
   const headers = new Headers(res.headers);
   headers.delete('Content-Length'); // the body grew
   return new Response(JSON.stringify(out), { status: res.status, headers });

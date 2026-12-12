@@ -11,6 +11,7 @@ import { History, HistoryGame, Leaderboard, MyBoard, PlayerBoardPage, UploadPage
 import { Profile } from './pages/Profile.js';
 import { Help } from './pages/Help.js';
 import { Options } from './pages/Options.js';
+import { HandicapBanner } from './components/HandicapBanner.js';
 
 // The certificate page brings its own fonts, QR and PDF code, so it loads only when opened (spec 016).
 const CertificatePage = lazy(() => import('./pages/Certificate.js'));
@@ -125,6 +126,7 @@ function Shell() {
           </button>
         </div>
       ) : null}
+      <HandicapBanner principal={principal} />
       <main id="main" className="main">
         {loading ? (
           <p className="muted" role="status">

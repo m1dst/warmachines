@@ -182,3 +182,4 @@ Recorded on 2026-12-12; each is noted as "*changed during implementation*" on it
 - `Principal.fogHandicap` is optional in the shared type, because radio-kit builds the principal; the Worker always sends it.
 - The history page's own board for a month not yet final draws from the player's own game, so it carries the handicap fog too.
 - A player's live rank can change when someone else's thick handicap is set or removed, since live ranks leave thick-handicapped players out (FR-1806).
+- Added after release (2026-12-12): a banner under the site header tells a signed-in handicapped player about their handicap on every page, so it is not mistaken for a foggy month. It can be dismissed per browser and shows again when the handicap changes; `/auth/me` gains `principal.fogHandicapSince` for that. See [contracts/ui-handicap.md](contracts/ui-handicap.md#banner-added-2026-12-12-after-release).
