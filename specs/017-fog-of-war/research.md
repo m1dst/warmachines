@@ -79,7 +79,7 @@ Read from `packages/game-engine/src/scoring.ts`:
 
 **Decision**: CSS only, in `styles.css`, with no new asset and nothing inline (CSP `style-src 'self'`).
 
-- A `board--fog` or `board--thick-fog` class on the board. A fog layer sits above the grid's background and below the cell symbols, so symbols and labels keep their contrast. Two `::before`/`::after` layers of soft `radial-gradient` mist in the gunmetal tokens drift slowly in opposite directions (`@keyframes fog-drift`, `transform: translate3d` only, about 60 to 90 s per loop, so cheap to draw). `pointer-events: none` leaves every cell button usable.
+- A `board--fog` or `board--thick-fog` class on the board. A fog layer sits above the grid's background and below the cell symbols, so symbols and labels keep their contrast. Two `::before`/`::after` layers of soft `radial-gradient` mist in the gunmetal tokens drift slowly in opposite directions (`@keyframes fog-drift`, `transform: translate3d` only, 16 to 28 s each way, so visibly moving but still cheap to draw; first planned at 60 to 90 s, sped up on 2026-12-12 because that drift could not be seen). `pointer-events: none` leaves every cell button usable.
 - Thick fog: denser, more opaque layers, plus a third, slower layer.
 - Labels (column letters, row numbers) are outside the grid and are never covered. Square names in the cells' accessible names are unchanged.
 - `prefers-reduced-motion: reduce`: no animation. The layers become one still veil.
