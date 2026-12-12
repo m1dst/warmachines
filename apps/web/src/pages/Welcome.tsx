@@ -1,5 +1,5 @@
 import { useApp } from '../lib/app-state.js';
-import { boardFog } from '../lib/rules.js';
+import { handicapView } from '../lib/rules.js';
 import { Link } from '../lib/router.js';
 import { Board, emptyCells } from '../components/Board.js';
 import { Emblem, MachineIcon } from '../components/Art.js';
@@ -9,7 +9,9 @@ import { RulesChangedNotice } from '../components/Rules.js';
 
 export function Welcome() {
   const { config, currentGame, principal } = useApp();
-  const rules = currentGame?.rules;
+  // A signed-in player with a fog handicap sees the battlefield in fog too (spec 018).
+  const view = currentGame ? handicapView(currentGame, principal?.fogHandicap) : null;
+  const rules = view?.rules;
   // A replacement game (ADR-0025) starts mid-month: its allowance counts from its own start.
   const replacement = currentGame?.replacesGameId ? currentGame : null;
   return (
@@ -58,7 +60,8 @@ export function Welcome() {
               cells={emptyCells(rules)}
               caption="The battlefield"
               compact
-              fog={currentGame ? boardFog(currentGame) : null}
+              fog={view?.fog ?? null}
+              handicap={view?.handicap ?? null}
               activity={!!config?.activityEnabled}
               live={!!config?.liveActivityEnabled}
             />

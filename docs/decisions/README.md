@@ -34,6 +34,7 @@ the old ADR's status line to `Superseded by ADR-MMMM` (the only permitted edit t
 | [0025](0025-replacement-games.md) | Replacement games: end the running game and start another part-way through a month | Accepted |
 | [0026](0026-battle-certificates.md) | Battle certificates made in the browser from a record frozen at finalisation | Accepted |
 | [0027](0027-fog.md) | Fog and thick fog: hide the mask, the map and (thick) the results until finalisation | Accepted |
+| [0028](0028-fog-handicap.md) | Fog handicaps: one player in fog or thick fog while everyone else plays as usual | Accepted |
 
 Template for new ADRs: copy any ADR, keep the headings
 (Status, Date, Features, Context, Decision, Alternatives, Consequences).

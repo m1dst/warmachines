@@ -23,7 +23,8 @@ type Entry = StandingsEntry;
 export async function loadCertificate(c: RequestContext, g: GameRow, callsign: string, entries: readonly Entry[]): Promise<CertificateResponse> {
   const wanted = callsign.toUpperCase();
   const entry = entries.find((e) => e.callsign !== DELETED_PLAYER && e.callsign.toUpperCase() === wanted);
-  if (!entry) throw new ApiError('NOT_FOUND', `No certificate for ${callsign} in ${gameDisplayName(g.id)}.`);
+  // Final standings always carry a rank; an unranked (live) entry has no certificate.
+  if (!entry || entry.rank === null) throw new ApiError('NOT_FOUND', `No certificate for ${callsign} in ${gameDisplayName(g.id)}.`);
 
   const db = c.env.DB;
   const rules = JSON.parse(g.rules_json) as GameRules;
@@ -54,6 +55,7 @@ export async function loadCertificate(c: RequestContext, g: GameRow, callsign: s
     fleetDestroyedTogether: summary.fleetDestroyed?.by.includes(entry.callsign) ? { at: summary.fleetDestroyed.at } : null,
     clubAverage: summary.players > 0 ? summary.averageScore : null,
     details: record ? details(record, fleet, rules, revealed) : null,
+    handicap: entry.handicap,
   };
 }
 

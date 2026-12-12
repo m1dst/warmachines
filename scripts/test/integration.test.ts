@@ -646,3 +646,98 @@ describe("another product's database", () => {
     expect(await dbA.ownerProblem()).toBeNull();
   });
 });
+
+describe('player handicap: a fog or thick fog handicap for one player (spec 018)', () => {
+  beforeAll(async () => {
+    await dbA.exec([
+      sql`INSERT INTO players (id, callsign, status, created_at, updated_at) VALUES (30, 'G4HCP', 'active', ${now}, ${now})`,
+      sql`INSERT INTO players (id, callsign, status, created_at, updated_at) VALUES (31, 'G4GON', 'deleted', ${now}, ${now})`,
+    ]);
+  }, 60_000);
+
+  const stored = async () =>
+    (await dbA.first<{ fog_handicap: string | null; fog_handicap_set_at: number | null }>(
+      sql`SELECT fog_handicap, fog_handicap_set_at FROM players WHERE id = 30`,
+    ))!;
+  const audits = async () =>
+    (await dbA.query<{ action: string; details_json: string }>(sql`SELECT action, details_json FROM audit_log WHERE subject = 'G4HCP' ORDER BY id`)).map(
+      (a) => ({ action: a.action, details: JSON.parse(a.details_json) as Record<string, unknown> }),
+    );
+
+  it('sets, changes and removes a handicap, audited; repeating a value changes nothing', async () => {
+    const set = await run('player', 'handicap', 'G4HCP', 'thick', '--note', 'won Nov and Dec');
+    expect(set.exitCode).toBe(0);
+    expect(set.data).toMatchObject({ changed: true, from: null, to: 'thick' });
+    const s1 = await stored();
+    expect(s1.fog_handicap).toBe('thick');
+    expect(s1.fog_handicap_set_at).toBeGreaterThanOrEqual(now);
+
+    expect((await run('player', 'handicap', 'G4HCP', 'fog')).data).toMatchObject({ changed: true, from: 'thick', to: 'fog' });
+    expect((await run('player', 'handicap', 'G4HCP', 'fog')).data).toMatchObject({ changed: false, from: 'fog', to: 'fog' });
+    expect((await stored()).fog_handicap).toBe('fog');
+
+    expect((await run('player', 'handicap', 'G4HCP', 'none')).data).toMatchObject({ changed: true, from: 'fog', to: null });
+    expect(await stored()).toEqual({ fog_handicap: null, fog_handicap_set_at: null });
+
+    expect(await audits()).toEqual([
+      { action: 'player.handicap_set', details: { playerId: 30, from: null, to: 'thick', note: 'won Nov and Dec' } },
+      { action: 'player.handicap_set', details: { playerId: 30, from: 'thick', to: 'fog' } },
+      { action: 'player.handicap_removed', details: { playerId: 30, from: 'fog' } },
+    ]);
+  }, 120_000);
+
+  it('refuses an unknown or deleted callsign and any other strength', async () => {
+    const unknown = await run('player', 'handicap', 'G4NOP', 'thick');
+    expect(unknown.exitCode).toBe(3);
+    expect(unknown.error?.code).toBe('PLAYER_NOT_FOUND');
+    const gone = await run('player', 'handicap', 'G4GON', 'thick');
+    expect(gone.exitCode).toBe(3);
+    expect(gone.error?.code).toBe('PLAYER_DELETED');
+    const bad = await run('player', 'handicap', 'G4HCP', 'light');
+    expect(bad.exitCode).toBe(2);
+    expect(bad.error?.message).toContain('A handicap is "fog", "thick" or "none", e.g. player handicap G4HCP thick.');
+    expect((await run('player', 'handicap', 'G4HCP')).exitCode).toBe(2);
+    expect((await stored()).fog_handicap).toBeNull();
+  }, 120_000);
+
+  const printed = () =>
+    vi
+      .mocked(console.log)
+      .mock.calls.map((c) => String(c[0]))
+      .join('\n');
+
+  it('list --handicapped, show, suspend keeps it, delete clears it', async () => {
+    await dbA.exec([
+      sql`INSERT INTO players (id, callsign, status, created_at, updated_at) VALUES (32, 'G4HCQ', 'active', ${now}, ${now})`,
+      sql`INSERT INTO players (id, callsign, status, created_at, updated_at) VALUES (33, 'G4HCR', 'active', ${now}, ${now})`,
+    ]);
+    expect((await run('player', 'handicap', 'G4HCP', 'thick')).exitCode).toBe(0);
+    expect((await run('player', 'handicap', 'G4HCQ', 'fog')).exitCode).toBe(0);
+
+    const list = await run('player', 'list', '--handicapped');
+    expect(list.exitCode).toBe(0);
+    const rows = list.data as { callsign: string; fog_handicap: string; fog_handicap_set_at: number }[];
+    expect(rows.map((r) => [r.callsign, r.fog_handicap])).toEqual([
+      ['G4HCP', 'thick'],
+      ['G4HCQ', 'fog'],
+    ]);
+    expect(printed()).toMatch(/G4HCP.*thick.*\d{4}-\d\d-\d\dT\d\d:\d\d/);
+
+    vi.mocked(console.log).mockClear();
+    const show = await run('player', 'show', 'G4HCP');
+    expect(show.data).toMatchObject({ fogHandicap: 'thick', fogHandicapSetAt: expect.stringMatching(/Z$/) });
+    expect(printed()).toMatch(/Handicap: thick fog \(since \d{4}-\d\d-\d\dT[\d:]+Z?\)/);
+    vi.mocked(console.log).mockClear();
+    expect((await run('player', 'show', 'G4HCR')).data).toMatchObject({ fogHandicap: null, fogHandicapSetAt: null });
+    expect(printed()).toContain('Handicap: none');
+
+    // Suspending keeps the handicap; the list combines with --status.
+    expect((await run('player', 'suspend', 'G4HCQ')).exitCode).toBe(0);
+    expect(((await run('player', 'list', '--handicapped', '--status', 'suspended')).data as { callsign: string }[]).map((r) => r.callsign)).toEqual(['G4HCQ']);
+
+    // Deleting clears it.
+    expect((await run('player', 'delete', 'G4HCP', '--yes', '--confirm', 'G4HCP')).exitCode).toBe(0);
+    expect(await stored()).toEqual({ fog_handicap: null, fog_handicap_set_at: null });
+    expect(((await run('player', 'list', '--handicapped')).data as { callsign: string }[]).map((r) => r.callsign)).toEqual(['G4HCQ']);
+  }, 120_000);
+});

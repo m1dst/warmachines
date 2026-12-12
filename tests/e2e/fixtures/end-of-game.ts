@@ -171,6 +171,7 @@ export async function mockEndOfGame(page: Page, scenario: Scenario = {}): Promis
     bestContact: { workedCallsign: 'DL1AAA', square: sq(m0!.cells[m0!.cells.length - 1]!), at: iso(t0 + 86_400 * 3), machineName: m0!.name },
     lastUploadAt: iso(t0 + 86_400 * 20),
     fleetDestroyedAt: null,
+    handicap: null,
   };
 
   const entry = (rank: number, callsign: string, score: number): LeaderboardEntry => ({
@@ -185,6 +186,7 @@ export async function mockEndOfGame(page: Page, scenario: Scenario = {}): Promis
     qsosToFinalScore: 90,
     lastScoringAt: iso(t0 + 86_400 * 9),
     achievements: [],
+    handicap: null,
   });
   const leaderboard: LeaderboardResponse = {
     game: finalGame,
@@ -224,6 +226,7 @@ export async function mockEndOfGame(page: Page, scenario: Scenario = {}): Promis
     bestContact: null,
     lastUploadAt: iso(Date.parse(current.startsAt) / 1000 + 86_400 * 25),
     fleetDestroyedAt: null,
+    handicap: null,
     ...scenario.current?.board?.(curFleet, curRules),
   };
 
@@ -235,6 +238,7 @@ export async function mockEndOfGame(page: Page, scenario: Scenario = {}): Promis
     cells: myFinal.cells.map(({ shotAt: _a, shotBy: _b, ...c }) => c),
     fleetStatus: myFinal.fleetStatus,
     achievements: [],
+    handicap: null,
   };
 
   const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });

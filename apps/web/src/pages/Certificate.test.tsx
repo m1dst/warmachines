@@ -65,6 +65,7 @@ const CERT: CertificateResponse = {
   fleetDestroyedTogether: null,
   clubAverage: 14.2,
   details: null,
+  handicap: null,
 };
 
 function respond(status: number, body: unknown) {

@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { GameDetail, LeaderboardResponse } from '@war-machines/shared';
+import type { GameDetail, LeaderboardEntry, LeaderboardResponse } from '@war-machines/shared';
 import { gameMonthWindow } from '@war-machines/shared';
 import { DEFAULT_RULES } from '@war-machines/game-engine';
 import { Board, Legend, emptyCells } from './components/Board.js';
@@ -9,10 +9,11 @@ import { RulesChangedNotice, RulesSummary, describeRulesChange } from './compone
 import { SquareActivityPanel } from './components/Activity.js';
 import { forgetKey, isRemembered, loadRememberedKey, rememberKey } from './lib/remembered-key.js';
 import { InfoTip } from './components/InfoTip.js';
-import { OPTION_FOR_RULE, OPTION_NAMES, optionAnchor } from './pages/Options.js';
+import { OPTION_FOR_RULE, OPTION_NAMES, PlayerHandicaps, SCENARIOS, optionAnchor } from './pages/Options.js';
 import { CeaseFire, MomentFrame, Stamp, VerifyMoment } from './components/Moments.js';
-import { ammo, ammoMessage, countdown, notableOptions, useNow } from './lib/moments.js';
-import { LeaderboardTable } from './pages/Game.js';
+import { ammo, ammoMessage, countdown, notableOptions, podium, useNow } from './lib/moments.js';
+import { LeaderboardTable, thickFogScoreText } from './pages/Game.js';
+import { boardFogLift, handicapView } from './lib/rules.js';
 
 afterEach(cleanup);
 
@@ -151,6 +152,86 @@ describe('fog board (spec 017)', () => {
   });
 });
 
+describe("fog handicap: the player's own board (spec 018, US1)", () => {
+  const clearsAt = '2026-12-03T23:59:00Z';
+  const plain = { ...DEFAULT_RULES, mask: null };
+
+  it('the status line names the handicap when it decides the strength', () => {
+    render(<Board rules={plain} cells={emptyCells(plain)} caption="Mine" fog={{ mode: 'thick', clearsAt }} handicap="thick" />);
+    expect(
+      screen.getByText(
+        'You are playing under a thick fog handicap: the map, the deployable squares and all your results are hidden until the results are final on 3 Dec.',
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText('Thick fog handicap')).toBeTruthy();
+    cleanup();
+    render(<Board rules={plain} cells={emptyCells(plain)} caption="Mine" fog={{ mode: 'fog', clearsAt }} handicap="fog" />);
+    expect(
+      screen.getByText('You are playing under a fog handicap: the map and the deployable squares are hidden from you until the results are final on 3 Dec.'),
+    ).toBeTruthy();
+    expect(screen.getByText('Fog handicap')).toBeTruthy();
+  });
+
+  it('a month in fog with a thick handicap: the handicap line; a month at least as foggy: the month line, then the handicap', () => {
+    const foggy = { ...plain, fog: 'fog' as const };
+    render(<Board rules={foggy} cells={emptyCells(foggy)} caption="Mine" fog={{ mode: 'thick', clearsAt }} handicap="thick" />);
+    expect(screen.getByText(/^You are playing under a thick fog handicap:/)).toBeTruthy();
+    cleanup();
+    const thick = { ...plain, fog: 'thick' as const };
+    render(<Board rules={thick} cells={emptyCells(thick)} caption="Mine" fog={{ mode: 'thick', clearsAt }} handicap="fog" />);
+    expect(
+      screen.getByText(
+        'Thick fog: the map, the deployable squares and all results are hidden until the results are final on 3 Dec. You also have a fog handicap.',
+      ),
+    ).toBeTruthy();
+    cleanup();
+    render(<Board rules={foggy} cells={emptyCells(foggy)} caption="Mine" fog={{ mode: 'fog', clearsAt }} handicap="fog" />);
+    expect(
+      screen.getByText('Fog: the map and the deployable squares are hidden until the results are final on 3 Dec. You also have a fog handicap.'),
+    ).toBeTruthy();
+  });
+
+  it('a handicapped board has no blocked square, so the live heatmap listens to every square', () => {
+    const { container } = render(<Board rules={plain} cells={emptyCells(plain)} caption="Mine" fog={{ mode: 'fog', clearsAt }} handicap="fog" />);
+    expect(emptyCells(plain).every((c) => !c.blocked)).toBe(true);
+    expect(container.querySelector('.cell--blocked')).toBeNull();
+    expect(container.querySelector('.board--fog')).not.toBeNull();
+  });
+
+  it('the score panel sentence names the handicap when it decides', () => {
+    const g = (fog: 'fog' | 'thick' | null, monthFog?: 'fog' | 'thick') =>
+      ({ fog, rules: { ...DEFAULT_RULES, ...(monthFog ? { fog: monthFog } : {}) } }) as unknown as GameDetail;
+    expect(thickFogScoreText(g('thick'), 'thick')).toBe(
+      ' You are playing under a thick fog handicap: your points, hits and rank are revealed when the results are final.',
+    );
+    expect(thickFogScoreText(g('thick', 'thick'), 'thick')).toBe(
+      ' This month is in thick fog: your points, hits and rank are revealed when the results are final.',
+    );
+    expect(thickFogScoreText(g('fog'), 'fog')).toBe('');
+    expect(thickFogScoreText(g(null), null)).toBe('');
+  });
+
+  it('the welcome page fogs the battlefield for a signed-in handicapped player only', () => {
+    const game = { state: 'active', fog: null, submissionClosesAt: clearsAt, rules: { ...DEFAULT_RULES } } as unknown as GameDetail;
+    const none = handicapView(game, null);
+    expect(none).toEqual({ rules: game.rules, fog: null, handicap: null });
+    expect(handicapView(game, undefined)).toEqual(none);
+    const fogged = handicapView(game, 'fog');
+    expect(fogged.fog).toEqual({ mode: 'fog', clearsAt });
+    expect(fogged.rules.mask).toBeNull();
+    expect(fogged.handicap).toBe('fog');
+    expect(handicapView({ ...game, fog: 'thick' } as GameDetail, 'fog').fog).toEqual({ mode: 'thick', clearsAt });
+    // Once the month is final the handicap has lifted.
+    expect(handicapView({ ...game, state: 'completed' } as GameDetail, 'thick')).toEqual({ rules: game.rules, fog: null, handicap: null });
+    const { container } = render(
+      <Board rules={fogged.rules} cells={emptyCells(fogged.rules)} caption="The battlefield" fog={fogged.fog} handicap={fogged.handicap} />,
+    );
+    expect(container.querySelector('.board--fog')).not.toBeNull();
+    expect(container.querySelector('.cell--blocked')).toBeNull();
+    expect(screen.getByText(/^You are playing under a fog handicap:/)).toBeTruthy();
+  });
+});
+
 describe('thick fog (spec 017, US2)', () => {
   const thick = { ...DEFAULT_RULES, fog: 'thick' as const, mask: null };
   const clearsAt = '2026-12-03T23:59:00Z';
@@ -198,6 +279,7 @@ describe('thick fog (spec 017, US2)', () => {
           qsosToFinalScore: null,
           lastScoringAt: null,
           achievements: [],
+          handicap: null,
         },
       ],
     };
@@ -265,6 +347,31 @@ describe('fog clearing (spec 017, US3)', () => {
     expect(container.querySelector('.board--fog-clearing')).toBeNull();
     expect(container.querySelector('.fog')).toBeNull();
     expect(screen.getByText('The fog has cleared. Here is what you hit.')).toBeTruthy();
+  });
+  it('spec 018: a fog handicap lifts at finalisation even when the month had no fog', () => {
+    const final = { id: '2026-11', fog: null, finalisedAt: '2026-12-04T00:00:00Z', rules: { ...DEFAULT_RULES } };
+    expect(boardFogLift(final)).toBeNull();
+    expect(boardFogLift(final, 'fog')).toEqual({ mode: 'fog', gameId: '2026-11', handicap: 'fog' });
+    expect(boardFogLift(final, 'thick')).toEqual({ mode: 'thick', gameId: '2026-11', handicap: 'thick' });
+    // The month's own fog: 017's line, with the stronger fog.
+    expect(boardFogLift({ ...final, rules: { ...DEFAULT_RULES, fog: 'fog' } }, 'thick')).toEqual({ mode: 'thick', gameId: '2026-11', handicap: null });
+    expect(boardFogLift({ ...final, rules: { ...DEFAULT_RULES, fog: 'thick' } })).toEqual({ mode: 'thick', gameId: '2026-11', handicap: null });
+    // Not while the month is open.
+    expect(boardFogLift({ ...final, fog: 'thick' }, 'thick')).toBeNull();
+    expect(boardFogLift({ ...final, finalisedAt: null }, 'thick')).toBeNull();
+  });
+
+  it('spec 018: the cleared line names the handicap, once per browser', () => {
+    motion(true);
+    const cells = emptyCells(DEFAULT_RULES);
+    render(<Board rules={DEFAULT_RULES} cells={cells} caption="Cleared" fogLift={{ mode: 'thick', gameId: '2026-09', handicap: 'thick' }} />);
+    expect(screen.getByText('Your thick fog handicap has cleared. Here is what really happened.')).toBeTruthy();
+    cleanup();
+    render(<Board rules={DEFAULT_RULES} cells={cells} caption="Cleared" fogLift={{ mode: 'fog', gameId: '2026-08', handicap: 'fog' }} />);
+    expect(screen.getByText('Your fog handicap has cleared. Here is what you hit.')).toBeTruthy();
+    cleanup();
+    render(<Board rules={DEFAULT_RULES} cells={cells} caption="Cleared" fogLift={{ mode: 'fog', gameId: '2026-08', handicap: 'fog' }} />);
+    expect(screen.queryByText(/handicap has cleared/)).toBeNull();
   });
 });
 
@@ -520,6 +627,29 @@ describe('Game options page', () => {
     expect(OPTION_FOR_RULE.fog).toBe('Fog');
   });
 
+  it('explains player handicaps in their own section, with how they combine (spec 018)', () => {
+    const { container } = render(<PlayerHandicaps />);
+    const section = container.querySelector('#player-handicaps')!;
+    expect(section.querySelector('h2')?.textContent).toBe('Player handicaps');
+    const text = section.textContent!;
+    expect(text).toContain('A fog handicap hides the map and the deployable squares from that player only');
+    expect(text).toContain('A thick fog handicap also hides every result');
+    expect(text).toContain('honour-based');
+    expect(text).toMatch(/in team and first come, first served months/i);
+    const rows = [...section.querySelectorAll('tbody tr')].map((r) => [...r.children].map((c) => c.textContent));
+    expect(rows).toEqual([
+      ['Fog', 'No extra effect', 'The player is in thick fog, everyone else in fog'],
+      ['Thick fog', 'No extra effect', 'No extra effect'],
+      ['Hidden fleet', "The map is hidden from the player; the fleet's make-up is hidden from everyone", 'The player knows nothing until the end'],
+      ['Armour', 'Damage shown as usual', 'Damage hidden from the player'],
+      ['Team, or first come, first served', 'As usual', 'The player fires blind; their hits are still shown to the others'],
+      ['Upload deadline', 'Independent', 'Independent'],
+    ]);
+    // Handicaps belong to players, not to a month's rules.
+    expect(OPTION_NAMES).not.toContain('Player handicaps');
+    expect(SCENARIOS.map((x) => x.settings)).toContain("Give last month's winner a thick fog handicap: they fire blind while everyone else plays as usual.");
+  });
+
   it('shows damage and armour in the board legend', () => {
     render(<Legend armour={3} />);
     expect(screen.getByText('Damaged: needs 3 hits')).toBeTruthy();
@@ -662,5 +792,85 @@ describe('next battle links', () => {
     expect(notableOptions({ ...DEFAULT_RULES, fog: 'thick' })).toEqual([{ name: 'thick fog', anchor: 'option-fog' }]);
     expect(notableOptions({ ...DEFAULT_RULES, fog: 'fog' })).toEqual([{ name: 'fog', anchor: 'option-fog' }]);
     expect(anchors.has('option-fog')).toBe(true);
+  });
+});
+
+describe('fog handicap: the leaderboard (spec 018, US2)', () => {
+  const clearsAt = '2026-12-03T23:59:00Z';
+  const ranked = (rank: number, callsign: string, score: number, handicap: LeaderboardEntry['handicap'] = null): LeaderboardEntry => ({
+    rank,
+    callsign,
+    score,
+    uniqueShots: 5,
+    hits: 2,
+    machinesDestroyed: 0,
+    consumedQsos: 6,
+    shotsFired: 5,
+    qsosToFinalScore: 3,
+    lastScoringAt: '2026-11-04T12:00:00Z',
+    achievements: [],
+    handicap,
+  });
+  const withheld = (callsign: string, shotsFired: number): LeaderboardEntry => ({
+    rank: null,
+    callsign,
+    score: null,
+    uniqueShots: null,
+    hits: null,
+    machinesDestroyed: null,
+    consumedQsos: 8,
+    shotsFired,
+    qsosToFinalScore: null,
+    lastScoringAt: null,
+    achievements: [],
+    handicap: 'thick',
+  });
+  const board = (entries: LeaderboardEntry[], fogged = false, provisional = true): LeaderboardResponse => ({
+    game: game('2026-11'),
+    provisional,
+    fogged,
+    generatedAt: '2026-11-15T12:00:00Z',
+    boardsAvailable: false,
+    entries,
+  });
+  const caption = 'Players with a thick fog handicap are not ranked until the results are final on 3 Dec.';
+
+  it('lists thick-handicapped players after the ranked ones, under "In the fog", with no rank or score', () => {
+    render(<LeaderboardTable lb={board([ranked(1, 'G4BBB', 9, 'fog'), ranked(2, 'G4CCC', 4), withheld('G4AAA', 7)])} fogClearsAt={clearsAt} />);
+    expect(screen.getByText(caption)).toBeTruthy();
+    const bodies = document.querySelectorAll('tbody');
+    expect(bodies).toHaveLength(2);
+    const fogBody = bodies[1]!;
+    expect(fogBody.querySelector('th[scope="colgroup"]')?.textContent).toBe('In the fog');
+    const row = fogBody.querySelectorAll('tr')[1]!;
+    expect(row.querySelector('th[scope="row"]')?.textContent).toContain('G4AAA');
+    expect(row.querySelector('.handicap-badge--thick')).not.toBeNull();
+    const cells = [...row.querySelectorAll('td')].map((c) => c.textContent);
+    expect(cells[0]).toBe('');
+    expect(cells[1]).toBe('Hidden in the fog (7 shots fired)');
+    expect(cells).toContain('8');
+    // The ranked rows carry their badges too.
+    const first = bodies[0]!.querySelector('tr')!;
+    expect(first.querySelector('.handicap-badge--fog')).not.toBeNull();
+    expect(bodies[0]!.querySelectorAll('tr')[1]!.querySelector('.handicap-badge')).toBeNull();
+  });
+
+  it('shows no caption and no "In the fog" group when nobody is withheld', () => {
+    render(<LeaderboardTable lb={board([ranked(1, 'G4BBB', 9, 'fog')])} fogClearsAt={clearsAt} />);
+    expect(screen.queryByText(caption)).toBeNull();
+    expect(document.querySelectorAll('tbody')).toHaveLength(1);
+  });
+
+  it('a month in thick fog keeps the spec 017 table, with badges', () => {
+    render(<LeaderboardTable lb={board([withheld('G4AAA', 7), { ...withheld('G4BBB', 3), handicap: null }], true)} fogClearsAt={clearsAt} />);
+    expect(screen.getAllByRole('columnheader').map((h) => h.firstChild?.textContent)).toEqual(['Callsign', 'Shots fired', 'Contacts used']);
+    expect(screen.queryByText(caption)).toBeNull();
+    const rows = screen.getAllByRole('rowheader');
+    expect(rows[0]!.querySelector('.handicap-badge--thick')).not.toBeNull();
+    expect(rows[1]!.textContent).toBe('G4BBB');
+  });
+
+  it('the podium ignores withheld entries', () => {
+    expect(podium(board([ranked(1, 'G4BBB', 9), withheld('G4AAA', 7)], false, false))).toEqual([{ place: 1, callsigns: ['G4BBB'], score: 9 }]);
   });
 });

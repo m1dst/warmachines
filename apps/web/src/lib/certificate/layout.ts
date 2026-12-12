@@ -180,11 +180,14 @@ export function layoutCertificate(input: LayoutInput): Layout {
   fact('Dates', battleDates(g.startsAt, g.endsAt));
   fact('Board area', g.rules.region.name);
   fact('Placing', placing(cert.rank, cert.operators, cert.tied));
+  // Spec 018: the fog handicap the player had at finalisation, openly, under the placing. It shares
+  // the note's line when the battle has a note too.
+  const handicap = cert.handicap ? `Played under a ${cert.handicap === 'thick' ? 'thick fog' : 'fog'} handicap` : null;
   const note = battleNote(cert);
-  if (note) {
-    els.push(text(cx, PAPER.y + 566, note, 'body', 32, CERT.inkMuted, 'middle', 2300));
-    fact('Note', note);
-  }
+  const line = handicap && note ? `${handicap}. ${note}` : (handicap ?? note);
+  if (line) els.push(text(cx, PAPER.y + 566, line, 'body', 32, CERT.inkMuted, 'middle', 2300));
+  if (handicap) fact('Handicap', handicap);
+  if (note) fact('Note', note);
 
   stats(els, fact, cert);
   honours(els, fact, cert);
