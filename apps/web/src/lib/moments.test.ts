@@ -197,6 +197,7 @@ function board(over: Partial<PlayerGameState> = {}, g = game('active')): PlayerG
     qsosToFinalScore: 8,
     lastScoringAt: null,
     rank: 2,
+    handicap: null,
     recalculatedAt: null,
     bestContact: null,
     lastUploadAt: '2026-12-29T10:00:00Z',
@@ -327,6 +328,7 @@ describe('podium (Story 4)', () => {
     qsosToFinalScore: null,
     lastScoringAt: null,
     achievements: [],
+    handicap: null,
   });
 
   it('places 1 to 3, tied players share a step, provisional standings give none', () => {

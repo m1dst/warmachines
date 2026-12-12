@@ -766,6 +766,34 @@ input[aria-invalid='true'] {
   font-size: 0.9rem;
   color: var(--c-text);
 }
+/* Fog handicap badge (spec 018): a fog symbol and the strength in words, by a callsign. */
+.handicap-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  margin-left: 0.4em;
+  padding: 0.05em 0.45em;
+  border: 1px solid var(--c-line);
+  border-radius: 999px;
+  background: var(--c-panel2);
+  color: var(--c-text);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.handicap-badge--thick {
+  border-color: var(--c-muted);
+}
+.handicap-badge__sym {
+  width: 1.2em;
+  height: 0.75em;
+  fill: none;
+  stroke: var(--c-muted);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
 .fog {
   --fog-a: var(--c-fog-a);
   position: absolute;
@@ -1541,6 +1569,15 @@ progress {
 .table tbody tr:first-child td,
 .table tbody tr:first-child th {
   color: var(--c-amber);
+}
+/* Spec 018: players under a thick fog handicap, unranked until the results are final. The group
+   heading reads like the column headings, not like the leader's row. */
+.table .table__fog-group th[scope='colgroup'] {
+  padding-top: 14px;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--c-muted);
 }
 /* Leaderboards on phones: tighter cells; rank and callsign stay pinned on the left while the
    numbers scroll sideways; achievements shrink to one star each (names in the tooltip and for

@@ -16,7 +16,7 @@ import {
 
 /** Rules and FAQ. All numbers come from the active game's immutable rules snapshot. */
 export function Help() {
-  const { currentGame: g, config } = useApp();
+  const { currentGame: g, config, principal } = useApp();
   if (!g) return <p className="muted">Loading rules…</p>;
   const r = g.rules;
   const east = r.region.west + r.region.cols * 2;
@@ -61,6 +61,17 @@ export function Help() {
         The site is not just blurring the board: the hidden squares and results are never sent to your browser until the fog clears, so there is nothing to find
         by looking at the page. The fog never changes a result. It lifts when uploads close and the results are final, and your board then shows everything,
         scored exactly as it would have been without fog. With nothing to aim at, the best plan is to spread your contacts across the whole board.
+      </p>
+
+      <h3 id="fog-handicap">Fog handicap</h3>
+      <p>
+        {principal?.fogHandicap ? `You have a ${principal.fogHandicap === 'thick' ? 'thick fog' : 'fog'} handicap. ` : ''}
+        If someone finds the game too easy, the organisers can give that one player a fog handicap, whatever the month&apos;s own fog. A fog handicap hides the
+        map and the deployable squares from that player only; a thick fog handicap also hides all their results, from them and from everyone else, until the
+        results are final. The handicap is shown by the player&apos;s callsign, lasts until the organisers remove it, and never changes a score: when the fog
+        lifts the player is ranked with everyone else. The map is public, so a plain fog handicap is honour-based. In team and first come, first served months
+        the other players still see the hits a thick-handicapped player makes on the shared board. See{' '}
+        <Link to="/options#player-handicaps">Player handicaps</Link> for how a handicap combines with each option.
       </p>
 
       <h2>Your ammunition</h2>

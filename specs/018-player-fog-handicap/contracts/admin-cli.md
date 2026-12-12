@@ -10,10 +10,11 @@ New and changed commands in `npm run admin` (research R9). All support `--env` a
 | `player handicap M0ABC fog` | `M0ABC: fog handicap set (was thick fog).` Audit `player.handicap_set` `{ from: "thick", to: "fog" }` |
 | `player handicap M0ABC none` | `M0ABC: handicap removed (was fog).` Audit `player.handicap_removed` |
 | The same value again | `M0ABC already has a fog handicap; nothing changed.` No audit entry |
-| Unknown or deleted callsign | Refused: `PLAYER_NOT_FOUND`, `No player with callsign M0XYZ.` |
-| Any other strength | Refused: `A handicap is "fog", "thick" or "none", e.g. player handicap M0ABC thick.` |
+| Unknown callsign | Refused (exit 3): `PLAYER_NOT_FOUND`, `No player with callsign M0XYZ.` |
+| Deleted callsign | Refused (exit 3): `PLAYER_DELETED`, `M0XYZ has been deleted.`, as `player suspend` does |
+| Any other strength, or none given | Usage error (exit 2): `A handicap is "fog", "thick" or "none", e.g. player handicap M0ABC thick.` |
 
-An alias resolves to its player, as for the other `player` commands.
+The callsign is the player's base callsign, as for the other `player` commands (aliases are not resolved).
 
 ## `player list --handicapped`
 

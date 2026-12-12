@@ -7,7 +7,7 @@ Decisions are in [research.md](research.md). Types extend those of spec 017 ([01
 ```sql
 -- Fog handicap (spec 018, ADR-0028). Changes what a player is shown, never a result.
 ALTER TABLE players ADD COLUMN fog_handicap TEXT CHECK (fog_handicap IN ('fog', 'thick'));  -- NULL: none
-ALTER TABLE players ADD COLUMN fog_handicap_set_at INTEGER;                                  -- epoch ms, NULL when none
+ALTER TABLE players ADD COLUMN fog_handicap_set_at INTEGER;                                  -- epoch seconds, NULL when none
 -- The handicap in force when the month was finalised; written once by the finalise statement.
 ALTER TABLE game_results ADD COLUMN fog_handicap TEXT;
 ```
@@ -74,7 +74,7 @@ interface PublicPlayerBoard {
 interface Principal {
   // ...existing (GET /auth/me)
   /** The signed-in player's current fog handicap, so pages drawn from public data can fog the board (research R3). */
-  fogHandicap: FogHandicap | null;   // new
+  fogHandicap?: FogHandicap | null;  // new; optional in the type because radio-kit builds the principal (changed during implementation)
 }
 
 interface CertificateResponse {

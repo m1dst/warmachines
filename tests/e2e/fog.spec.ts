@@ -95,6 +95,7 @@ test.describe('fog', () => {
         qsosToFinalScore: null,
         lastScoringAt: null,
         achievements: [],
+        handicap: null,
       })),
     };
     await page.route(`**/api/v1/games/${NEXT}/leaderboard`, (route) =>

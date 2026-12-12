@@ -31,6 +31,7 @@ export function certificate(f: Fixtures): CertificateResponse {
     victory: false,
     fleetDestroyedTogether: null,
     clubAverage: f.summary.averageScore,
+    handicap: null,
     details: {
       destroyed: [{ type: m0.type, name: m0.name, at: m0.destroyedAt }],
       bestShot: { at: m0.destroyedAt, machineName: m0.name, square: f.myFinal.bestContact!.square },

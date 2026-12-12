@@ -99,6 +99,9 @@ export interface GameRules {
 /** The two strengths of fog (spec 017). */
 export type FogMode = 'fog' | 'thick';
 
+/** A player's fog handicap (spec 018): 017's strengths, applied to one player. */
+export type FogHandicap = FogMode;
+
 /** The rules as sent to players and visitors. */
 export type PublicGameRules = Omit<GameRules, 'mask'> & {
   /** Null while fog is in force (spec 017). */
@@ -193,6 +196,11 @@ export interface LeaderboardEntry {
   qsosToFinalScore: number | null;
   lastScoringAt: string | null;
   achievements: Achievement[];
+  /**
+   * The player's fog handicap, shown as a badge (spec 018, FR-1809). Live months: current; finalised
+   * months: at finalisation. A live thick handicap withholds every result on the entry.
+   */
+  handicap: FogHandicap | null;
 }
 
 export interface LeaderboardResponse {
@@ -218,6 +226,8 @@ export interface PublicPlayerBoard {
   cells: BoardCell[];
   fleetStatus: PlayerGameState['fleetStatus'];
   achievements: Achievement[];
+  /** The player's fog handicap when the month was finalised (spec 018). */
+  handicap: FogHandicap | null;
 }
 
 export interface PublicConfig {
@@ -386,6 +396,8 @@ export interface CertificateResponse {
   clubAverage: number | null;
   /** Null when no record exists and the battle's contacts are no longer kept. */
   details: CertificateDetails | null;
+  /** The fog handicap the player had when the battle was finalised (spec 018): the certificate says so. */
+  handicap: FogHandicap | null;
 }
 
 export interface CertificateDetails {
@@ -442,6 +454,11 @@ export interface PlayerGameState {
   lastUploadAt: string | null;
   /** When every machine on the player's board (the shared board in shared and team months) was destroyed. */
   fleetDestroyedAt: string | null;
+  /**
+   * The player's fog handicap for this month (spec 018): their current one while the month is open,
+   * the one in force at finalisation afterwards. Null: none. `game` already reflects it (effective fog).
+   */
+  handicap: FogHandicap | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -454,6 +471,8 @@ export interface Principal {
   aliases: string[];
   status: 'active' | 'suspended';
   sessionExpiresAt: string;
+  /** The signed-in player's current fog handicap, so pages drawn from public data can fog the board (spec 018). */
+  fogHandicap?: FogHandicap | null;
 }
 
 export interface MeResponse {

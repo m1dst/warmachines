@@ -61,11 +61,12 @@ session tokens or verifiers.
 | Command | What it does |
 |---|---|
 | `status` | Players by status, games by state, current game, QSO count, active sessions, pending deletion requests, registration mode, leaderboard visibility |
-| `player list [--status active\|suspended\|deleted] [--search TEXT] [--limit N]` | Players with QSO counts, aliases, last seen |
+| `player list [--status active\|suspended\|deleted] [--search TEXT] [--handicapped] [--limit N]` | Players with QSO counts, aliases, last seen; `--handicapped` lists only players with a fog handicap, with its strength and when it was set |
 | `player show <CALL>` | One player: credentials (metadata only — never verifiers), recent sessions, aliases, results |
 | `player suspend <CALL>` | Blocks sign-in, hides the player from live leaderboards, revokes all sessions |
 | `player unsuspend <CALL>` (alias `reinstate`) | Lifts a suspension |
 | `player delete <CALL>` | Processes a deletion request (C-14, §6). Typed confirmation of the callsign |
+| `player handicap <CALL> fog\|thick\|none` | Gives one player a fog or thick fog handicap, or removes it (§3.4a). Audited |
 | `alias add <CALL> <ALIAS>` | Lets QSOs logged as `<ALIAS>` count for `<CALL>` |
 | `alias revoke <ALIAS>` / `alias list` | Revoke / list aliases |
 | `allowlist add <CALL>... [--note TEXT]` / `remove <CALL>...` / `list` | Manage who may register in `allowlist` mode |
@@ -137,6 +138,37 @@ npm run admin -- --env remote player unsuspend DL1ABC
 
 Suspension revokes every session, blocks sign-in and recovery, and hides the player from live
 leaderboards. Their QSOs and results are kept; final standings of completed games are unaffected.
+
+### 3.4a Fog handicaps
+
+If a few players find the game too easy, give each of them a fog handicap: they play every month
+in fog or thick fog while everyone else plays the month as its options say (spec 018, ADR-0028).
+
+```text
+npm run admin -- --env remote player handicap DL1ABC thick --note "won October and November"
+npm run admin -- --env remote player handicap DL1ABC fog
+npm run admin -- --env remote player handicap DL1ABC none        # remove it
+npm run admin -- --env remote player list --handicapped
+npm run admin -- --env remote player show DL1ABC                  # "Handicap: thick fog (since ...)"
+```
+
+- **`fog`**: the map and the deployable squares are hidden from that player only. Their hits,
+  misses, score and rank show as usual. The mask is public (the source, and the public rules
+  routes), so this one is honour-based.
+- **`thick`**: as fog, and all the player's results are hidden, from them and from everyone else,
+  until the month is final. Their board shows only the squares they fired at; the live
+  leaderboard lists them unranked under "In the fog", and ranks everyone else among themselves.
+  In team and first come, first served months the others still see the hits the player makes on
+  the shared board.
+- If the month itself is in fog, the stronger of the two applies.
+
+A handicap takes effect on the player's next page load, lasts from month to month until you
+remove it, and never changes a result: at finalisation the fog lifts, the player is ranked with
+everyone, and the month keeps a snapshot of the handicap for its badges and certificates, so
+removing it later does not change a finalised month. It is shown openly as a badge by the
+callsign. Suspending a player keeps the handicap; deleting a player clears it. Setting the same
+value again changes nothing; an unknown callsign exits 3 (`PLAYER_NOT_FOUND`), a deleted one
+exits 3 (`PLAYER_DELETED`), and any strength other than `fog`, `thick` or `none` exits 2.
 
 ### 3.4 Aliases (second callsigns)
 
@@ -687,6 +719,13 @@ applies `0006_certificates.sql`, which adds the `game_results.certificate_json` 
 else is needed: battles finalised from then on store their records when finalised, and older
 battles build theirs on first view. To roll back, redeploy the previous tag; older code ignores
 the column.
+
+**Upgrading to the release with fog handicaps (spec 018, migration 0007).** `npm run deploy`
+applies `0007_fog_handicap.sql`, which adds `players.fog_handicap`, `players.fog_handicap_set_at`
+and `game_results.fog_handicap`, all empty. Nothing changes until an organiser sets a handicap.
+To roll back, remove every handicap (`player list --handicapped`, then `player handicap <CALL>
+none` for each) and redeploy the previous tag; older code ignores the columns, and a later
+migration can drop them.
 
 Migrations are forward-only. To roll back a bad release: redeploy the previous git tag; if a
 migration damaged data, restore the pre-deploy backup or use D1 Time Travel

@@ -2,6 +2,7 @@ import type {
   CertificateResponse,
   Achievement,
   FleetRevealResponse,
+  FogHandicap,
   GameRules,
   HealthResponse,
   LeaderboardEntry,
@@ -86,15 +87,19 @@ interface ResultRow {
   achievements_json: string;
   final_rank: number | null;
   display_callsign: string | null;
+  fog_handicap: FogHandicap | null;
+  final_handicap: FogHandicap | null;
 }
 
 /**
  * A standings entry with every result present: what the Worker works with. Thick fog (spec 017)
- * withholds results only when the leaderboard is sent (`fogLeaderboard`).
+ * withholds results only when the leaderboard is sent (`fogLeaderboard`). In a live month a player
+ * under a thick fog handicap (spec 018) has no rank: the others are ranked without them, and their
+ * results are withheld when the leaderboard is sent.
  */
 export interface StandingsEntry extends LeaderboardEntry {
   playerId: number;
-  rank: number;
+  rank: number | null;
   score: number;
   uniqueShots: number;
   hits: number;
@@ -106,13 +111,14 @@ export async function leaderboardEntries(db: D1Database, g: GameRow): Promise<St
   const { results } = await db
     .prepare(
       `SELECT r.player_id, p.callsign, p.status, r.score, r.unique_shots, r.hits, r.machines_destroyed, r.consumed_qsos, r.on_board_contacts,
-              r.qsos_to_final_score, r.last_scoring_at, r.achievements_json, r.final_rank, r.display_callsign
+              r.qsos_to_final_score, r.last_scoring_at, r.achievements_json, r.final_rank, r.display_callsign,
+              p.fog_handicap, r.fog_handicap AS final_handicap
          FROM game_results r JOIN players p ON p.id = r.player_id
         WHERE r.game_id = ?1 AND r.eligible_qsos > 0`,
     )
     .bind(g.id)
     .all<ResultRow>();
-  const toEntry = (r: ResultRow, rank: number, callsign: string): StandingsEntry => ({
+  const toEntry = (r: ResultRow, rank: number | null, callsign: string, handicap: FogHandicap | null): StandingsEntry => ({
     playerId: r.player_id,
     rank,
     callsign,
@@ -125,15 +131,22 @@ export async function leaderboardEntries(db: D1Database, g: GameRow): Promise<St
     qsosToFinalScore: r.qsos_to_final_score,
     lastScoringAt: r.last_scoring_at === null ? null : isoUtc(r.last_scoring_at),
     achievements: JSON.parse(r.achievements_json) as Achievement[],
+    handicap,
   });
   if (g.finalised_at !== null) {
     return results
       .filter((r) => r.final_rank !== null)
-      .map((r) => toEntry(r, r.final_rank!, r.status === 'deleted' ? DELETED_PLAYER : (r.display_callsign ?? r.callsign)))
-      .sort((a, b) => a.rank - b.rank || (a.callsign < b.callsign ? -1 : 1));
+      .map((r) => toEntry(r, r.final_rank!, r.status === 'deleted' ? DELETED_PLAYER : (r.display_callsign ?? r.callsign), r.final_handicap))
+      .sort((a, b) => a.rank! - b.rank! || (a.callsign < b.callsign ? -1 : 1));
   }
-  const live = results.filter((r) => r.status === 'active');
-  return rankResults(
+  // Live: a player under a thick fog handicap is not ranked, so no rank or gap gives their score away.
+  const active = results.filter((r) => r.status === 'active');
+  const live = active.filter((r) => r.fog_handicap !== 'thick');
+  const unranked = active
+    .filter((r) => r.fog_handicap === 'thick')
+    .map((r) => toEntry(r, null, r.callsign, r.fog_handicap))
+    .sort((a, b) => (a.callsign.toUpperCase() < b.callsign.toUpperCase() ? -1 : 1));
+  const ranked = rankResults(
     live.map((r) => ({
       r,
       score: r.score,
@@ -143,7 +156,8 @@ export async function leaderboardEntries(db: D1Database, g: GameRow): Promise<St
       lastScoringAt: r.last_scoring_at,
     })),
     (a, b) => (a.r.callsign < b.r.callsign ? -1 : 1),
-  ).map((x) => toEntry(x.r, x.rank, x.r.callsign));
+  ).map((x) => toEntry(x.r, x.rank, x.r.callsign, x.r.fog_handicap));
+  return [...ranked, ...unranked];
 }
 
 export function registerGameRoutes(router: Router): void {
@@ -287,7 +301,7 @@ export function registerGameRoutes(router: Router): void {
     if (!boardsAvailable(g)) throw new ApiError('FORBIDDEN', "Players' boards can be viewed once the month is final and its fleet revealed.");
     const callsign = c.params.callsign!.toUpperCase();
     const entry = (await leaderboardEntries(c.env.DB, g)).find((e) => e.callsign.toUpperCase() === callsign && e.callsign !== DELETED_PLAYER);
-    if (!entry) throw new ApiError('NOT_FOUND', `${callsign} has no final result for ${g.id}`);
+    if (!entry || entry.rank === null) throw new ApiError('NOT_FOUND', `${callsign} has no final result for ${g.id}`);
     const sc = await scoringContext(c.env.DB, g);
     const { result, shared } = await playerView(c.env.DB, sc, entry.playerId);
     const destroyed = shared ? new Set(shared.hits.completedBy.keys()) : new Set(result.destroyed.map((d) => d.ordinal));
@@ -311,6 +325,7 @@ export function registerGameRoutes(router: Router): void {
       cells,
       fleetStatus: sc.fleet.map((m) => ({ ordinal: m.ordinal, type: m.type, name: m.name, length: m.length, destroyed: destroyed.has(m.ordinal) })),
       achievements: entry.achievements,
+      handicap: entry.handicap,
     };
     return json(body, { cache: cache === PUBLIC_CACHE ? 'public, max-age=3600' : cache });
   });

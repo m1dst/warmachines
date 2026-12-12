@@ -5,6 +5,34 @@ stable IDs and `docs/TRACEABILITY.md` maps them to tests). Paths are from the re
 Every spec has a section, newest first. `npm run traceability` checks the links (CI runs it):
 every requirement a spec defines has a row, and every test file a row names exists.
 
+## 018 Fog handicaps
+
+Spec: [specs/018-player-fog-handicap/spec.md](../specs/018-player-fog-handicap/spec.md). Decision:
+[ADR-0028](decisions/0028-fog-handicap.md).
+
+| Requirement | Summary | Tests |
+|---|---|---|
+| FR-1801 | A player may carry a fog or thick fog handicap; nothing changes without one | `apps/worker/test/handicap.test.ts` (a handicapped player's own view: none is unchanged); every existing test passes unchanged (SC-1804); `scripts/test/integration.test.ts` (player handicap) |
+| FR-1802 | A handicap never changes a result | `apps/worker/test/handicap.test.ts` (a handicap never changes a final result, 50 seeds; once final, everything shows) |
+| FR-1803 | Effective fog: the stronger of the month's fog and the handicap, for that player only | `apps/worker/test/handicap.test.ts` (effective fog; toDetail with a fog override; the stronger of the month fog and the handicap applies; /auth/me carries the handicap); `apps/web/src/web.test.tsx` (fog handicap: the player's own board) |
+| FR-1804 | Thick handicap: nobody can see or work out the player's results | `apps/worker/test/handicap.test.ts` (nothing leaks: A's responses are the same whatever the fleet; the leaderboard withholds the row for everyone) |
+| FR-1805 | Thick handicap: the player sees no hit or result | `apps/worker/test/handicap.test.ts` (thick: a thick-fog board, nothing that depends on a hit; rebuild and export) |
+| FR-1806 | Live leaderboard: unranked "In the fog"; final standings rank everyone | `apps/worker/test/handicap.test.ts` (the leaderboard: ranks the others without it; once final, everyone is ranked); `apps/web/src/web.test.tsx` (fog handicap: the leaderboard); `tests/e2e/handicap.spec.ts` (the leaderboard lists the player "In the fog") |
+| FR-1807 | Fog handicap: no mask in the player's own views; described as honour-based | `apps/worker/test/handicap.test.ts` (fog: no mask); `apps/web/src/web.test.tsx` (player handicaps section: honour-based) |
+| FR-1808 | Team and shared-hit months: the player is blind, their hits still shown to others | `apps/worker/test/handicap.test.ts` (team and shared-hit months); `apps/web/src/web.test.tsx` (player handicaps section: team and first come, first served) |
+| FR-1809 | A badge with the strength in text by the callsign | `apps/web/src/web.test.tsx` (fog handicap: the player's own board; the leaderboard badges); `apps/web/src/lib/certificate/layout.test.ts` (fog handicap line); `tests/e2e/handicap.spec.ts` (badges) |
+| FR-1810 | Organisers set, change, remove and list handicaps, audited, until removed | `scripts/test/integration.test.ts` (player handicap: sets, changes and removes, audited; list --handicapped, show, suspend keeps it, delete clears it) |
+| FR-1811 | The handicap fog lifts at finalisation, with the reveal | `apps/worker/test/handicap.test.ts` (the grace window is still handicapped); `apps/web/src/web.test.tsx` (a fog handicap lifts at finalisation; the cleared line names the handicap, once per browser); `tests/e2e/handicap.spec.ts` (the handicap lifts once on the finalised month) |
+| FR-1812 | Options, help, README, operations guide and ADR explain handicaps | `apps/web/src/web.test.tsx` (explains player handicaps in their own section, with how they combine); the Help page, README, OPERATIONS.md and ADR-0028 checked by hand (task T043) |
+| FR-1813 | No em dash in website text | A search of `apps/web/src` and `apps/web/index.html` for the em dash (U+2014) finds none (checked by hand, task T036) |
+| SC-1801 | No thick-handicapped result in any response before finalisation | `apps/worker/test/handicap.test.ts` (a thick handicap: nothing leaks) |
+| SC-1802 | Unhandicapped players' responses unchanged apart from handicapped rows and live ranks | `apps/worker/test/handicap.test.ts` (none: unchanged; the leaderboard ranks match the month without the thick-handicapped player) |
+| SC-1803 | Identical final results with and without handicaps | `apps/worker/test/handicap.test.ts` (a handicap never changes a final result, 50 seeds) |
+| SC-1804 | Existing tests pass unchanged without handicaps | Every existing test passes unchanged (`npm test`, `npm run test:e2e`); checked by hand (task T044) |
+| SC-1805 | One command to set or remove a handicap | `scripts/test/integration.test.ts` (player handicap: sets, changes and removes) |
+| SC-1806 | A badge naming the strength in text on the leaderboard | `apps/web/src/web.test.tsx` (fog handicap: the leaderboard); `tests/e2e/handicap.spec.ts` (badges) |
+| SC-1807 | Handicapped board, badges and reveal pass accessibility checks | `apps/web/src/contrast.test.ts` (fog handicap badge contrast); `tests/e2e/handicap.spec.ts` (accessibility scans) |
+
 ## 017 Fog and thick fog
 
 Spec: [specs/017-fog-of-war/spec.md](../specs/017-fog-of-war/spec.md). Decision:

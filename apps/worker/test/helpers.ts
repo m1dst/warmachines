@@ -99,6 +99,25 @@ export async function secretFleet(gameId: string): Promise<{ rules: GameRules; m
   };
 }
 
+/** Sets (or with null clears) a player's fog handicap straight in D1 (spec 018), as `player handicap` does. */
+export async function setHandicap(callsign: string, handicap: 'fog' | 'thick' | null, now = NOV_15): Promise<void> {
+  await env.DB.prepare('UPDATE players SET fog_handicap = ?2, fog_handicap_set_at = ?3 WHERE callsign = ?1')
+    .bind(callsign.toUpperCase(), handicap, handicap === null ? null : now)
+    .run();
+}
+
+/** Small deterministic generator (mulberry32), so a failing seed can be replayed. */
+export function seededRandom(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 export function squareOf(cell: number, rules: GameRules): string {
   return cellSquare(cell, rules.region);
 }

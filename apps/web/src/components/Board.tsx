@@ -7,7 +7,8 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { SquareActivityPanel } from './Activity.js';
 import { HeatLegend, LiveStatusLine, useLiveActivity, useLivePreference } from './LiveActivity.js';
-import { describeBands, describeModes, type BoardCell, type FogMode, type PublicGameRules } from '@war-machines/shared';
+import { describeBands, describeModes, type BoardCell, type FogHandicap, type FogMode, type PublicGameRules } from '@war-machines/shared';
+import { HandicapBadge } from './HandicapBadge.js';
 import { heatLevel } from '../lib/live-spots.js';
 import { cellBounds, cellLabel, cellSquare, columnLabel } from '@war-machines/game-engine';
 import { MachineIcon } from './Art.js';
@@ -115,17 +116,42 @@ export interface BoardProps {
    * The month was played in fog that has now cleared (spec 017): on the first look in this browser
    * the fog lifts off the board before the replay, and a line says so.
    */
-  fogLift?: { mode: FogMode; gameId: string } | null;
+  fogLift?: { mode: FogMode; gameId: string; handicap?: FogHandicap | null } | null;
+  /**
+   * The viewer's fog handicap (spec 018): named in the status line when it decides the fog's
+   * strength, and shown as a badge by the caption.
+   */
+  handicap?: FogHandicap | null;
 }
 
 /** How long the fog takes to lift; the replay starts after it. Keep in step with `fog-lift` in styles.css. */
 export const FOG_LIFT_MS = 1500;
 
-/** The line above a fogged board: everything the fog hides, in words (spec 017). */
-export function fogStatusText(mode: FogMode, clearsAt: string): string {
-  return mode === 'thick'
-    ? `Thick fog: the map, the deployable squares and all results are hidden until the results are final on ${dayMonth(clearsAt)}.`
-    : `Fog: the map and the deployable squares are hidden until the results are final on ${dayMonth(clearsAt)}.`;
+const FOG_RANK = { fog: 1, thick: 2 } as const;
+
+/**
+ * The line above a fogged board: everything the fog hides, in words (spec 017). With a fog handicap
+ * (spec 018) stronger than the month's own fog, the line is about the handicap; otherwise the
+ * month's line says the player also has one.
+ */
+/** The line under a board whose fog has just lifted (spec 017), naming the handicap when it was the only fog (spec 018). */
+export function fogClearedText(mode: FogMode, handicap: FogHandicap | null): string {
+  const what = mode === 'thick' ? 'Here is what really happened.' : 'Here is what you hit.';
+  if (handicap) return `Your ${handicap === 'thick' ? 'thick fog' : 'fog'} handicap has cleared. ${what}`;
+  return `The fog has cleared. ${what}`;
+}
+
+export function fogStatusText(mode: FogMode, clearsAt: string, handicap: FogHandicap | null = null, monthFog: FogMode | null = null): string {
+  const date = dayMonth(clearsAt);
+  if (handicap && FOG_RANK[handicap] > (monthFog ? FOG_RANK[monthFog] : 0))
+    return handicap === 'thick'
+      ? `You are playing under a thick fog handicap: the map, the deployable squares and all your results are hidden until the results are final on ${date}.`
+      : `You are playing under a fog handicap: the map and the deployable squares are hidden from you until the results are final on ${date}.`;
+  const line =
+    mode === 'thick'
+      ? `Thick fog: the map, the deployable squares and all results are hidden until the results are final on ${date}.`
+      : `Fog: the map and the deployable squares are hidden until the results are final on ${date}.`;
+  return handicap ? `${line} You also have a ${handicap === 'thick' ? 'thick fog' : 'fog'} handicap.` : line;
 }
 
 /**
@@ -206,6 +232,7 @@ export function Board({
   stamp,
   fog = null,
   fogLift = null,
+  handicap = null,
 }: BoardProps) {
   const reducedMotion = usePrefersReducedMotion();
   // Decided once per page view: a later visit in this browser shows the board at once.
@@ -265,7 +292,10 @@ export function Board({
       className={`board${compact ? ' board--compact' : ''}${dimUnplayed ? ' board--dim' : ''}${fog ? ` board--fog${fog.mode === 'thick' ? ' board--thick-fog' : ''}` : ''}${lifting ? ` board--fog-clearing${lift.mode === 'thick' ? ' board--thick-fog' : ''}` : ''}`}
     >
       <figcaption className="board__caption">
-        <span>{caption}</span>
+        <span>
+          {caption}
+          {handicap ? <HandicapBadge handicap={handicap} /> : null}
+        </span>
         <span className="board__controls">
           {geo ? (
             <label className="toggle">
@@ -288,12 +318,12 @@ export function Board({
       </figcaption>
       {fog ? (
         <p className="board__fog-status" role="status">
-          {fogStatusText(fog.mode, fog.clearsAt)}
+          {fogStatusText(fog.mode, fog.clearsAt, handicap, rules.fog ?? null)}
         </p>
       ) : null}
       {lift ? (
         <p className="board__fog-status" role="status">
-          {lift.mode === 'thick' ? 'The fog has cleared. Here is what really happened.' : 'The fog has cleared. Here is what you hit.'}
+          {fogClearedText(lift.mode, lift.handicap ?? null)}
         </p>
       ) : null}
       {snap ? <LiveStatusLine snap={snap} filterText={liveFilterText(rules)} /> : null}

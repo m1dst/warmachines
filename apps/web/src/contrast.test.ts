@@ -146,3 +146,22 @@ describe('fog contrast (spec 017, WCAG 2.2 AA)', () => {
     expect(luminance(densest('c-fog-thick-a', 3))).toBeGreaterThan(luminance(densest('c-fog-a', 2)));
   });
 });
+
+describe('fog handicap badge contrast (spec 018, WCAG 2.2 AA)', () => {
+  /** The token a declaration in a rule uses, e.g. `color: var(--c-text)` gives `c-text`. */
+  function ruleToken(selector: string, property: string): string {
+    const body = new RegExp(`\\n${selector.replace(/[.]/g, '\\.')}\\s*\\{([^}]*)\\}`).exec(css)?.[1];
+    if (!body) throw new Error(`${selector} is not in styles.css`);
+    const m = new RegExp(`(?:^|[;\\s])${property}:\\s*var\\(--([\\w-]+)\\)`).exec(body);
+    if (!m) throw new Error(`${selector} has no ${property}: var(--token)`);
+    return m[1]!;
+  }
+  const background = token(ruleToken('.handicap-badge', 'background'));
+
+  it('the badge text on its own background ≥ 4.5:1', () => {
+    expect(contrast(token(ruleToken('.handicap-badge', 'color')), background)).toBeGreaterThanOrEqual(4.5);
+  });
+  it('the fog symbol on the badge ≥ 3:1 (non-text)', () => {
+    expect(contrast(token(ruleToken('.handicap-badge__sym', 'stroke')), background)).toBeGreaterThanOrEqual(3);
+  });
+});

@@ -66,10 +66,10 @@ export function toSummary(g: GameRow, now: number): GameSummary {
  * (`mask: null`) until then. The rules hash still covers the full rules, so anyone can check it once
  * everything is published.
  */
-export function publicRules(g: GameRow): PublicGameRules {
+export function publicRules(g: GameRow, fog: FogMode | null = fogMode(g, JSON.parse(g.rules_json) as GameRules)): PublicGameRules {
   const rules = JSON.parse(g.rules_json) as GameRules;
   const out: PublicGameRules = fleetSecret(g, rules) ? { ...rules, fleet: [] } : rules;
-  return fogMode(g, rules) !== null ? { ...out, mask: null } : out;
+  return fog !== null ? { ...out, mask: null } : out;
 }
 
 /** A hidden fleet stays secret until the month is finalised (ADR-0021). */
@@ -82,12 +82,17 @@ export function fogMode(g: Pick<GameRow, 'finalised_at'>, rules: Pick<GameRules,
   return g.finalised_at === null ? (rules.fog ?? null) : null;
 }
 
-export function toDetail(g: GameRow, now: number, rulesChanges: RulesChange[] = []): GameDetail {
+/**
+ * A game as players and visitors see it. `fogOverride` (spec 018): the fog one viewer sees, when it
+ * differs from the month's (a player's own view under a fog handicap); it also withholds the mask
+ * and the rules hash. Omitted: the month's own fog, the same for everyone.
+ */
+export function toDetail(g: GameRow, now: number, rulesChanges: RulesChange[] = [], fogOverride?: FogMode | null): GameDetail {
   const rules = JSON.parse(g.rules_json) as GameRules;
-  const fog = fogMode(g, rules);
+  const fog = fogOverride === undefined ? fogMode(g, rules) : fogOverride;
   return {
     ...toSummary(g, now),
-    rules: publicRules(g),
+    rules: publicRules(g, fog),
     // The full rules hash would let anyone test guesses of the hidden fleet or the fogged mask;
     // withheld until they are published.
     rulesHash: fleetSecret(g, rules) || fog !== null ? null : g.rules_hash,
@@ -313,7 +318,9 @@ export async function maybeFinalise(db: D1Database, g: GameRow, now: number): Pr
       .prepare(
         `UPDATE game_results SET
            final_rank = (SELECT json_extract(value, '$.r') FROM json_each(?2) WHERE json_extract(value, '$.p') = game_results.player_id),
-           display_callsign = (SELECT callsign FROM players WHERE players.id = game_results.player_id)
+           display_callsign = (SELECT callsign FROM players WHERE players.id = game_results.player_id),
+           -- Spec 018: each player's fog handicap at finalisation, the badge the month keeps for good.
+           fog_handicap = (SELECT fog_handicap FROM players WHERE players.id = game_results.player_id)
          WHERE game_id = ?1`,
       )
       .bind(g.id, payload),

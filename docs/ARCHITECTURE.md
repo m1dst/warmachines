@@ -183,6 +183,16 @@ ADR-0018).
   leaderboard to callsign, shots fired (`on_board_contacts`) and contacts used with `fogged: true`,
   and leaves the month out of `/me/export`. Standings, certificates and finalisation use the true
   numbers.
+* **Effective fog** (fog handicaps, spec 018, ADR-0028): a player's `players.fog_handicap` (`fog` or
+  `thick`) fogs that player's own views as if the month were in that fog. `effectiveFog(g, rules,
+  handicap)` in `services/fog.ts` is the stronger of the month's fog and the handicap until
+  `finalised_at` is set, and is used by `/me/games/:id` (its `game` detail is built with that fog
+  through `toDetail(..., fogOverride)`), the rebuild, `/me/export` and `/auth/me`
+  (`principal.fogHandicap`). In a live month `leaderboardEntries` leaves thick-handicapped players
+  out of the ranking and gives them `rank: null`; `fogLeaderboard` sends their rows with every
+  result withheld (`withheldEntry`), after the ranked rows. Public game routes are unchanged (the
+  plain fog handicap is honour-based). Finalisation copies each player's handicap into
+  `game_results.fog_handicap`, which finalised months report from then on.
 * Results: score, hits, machinesDestroyed, uniqueShots, consumed, eligibleTotal, remaining,
   counters, `qsosToFinalScore` (1-based index of the last score-changing consumed QSO),
   `lastScoringAt`, achievements (`first_destroyed`, `three_destroyed`, `fleet_destroyed`).
@@ -243,7 +253,7 @@ See `migrations/0001_initial.sql` (authoritative) and
 
 | Table | Purpose / key constraints |
 |---|---|
-| `players` | `callsign` UNIQUE (base callsign, uppercase); `status` active/suspended/deleted |
+| `players` | `callsign` UNIQUE (base callsign, uppercase); `status` active/suspended/deleted; `fog_handicap` fog/thick/NULL and `fog_handicap_set_at` (spec 018, migration 0007) |
 | `player_aliases` | `callsign` UNIQUE; approved/revoked; organiser-managed |
 | `credentials` | `kind` access_key/recovery_code; `verifier`; `revoked_at`, `used_at`, `expires_at`; partial unique index: one live access key per player |
 | `sessions` | `token_hash` UNIQUE; `expires_at`, `revoked_at`, `last_seen_at` |
@@ -252,7 +262,7 @@ See `migrations/0001_initial.sql` (authoritative) and
 | `machines` | `game_id`, `ordinal`, type, name, length, `cells_json` (secret until reveal) |
 | `qsos` | `UNIQUE(player_id, fingerprint)`; `game_id`; station/worked callsign; `qso_at`; band; mode; locator; `station_source`; `first_import_id`, `last_import_id`; `received_at` (first receipt, NULL for organiser loads; ADR-0022) |
 | `imports` / `import_batches` | idempotent batch protocol; `UNIQUE(player_id, client_token)`; PK `(import_id, batch_index)` |
-| `game_results` | rebuildable projection per (game, player) incl. `final_rank`; `certificate_json` frozen at finalisation (spec 016, migration 0006) |
+| `game_results` | rebuildable projection per (game, player) incl. `final_rank`; `certificate_json` frozen at finalisation (spec 016, migration 0006); `fog_handicap` snapshot at finalisation (spec 018, migration 0007) |
 | `settings` | typed JSON club settings (club name, registration mode, leaderboard visibility, default rules, region, mask, retention) |
 | `rate_limits` | fixed-window counters keyed by hashed bucket |
 | `audit_log` | organiser and security-relevant events (no secrets) |

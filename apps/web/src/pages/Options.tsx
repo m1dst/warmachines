@@ -5,9 +5,10 @@
  *
  * Keep this page up to date: every new playing option gets a row in ROWS, an entry in
  * OPTION_FOR_RULE (enforced by the typecheck and web.test.tsx), its combinations in PLAY_STYLES or
- * the notes below it, and ideally a scenario.
+ * the notes below it, and ideally a scenario. Player handicaps (spec 018) belong to players, not to
+ * a month's rules, so they have their own section (PlayerHandicaps), not a row.
  */
-import { useEffect } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { FLEET_PRESETS } from '@war-machines/game-engine';
 import { describeBands, describeModes, type GameRules, type PublicGameRules } from '@war-machines/shared';
 import { useApp } from '../lib/app-state.js';
@@ -36,6 +37,8 @@ interface Row {
   what: string;
   /** One sentence, or a list shown as bullets. */
   choices: string | string[];
+  /** Shown after the choices, such as a link to a related section. */
+  more?: ReactNode;
   standard: string;
   current: (r: PublicGameRules) => string;
 }
@@ -105,6 +108,12 @@ const ROWS: Row[] = [
     what: 'Whether players can see where to aim. The fog lifts when the results are final.',
     choices:
       'None: the map and the deployable squares are shown. Fog: the map and the deployable squares are hidden, so nobody knows which area to target; your hits and misses, scores and ranks are shown as usual. Thick fog: as fog, and every result is hidden too: your board shows only the squares you fired at, and the leaderboard shows only who has played and how many shots they fired.',
+    more: (
+      <>
+        {' '}
+        Organisers can also put one player in fog while everyone else plays as usual: see <a href="#player-handicaps">Player handicaps</a>.
+      </>
+    ),
     standard: 'None',
     current: (r) => (r.fog === 'thick' ? 'Thick fog' : r.fog === 'fog' ? 'Fog' : 'None'),
   },
@@ -220,6 +229,10 @@ const MONTH_END: { option: string; text: string }[] = [
     option: 'Fog and thick fog',
     text: 'When the results are final the fog lifts off your board once, then the reveal and debrief play as usual. In thick fog there is no fleet-destroyed moment during the month, since nobody can know they have destroyed the fleet until the fog clears.',
   },
+  {
+    option: 'Fog handicap',
+    text: 'A player with a fog handicap sees the fog lift off their board once when the results are final, with a line naming the handicap, then the reveal and debrief as usual. Under a thick fog handicap they get no fleet-destroyed moment during the month.',
+  },
   { option: 'Another board', text: "Every moment works the same; captions use that board's locator squares." },
   {
     option: 'Replacement game',
@@ -253,6 +266,10 @@ const CERTIFICATES: { option: string; text: string }[] = [
     option: 'Fog and thick fog',
     text: 'Certificates are issued once the results are final, when the fog has cleared, so they show the full board and every number as usual.',
   },
+  {
+    option: 'Fog handicap',
+    text: 'The certificate says "Played under a fog handicap" or "Played under a thick fog handicap" under the placing. Every number is the same as it would be without the handicap.',
+  },
   { option: 'Another board', text: "The certificate names the board area and uses that board's locator squares." },
   {
     option: 'Replacement game',
@@ -282,7 +299,7 @@ const PLAY_STYLES: { style: string; armour: string; hidden: string; bonus: strin
   },
 ];
 
-const SCENARIOS: { name: string; settings: string }[] = [
+export const SCENARIOS: { name: string; settings: string }[] = [
   { name: 'CW month', settings: 'CW only, 100 QSOs, Standard fleet.' },
   { name: 'Digital sprint', settings: 'FT8 and FT4 only, 100 QSOs, first come, first served.' },
   { name: 'Phone challenge', settings: 'SSB only, 150 QSOs, Light fleet.' },
@@ -298,8 +315,69 @@ const SCENARIOS: { name: string; settings: string }[] = [
   },
   { name: 'Daily dispatches', settings: 'Upload within 24 hours, first come, first served, any mode: log it, upload it, claim it before anyone else.' },
   { name: 'A blind month', settings: 'Thick fog plus a hidden fleet. Nobody knows what they hit or what they are hunting until the results are final.' },
+  { name: 'Handicap the champion', settings: "Give last month's winner a thick fog handicap: they fire blind while everyone else plays as usual." },
   { name: 'Secret siege', settings: 'Team game, armour 3, hidden fleet, Skirmish (easy) fleet: the whole club against an unknown enemy.' },
 ];
+
+/** How a player's fog handicap combines with the month's options (spec 018, research R12). */
+const HANDICAP_COMBINATIONS: { option: string; fog: string; thick: string }[] = [
+  { option: 'Fog', fog: 'No extra effect', thick: 'The player is in thick fog, everyone else in fog' },
+  { option: 'Thick fog', fog: 'No extra effect', thick: 'No extra effect' },
+  {
+    option: 'Hidden fleet',
+    fog: "The map is hidden from the player; the fleet's make-up is hidden from everyone",
+    thick: 'The player knows nothing until the end',
+  },
+  { option: 'Armour', fog: 'Damage shown as usual', thick: 'Damage hidden from the player' },
+  { option: 'Team, or first come, first served', fog: 'As usual', thick: 'The player fires blind; their hits are still shown to the others' },
+  { option: 'Upload deadline', fog: 'Independent', thick: 'Independent' },
+];
+
+/** Player handicaps (spec 018): set per player by the organisers, so not a month option. */
+export function PlayerHandicaps() {
+  return (
+    <section id="player-handicaps" aria-labelledby="player-handicaps-heading">
+      <h2 id="player-handicaps-heading">Player handicaps</h2>
+      <p>
+        If someone finds the game too easy, the organisers can give that one player a fog handicap. Everyone else plays the month as its options say. A handicap
+        lasts from month to month until the organisers remove it, it is shown openly by the player&apos;s callsign on the leaderboard, their board and their
+        certificate, and it never changes a score: when the results are final the fog lifts and the player is ranked with everyone else.
+      </p>
+      <ul>
+        <li>
+          <strong>Fog handicap:</strong> A fog handicap hides the map and the deployable squares from that player only. Their hits and misses, score and rank
+          are shown as usual. The map and the deployable squares are public, so this handicap is honour-based: a player could look them up elsewhere.
+        </li>
+        <li>
+          <strong>Thick fog handicap:</strong> A thick fog handicap also hides every result: the player&apos;s board shows only the squares they fired at, and
+          their score, hits and rank are hidden from them and from everyone else until the results are final. The leaderboard lists them unranked, &quot;In the
+          fog&quot;. In team and first come, first served months the other players still see the hits the player makes on the shared board, so there the thick
+          fog handicap is partly honour-based too.
+        </li>
+      </ul>
+      <div className="tablewrap" tabIndex={0} role="region" aria-label="How a player handicap combines with the month's options">
+        <table className="table options-table">
+          <thead>
+            <tr>
+              <th scope="col">Month option</th>
+              <th scope="col">With a fog handicap</th>
+              <th scope="col">With a thick fog handicap</th>
+            </tr>
+          </thead>
+          <tbody>
+            {HANDICAP_COMBINATIONS.map((c) => (
+              <tr key={c.option}>
+                <th scope="row">{c.option}</th>
+                <td data-label="With a fog handicap">{c.fog}</td>
+                <td data-label="With a thick fog handicap">{c.thick}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
 
 export function Options() {
   const { currentGame: g, config } = useApp();
@@ -358,6 +436,7 @@ export function Options() {
                   ) : (
                     row.choices
                   )}
+                  {row.more}
                 </td>
                 <td data-label="Usual">{row.standard}</td>
                 <td className="strong" data-label={g ? g.name : 'This month'}>
@@ -433,6 +512,8 @@ export function Options() {
           <strong>First come, first served cannot use armour:</strong> for several hits from different players on the same square, use a team game instead.
         </li>
       </ul>
+
+      <PlayerHandicaps />
 
       <h2 id="when-the-month-ends">When the month ends</h2>
       <p>

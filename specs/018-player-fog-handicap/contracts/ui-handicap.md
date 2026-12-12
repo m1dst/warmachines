@@ -24,7 +24,7 @@ When a signed-in player has a handicap (`principal.fogHandicap`), the welcome pa
 
 ## Leaderboard (live month)
 
-- Thick-handicapped players are listed after the ranked players, under a sub-heading "In the fog", with callsign, badge, shots fired and contacts used, and "Hidden in the fog" in the score column. No rank.
+- Thick-handicapped players are listed after the ranked players, under a sub-heading "In the fog", with callsign, badge, shots fired and contacts used, and "Hidden in the fog" in the score column. No rank. As built: one cell across the Points, Shots, Hits and Destroyed columns reads "Hidden in the fog ({n} shots fired)", so shots fired is not read as the Shots column (different squares). The "In the fog" heading row is styled like the column headings (muted, upper case), not like the leader's amber row.
 - A caption when any row is withheld: "Players with a thick fog handicap are not ranked until the results are final on {date}."
 
 ## When the fog clears

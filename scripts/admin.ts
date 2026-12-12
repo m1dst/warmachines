@@ -126,6 +126,9 @@ interface PlayerRow {
   deletion_requested_at: number | null;
   created_at: number;
   updated_at: number;
+  /** Spec 018: 'fog' or 'thick', or null for none. */
+  fog_handicap: 'fog' | 'thick' | null;
+  fog_handicap_set_at: number | null;
 }
 
 /** An audit entry written only while `guard` holds (for guarded batches such as `game replace`). */
@@ -673,13 +676,16 @@ async function cmdPlayer(ctx: Ctx, sub: string | undefined, rest: string[]): Pro
       if (status !== undefined && status !== 'active' && status !== 'suspended' && status !== 'deleted') usage('--status must be active, suspended or deleted');
       const search = typeof ctx.args.flags.search === 'string' ? `%${normalizeCallsign(ctx.args.flags.search)}%` : '%';
       const limit = intFlag(ctx, 'limit', 200, 1, 5000);
+      // Spec 018: only the players with a fog handicap, with its strength and when it was set.
+      const handicapped = ctx.args.flags.handicapped === true ? 1 : 0;
       const rows = await ctx.db.query(
-        sql`SELECT p.id, p.callsign, p.status, p.created_at, p.deletion_requested_at,
+        sql`SELECT p.id, p.callsign, p.status, p.created_at, p.deletion_requested_at, p.fog_handicap, p.fog_handicap_set_at,
                    (SELECT COUNT(*) FROM qsos q WHERE q.player_id = p.id) AS qsos,
                    (SELECT MAX(last_seen_at) FROM sessions s WHERE s.player_id = p.id) AS last_seen_at,
                    (SELECT group_concat(a.callsign, ',') FROM player_aliases a WHERE a.player_id = p.id AND a.status = 'approved') AS aliases
               FROM players p
              WHERE (${status ?? null} IS NULL OR p.status = ${status ?? null}) AND p.callsign LIKE ${search}
+               AND (${handicapped} = 0 OR p.fog_handicap IS NOT NULL)
              ORDER BY p.callsign LIMIT ${limit}`,
       );
       ctx.print(
@@ -689,8 +695,12 @@ async function cmdPlayer(ctx: Ctx, sub: string | undefined, rest: string[]): Pro
             created_at: iso(r.created_at as number),
             last_seen_at: iso(r.last_seen_at as number | null),
             deletion_requested_at: r.deletion_requested_at ? iso(r.deletion_requested_at as number) : '',
+            handicap: r.fog_handicap ?? '',
+            handicap_set_at: iso(r.fog_handicap_set_at as number | null),
           })),
-          ['id', 'callsign', 'status', 'qsos', 'aliases', 'created_at', 'last_seen_at', 'deletion_requested_at'],
+          handicapped
+            ? ['id', 'callsign', 'status', 'handicap', 'handicap_set_at', 'qsos', 'last_seen_at']
+            : ['id', 'callsign', 'status', 'qsos', 'aliases', 'created_at', 'last_seen_at', 'deletion_requested_at'],
         ),
       );
       return rows;
@@ -708,6 +718,7 @@ async function cmdPlayer(ctx: Ctx, sub: string | undefined, rest: string[]): Pro
       ctx.print(
         `Created ${iso(p.created_at)}, updated ${iso(p.updated_at)}${p.deletion_requested_at ? `, DELETION REQUESTED ${iso(p.deletion_requested_at)}` : ''}`,
       );
+      ctx.print(p.fog_handicap ? `Handicap: ${p.fog_handicap === 'thick' ? 'thick fog' : 'fog'} (since ${iso(p.fog_handicap_set_at)})` : 'Handicap: none');
       ctx.print('\nCredentials (verifiers are never shown):');
       ctx.print(
         table(
@@ -736,7 +747,15 @@ async function cmdPlayer(ctx: Ctx, sub: string | undefined, rest: string[]): Pro
       ctx.print(table(aliases.map((a) => ({ ...a, created_at: iso(a.created_at as number) }))));
       ctx.print('\nResults:');
       ctx.print(table(results));
-      return { player: p, credentials: creds, sessions, aliases, results };
+      return {
+        player: p,
+        fogHandicap: p.fog_handicap,
+        fogHandicapSetAt: p.fog_handicap_set_at === null ? null : iso(p.fog_handicap_set_at),
+        credentials: creds,
+        sessions,
+        aliases,
+        results,
+      };
     }
     case 'suspend': {
       const call = parseCallsignArg(rest[0]);
@@ -769,9 +788,38 @@ async function cmdPlayer(ctx: Ctx, sub: string | undefined, rest: string[]): Pro
     }
     case 'delete':
       return deletePlayer(ctx, parseCallsignArg(rest[0]));
+    case 'handicap':
+      return setHandicap(ctx, parseCallsignArg(rest[0]), rest[1]);
     default:
-      return usage('player list|show <CALL>|suspend <CALL>|unsuspend <CALL>|delete <CALL>');
+      return usage('player list|show <CALL>|suspend <CALL>|unsuspend <CALL>|delete <CALL>|handicap <CALL> fog|thick|none');
   }
+}
+
+const HANDICAP_NAME = { fog: 'fog handicap', thick: 'thick fog handicap' } as const;
+
+/**
+ * Spec 018 (ADR-0028): put one player under fog or thick fog while everyone else plays as usual,
+ * or take it off. Changes what is shown, never a result, so nothing is recomputed.
+ */
+async function setHandicap(ctx: Ctx, call: string, value: string | undefined): Promise<unknown> {
+  if (value !== 'fog' && value !== 'thick' && value !== 'none') usage(`A handicap is "fog", "thick" or "none", e.g. player handicap ${call} thick.`);
+  const p = await findPlayer(ctx, call);
+  if (p.status === 'deleted') refuse('PLAYER_DELETED', `${call} has been deleted.`);
+  const from = p.fog_handicap ?? null;
+  const to = value === 'none' ? null : value;
+  const was = from ? HANDICAP_NAME[from] : 'none';
+  if (from === to) {
+    ctx.print(to ? `${call} already has a ${HANDICAP_NAME[to]}; nothing changed.` : `${call} has no handicap; nothing changed.`);
+    return { changed: false, from, to };
+  }
+  await ctx.db.exec([
+    sql`UPDATE players SET fog_handicap = ${to}, fog_handicap_set_at = ${to ? ctx.now : null}, updated_at = ${ctx.now} WHERE id = ${p.id}`,
+    to
+      ? audit(ctx.now, 'player.handicap_set', call, { playerId: p.id, from, to, ...note(ctx) })
+      : audit(ctx.now, 'player.handicap_removed', call, { playerId: p.id, from, ...note(ctx) }),
+  ]);
+  ctx.print(to ? `✔ ${call}: ${HANDICAP_NAME[to]} set (was ${was}).` : `✔ ${call}: handicap removed (was ${was}).`);
+  return { changed: true, from, to };
 }
 
 /** C-14 deletion: remove personal data, anonymise the row, keep completed standings. */
@@ -801,7 +849,8 @@ async function deletePlayer(ctx: Ctx, call: string): Promise<unknown> {
     sql`DELETE FROM game_results WHERE player_id = ${p.id} AND game_id IN (SELECT id FROM games WHERE finalised_at IS NULL)`,
     // Certificates go with the account (spec 016); the standings row stays as "Deleted player".
     sql`UPDATE game_results SET certificate_json = NULL WHERE player_id = ${p.id}`,
-    sql`UPDATE players SET status = 'deleted', callsign = ${anon}, display_name = NULL, updated_at = ${ctx.now} WHERE id = ${p.id}`,
+    // A deleted player keeps no fog handicap (spec 018); finalised months keep their own snapshot.
+    sql`UPDATE players SET status = 'deleted', callsign = ${anon}, display_name = NULL, fog_handicap = NULL, fog_handicap_set_at = NULL, updated_at = ${ctx.now} WHERE id = ${p.id}`,
     // Subject is the anonymous id only: the audit log must not retain the deleted callsign.
     audit(ctx.now, 'player.deleted', `player:${p.id}`, {
       requestedAt: p.deletion_requested_at,
@@ -2154,7 +2203,8 @@ export const HELP = `War Machines organiser tool
 Usage: npm run admin -- <group> <command> [args] [--env local|remote] [--json] [--yes] [--confirm <value>] [--note <text>]
 
   status
-  player list [--status S] [--search T] | show <CALL> | suspend <CALL> | unsuspend <CALL> | delete <CALL>
+  player list [--status S] [--search T] [--handicapped] | show <CALL> | suspend <CALL> | unsuspend <CALL> | delete <CALL>
+         | handicap <CALL> fog|thick|none
   alias add <CALL> <ALIAS> | revoke <ALIAS> | list
   allowlist add <CALL>... [--note T] | remove <CALL>... | list
   registration mode <open|allowlist|closed>

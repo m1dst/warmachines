@@ -52,6 +52,7 @@ function cert(extra: Partial<CertificateResponse> = {}): CertificateResponse {
     victory: false,
     fleetDestroyedTogether: null,
     clubAverage: 14.2,
+    handicap: null,
     details: {
       destroyed: [
         { type: 'tank', name: 'Tank', at: '2026-11-03T14:32:00Z' },
@@ -316,5 +317,25 @@ describe('certificate layout: verification (US5)', () => {
     expect(fact(u, 'Fleet check')).toEqual(['Fleet not revealed by the organiser']);
     const f = layoutCertificate(input(cert(), { fleetCheck: { state: 'failed', reason: 'the commitment does not match' } }));
     expect(fact(f, 'Fleet check')).toEqual(['Fleet check: could not verify - the commitment does not match']);
+  });
+});
+
+describe('certificate layout: fog handicap (spec 018)', () => {
+  it('a line under the placing names the handicap, on every format (one layout), and nothing without one', () => {
+    expect(allText(layoutCertificate(input(cert())).elements).join(' ')).not.toMatch(/handicap/);
+    for (const [h, line] of [
+      ['fog', 'Played under a fog handicap'],
+      ['thick', 'Played under a thick fog handicap'],
+    ] as const) {
+      const l = layoutCertificate(input(cert({ handicap: h })));
+      const t = texts(l.elements).find((e) => e.text === line);
+      expect(t, line).toBeTruthy();
+      expect(t!.y).toBeGreaterThan(345 + 518); // under the placing
+      expect(t!.y).toBeLessThan(345 + 600); // above the stat plates
+      expect(fact(l, 'Handicap')).toEqual([line]);
+    }
+    // With a battle note too, both share the line.
+    const both = layoutCertificate(input(cert({ handicap: 'thick', game: { ...cert().game, endedEarly: true } })));
+    expect(allText(both.elements).some((x) => x.startsWith('Played under a thick fog handicap. This battle ended early'))).toBe(true);
   });
 });

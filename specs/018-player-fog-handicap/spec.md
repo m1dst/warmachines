@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-12
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: Product owner: "Some players are finding this game very easy. How can we handicap some players and leave others playing normally?" Fewer contacts would not help, because those players solve the board in very few shots, and a daily shot limit only slows them down, because the score does not depend on when a hit is made. They win by deduction: hit a square, see the result straight away, then walk along the machine. The handicap must take that feedback away from them alone: organisers put individual players under fog or thick fog while everyone else in the same month plays normally.
 
@@ -171,3 +171,14 @@ An organiser handicaps a player by callsign with the admin tools, choosing fog o
 - The badge uses the existing palette and a fog symbol with text, never colour alone.
 - Visitors and other players learn that a player is handicapped and at what strength, but nothing else about their results.
 - Organisers manage handicaps by callsign only; players cannot handicap themselves. A self-chosen handicap could be added later.
+
+## Changes during implementation
+
+Recorded on 2026-12-12; each is noted as "*changed during implementation*" on its task in [tasks.md](tasks.md).
+
+- The badge's look (design record for the gunmetal and camo theme): a pill in `--c-panel2` with `--c-text` text and a `--c-line` border; thick has a `--c-muted` border. A three-line fog symbol in `--c-muted` sits before the strength in words. `contrast.test.ts` checks the text (at least 4.5:1) and the symbol (at least 3:1).
+- The live leaderboard's "In the fog" rows show "Hidden in the fog ({n} shots fired)" in one cell across the Points, Shots, Hits and Destroyed columns, so shots fired (contacts on the board) is not read as the Shots column (different squares). The "In the fog" heading row is styled like the column headings, not like the leader's amber row.
+- The certificate's handicap line shares the note's place under the placing; with a battle note too, the two share one line. The details table gets a "Handicap" row.
+- `Principal.fogHandicap` is optional in the shared type, because radio-kit builds the principal; the Worker always sends it.
+- The history page's own board for a month not yet final draws from the player's own game, so it carries the handicap fog too.
+- A player's live rank can change when someone else's thick handicap is set or removed, since live ranks leave thick-handicapped players out (FR-1806).

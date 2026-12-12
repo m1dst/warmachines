@@ -1,4 +1,4 @@
-import type { BestContact, DestroyedMachine, GameRules, MyCertificatesResponse, MyQsosResponse, PlayerGameState } from '@war-machines/shared';
+import type { BestContact, DestroyedMachine, FogHandicap, GameRules, MyCertificatesResponse, MyQsosResponse, PlayerGameState } from '@war-machines/shared';
 import { certificatePath, gameDisplayName, isGameId, isoUtc, medalFor } from '@war-machines/shared';
 import { cellSquare, isMonthWide, playerBoard, type FleetMachine, type PlayerResult } from '@war-machines/game-engine';
 import { LIMITS, assertSameOrigin, auditStatement, consumeLimit } from '../auth/guards.js';
@@ -6,10 +6,10 @@ import { requirePrincipal } from '../auth/session.js';
 import { ApiError } from '../http/errors.js';
 import { json } from '../http/response.js';
 import type { RequestContext, Router } from '../http/router.js';
-import { currentGameRow, ensureGame, fogMode, getGame, maybeFinalise, loadRulesChanges, toDetail, type GameRow } from '../services/games.js';
+import { currentGameRow, ensureGame, getGame, maybeFinalise, loadRulesChanges, toDetail, type GameRow } from '../services/games.js';
 import { playerView, recomputeGame, scoringContext, upsertResultStatement } from '../services/results.js';
 import { leaderboardEntries } from './games.js';
-import { fogPlayerState } from '../services/fog.js';
+import { effectiveFog, fogPlayerState } from '../services/fog.js';
 
 async function gameFor(c: RequestContext, id: string): Promise<GameRow> {
   if (!isGameId(id)) throw new ApiError('VALIDATION_FAILED', 'Game id must look like YYYY-MM or YYYY-MMb');
@@ -52,11 +52,20 @@ async function myGame(c: RequestContext): Promise<Response> {
     .first<{ at: number | null }>();
   const entries = await leaderboardEntries(c.env.DB, g);
   const mine = entries.find((e) => e.playerId === p.playerId);
-  const stored = await c.env.DB.prepare('SELECT recalculated_at FROM game_results WHERE game_id = ?1 AND player_id = ?2')
+  // The player's fog handicap (spec 018): the current one while the month is open, the one recorded
+  // at finalisation afterwards. Read with the result row, so it costs no extra query.
+  const stored = await c.env.DB.prepare(
+    `SELECT p.fog_handicap AS handicap, r.recalculated_at, r.fog_handicap AS final_handicap
+       FROM players p LEFT JOIN game_results r ON r.player_id = p.id AND r.game_id = ?1
+      WHERE p.id = ?2`,
+  )
     .bind(g.id, p.playerId)
-    .first<{ recalculated_at: number }>();
+    .first<{ handicap: FogHandicap | null; recalculated_at: number | null; final_handicap: FogHandicap | null }>();
+  const handicap = (g.finalised_at === null ? stored?.handicap : stored?.final_handicap) ?? null;
+  // Fog (spec 017) and fog handicaps (spec 018): the stronger of the two, in force until finalisation.
+  const fog = effectiveFog(g, sc.rules, handicap);
   const body: PlayerGameState = {
-    game: toDetail(g, c.now, await loadRulesChanges(c.env.DB, g)),
+    game: toDetail(g, c.now, await loadRulesChanges(c.env.DB, g), fog),
     counters: {
       eligibleQsos: result.eligibleQsos,
       consumedQsos: result.consumedQsos,
@@ -87,14 +96,15 @@ async function myGame(c: RequestContext): Promise<Response> {
     qsosToFinalScore: result.qsosToFinalScore,
     lastScoringAt: result.lastScoringAt === null ? null : isoUtc(result.lastScoringAt),
     rank: mine?.rank ?? null,
-    recalculatedAt: stored ? isoUtc(stored.recalculated_at) : null,
+    recalculatedAt: stored?.recalculated_at ? isoUtc(stored.recalculated_at) : null,
     // The player's own; never sent on public boards (spec 014 clarification 2).
     bestContact: bestContact(result, sc.fleet, sc.rules.region),
     lastUploadAt: lastUpload?.at ? isoUtc(lastUpload.at) : null,
     fleetDestroyedAt,
+    handicap,
   };
-  // Fog (spec 017): no square says whether machines may be placed there; thick fog, no result either.
-  return json(fogPlayerState(body, result, sc.rules, fogMode(g, sc.rules)));
+  // Fog: no square says whether machines may be placed there; thick fog, no result either.
+  return json(fogPlayerState(body, result, sc.rules, fog));
 }
 
 /**
@@ -137,8 +147,12 @@ async function rebuild(c: RequestContext): Promise<Response> {
   }
   if (isMonthWide(sc.rules)) await recomputeGame(c.env.DB, g, c.now, sc);
   else await upsertResultStatement(c.env.DB, g.id, p.playerId, result, c.now).run();
-  // Thick fog (spec 017): the rebuild runs, but the score stays hidden until the month is final.
-  return json({ gameId: g.id, rebuilt: true, verified: true, score: fogMode(g, sc.rules) === 'thick' ? null : result.score });
+  // Thick fog (spec 017) or a thick fog handicap (spec 018): the rebuild runs, but the score stays
+  // hidden until the month is final.
+  const handicap =
+    (await c.env.DB.prepare('SELECT fog_handicap FROM players WHERE id = ?1').bind(p.playerId).first<{ fog_handicap: FogHandicap | null }>())?.fog_handicap ??
+    null;
+  return json({ gameId: g.id, rebuilt: true, verified: true, score: effectiveFog(g, sc.rules, handicap) === 'thick' ? null : result.score });
 }
 
 async function myQsos(c: RequestContext): Promise<Response> {
@@ -184,7 +198,7 @@ async function exportData(c: RequestContext): Promise<Response> {
   const p = await requirePrincipal(c, { allowSuspended: true });
   const db = c.env.DB;
   const [player, aliases, qsos, imports, results] = await db.batch([
-    db.prepare('SELECT callsign, status, created_at, deletion_requested_at FROM players WHERE id = ?1').bind(p.playerId),
+    db.prepare('SELECT callsign, status, created_at, deletion_requested_at, fog_handicap FROM players WHERE id = ?1').bind(p.playerId),
     db.prepare('SELECT callsign, status, created_at FROM player_aliases WHERE player_id = ?1').bind(p.playerId),
     db
       .prepare(
@@ -202,16 +216,19 @@ async function exportData(c: RequestContext): Promise<Response> {
       )
       .bind(p.playerId),
   ]);
-  // Thick fog (spec 017): results of a month still in thick fog stay out until its fog clears.
+  // Thick fog (spec 017) or a thick fog handicap (spec 018): results of a month still in thick fog
+  // stay out until its fog clears.
+  const handicap = (player?.results?.[0] as { fog_handicap?: FogHandicap | null } | undefined)?.fog_handicap ?? null;
   type ResultExportRow = Record<string, unknown> & { rules_json: string; finalised_at: number | null };
   const resultRows = ((results?.results ?? []) as ResultExportRow[])
-    .filter((r) => fogMode(r, JSON.parse(r.rules_json) as GameRules) !== 'thick')
+    .filter((r) => effectiveFog(r, JSON.parse(r.rules_json) as GameRules, handicap) !== 'thick')
     .map(({ rules_json: _r, finalised_at: _f, ...row }) => row);
   const body = {
     exportedAt: isoUtc(c.now),
     note:
       'Personal data held by this War Machines installation. Credentials and sessions are stored only as one-way hashes and are not included.' +
-      ' Results of months in thick fog are included once their fog clears.',
+      ' Results of months in thick fog are included once their fog clears.' +
+      ' The same holds for months played under a thick fog handicap.',
     player: player?.results[0] ?? null,
     aliases: aliases?.results ?? [],
     qsos: qsos?.results ?? [],
