@@ -473,6 +473,8 @@ export interface Principal {
   sessionExpiresAt: string;
   /** The signed-in player's current fog handicap, so pages drawn from public data can fog the board (spec 018). */
   fogHandicap?: FogHandicap | null;
+  /** When the current handicap was set (ISO UTC), or null without one. The web shows its banner again after a change. */
+  fogHandicapSince?: string | null;
 }
 
 export interface MeResponse {

@@ -166,7 +166,8 @@ A handicap takes effect on the player's next page load, lasts from month to mont
 remove it, and never changes a result: at finalisation the fog lifts, the player is ranked with
 everyone, and the month keeps a snapshot of the handicap for its badges and certificates, so
 removing it later does not change a finalised month. It is shown openly as a badge by the
-callsign. Suspending a player keeps the handicap; deleting a player clears it. Setting the same
+callsign, and the player sees a banner about it at the top of every page until they dismiss it
+(it comes back if you change the handicap). Suspending a player keeps the handicap; deleting a player clears it. Setting the same
 value again changes nothing; an unknown callsign exits 3 (`PLAYER_NOT_FOUND`), a deleted one
 exits 3 (`PLAYER_DELETED`), and any strength other than `fog`, `thick` or `none` exits 2.
 

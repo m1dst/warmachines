@@ -164,4 +164,10 @@ describe('fog handicap badge contrast (spec 018, WCAG 2.2 AA)', () => {
   it('the fog symbol on the badge ≥ 3:1 (non-text)', () => {
     expect(contrast(token(ruleToken('.handicap-badge__sym', 'stroke')), background)).toBeGreaterThanOrEqual(3);
   });
+  it('the handicap banner: text ≥ 4.5:1, link ≥ 4.5:1, fog symbol ≥ 3:1', () => {
+    const bg = token(ruleToken('.banner--handicap', 'background'));
+    expect(contrast(token(ruleToken('.banner--handicap', 'color')), bg)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(token(ruleToken('.banner--handicap a', 'color')), bg)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(token(ruleToken('.banner--handicap .handicap-badge__sym', 'stroke')), bg)).toBeGreaterThanOrEqual(3);
+  });
 });

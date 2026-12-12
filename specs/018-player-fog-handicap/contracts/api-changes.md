@@ -13,7 +13,7 @@ Delta to the api-v1 contract ([006 contracts/api-v1.md](../../006-leaderboards-h
 
 ## Changed: `GET /auth/me`
 
-`principal` gains `fogHandicap` (`'fog'`, `'thick'` or `null`): the signed-in player's current handicap. The Worker wraps radio-kit's handler and adds it with one primary-key read; `principal: null` responses are unchanged.
+`principal` gains `fogHandicap` (`'fog'`, `'thick'` or `null`): the signed-in player's current handicap, and `fogHandicapSince` (ISO UTC, or `null` without a handicap): when it was set, so the banner can show again after a change (added after release). The Worker wraps radio-kit's handler and adds it with one primary-key read; `principal: null` responses are unchanged.
 
 ## Changed: `POST /me/games/:id/rebuild`, `GET /me/export`
 

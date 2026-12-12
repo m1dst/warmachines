@@ -87,6 +87,39 @@ test.describe('fog handicap', () => {
     expect(await serious(page)).toEqual([]);
   });
 
+  test('a banner tells the player about their handicap on every page, until dismissed', async ({ page }) => {
+    await mockEndOfGame(page);
+    await page.route('**/api/v1/auth/me', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          authenticated: true,
+          principal: {
+            playerId: 2,
+            callsign: ME,
+            aliases: [],
+            status: 'active',
+            sessionExpiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+            fogHandicap: 'thick',
+            fogHandicapSince: '2026-11-15T12:00:00Z',
+          },
+        }),
+      }),
+    );
+    await page.goto('/leaderboard');
+    const banner = page.getByRole('region', { name: 'Your fog handicap' });
+    await expect(banner).toContainText('You are playing under a thick fog handicap, set by the organisers.');
+    expect(await serious(page)).toEqual([]);
+    await page.goto('/help');
+    await expect(banner).toBeVisible();
+    await banner.getByRole('button', { name: 'Dismiss the fog handicap notice' }).click();
+    await expect(banner).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Your fog handicap' })).toHaveCount(0);
+  });
+
   test('the handicap lifts once on the finalised month', async ({ page }) => {
     const f = await mockEndOfGame(page);
     f.myFinal.handicap = 'thick';

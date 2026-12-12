@@ -294,6 +294,33 @@ a.brand__plate:focus-visible {
   padding: 10px clamp(16px, 4vw, 40px);
 }
 
+/* Spec 018: the signed-in player's fog handicap, in the gunmetal panel with the badge's fog symbol. */
+.banner--handicap {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75em;
+  background: var(--c-panel2);
+  color: var(--c-text);
+  border-bottom: 1px solid var(--c-line);
+}
+.banner--handicap p {
+  flex: 1;
+  margin: 0;
+}
+.banner--handicap a {
+  color: var(--c-accent);
+}
+.banner--handicap .handicap-badge__sym {
+  flex: none;
+  width: 1.6em;
+  height: 1em;
+  margin-top: 0.2em;
+  fill: none;
+  stroke: var(--c-muted);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
 .main {
   flex: 1;
   width: 100%;

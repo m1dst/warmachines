@@ -18,6 +18,15 @@ Status line, in place of 017's when the handicap decides the strength:
 
 Score panel line under a thick handicap: "You are playing under a thick fog handicap: your points, hits and rank are revealed when the results are final."
 
+## Banner (added 2026-12-12, after release)
+
+A signed-in player with a handicap sees a banner under the site header on every page, a region named "Your fog handicap":
+
+- Thick: "You are playing under a thick fog handicap, set by the organisers. Your board, score and rank are hidden from you and from everyone else until each month's results are final. It never changes your score. How handicaps work"
+- Fog: "You are playing under a fog handicap, set by the organisers. The map and the deployable squares are hidden from you only; your hits, score and rank show as usual. It never changes your score. How handicaps work"
+- "How handicaps work" links to `/options#player-handicaps`. A "Dismiss" button (accessible name "Dismiss the fog handicap notice") hides it in this browser for this player (`localStorage` `wm.handicapBanner.<CALLSIGN>` holds `<strength>@<fogHandicapSince>`). It shows again when the handicap changes: another strength, or the same one set again later.
+- Look (design record for the gunmetal and camo theme): `--c-panel2` background, `--c-text` text, `--c-accent` link, a `--c-line` bottom border, and the badge's three-line fog symbol in `--c-muted` at the start. `contrast.test.ts` checks the text and link (at least 4.5:1) and the symbol (at least 3:1).
+
 ## Welcome page
 
 When a signed-in player has a handicap (`principal.fogHandicap`), the welcome page's battlefield is drawn with the stronger of the month's fog and that handicap: no map, no deployable squares, the fog layers, and the same status line as their own board. Signed-out visitors and unhandicapped players see it as today.
