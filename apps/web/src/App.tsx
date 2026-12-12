@@ -4,6 +4,7 @@ import { utc } from './lib/format.js';
 import { AppStateProvider, useApp } from './lib/app-state.js';
 import { Link, RouterProvider, matchPath, useRouter } from './lib/router.js';
 import { LogoMark } from './components/Art.js';
+import { AmbientSound } from './components/AmbientSound.js';
 import { Welcome } from './pages/Welcome.js';
 import { Join, Recover, SignIn } from './pages/Auth.js';
 import { History, HistoryGame, Leaderboard, MyBoard, PlayerBoardPage, UploadPage } from './pages/Game.js';
@@ -152,6 +153,7 @@ function Shell() {
         </p>
         {version ? <VersionLine version={version} /> : null}
       </footer>
+      <AmbientSound />
     </>
   );
 }
