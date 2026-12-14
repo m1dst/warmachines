@@ -1,5 +1,6 @@
 /** Live PSKReporter feed in the browser (ADR-0017): MQTT framing, spot filtering, rolling window. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { expandModeChoice } from '@war-machines/shared';
 import {
   LIVE_WINDOW_MS,
   LiveFeed,
@@ -296,5 +297,21 @@ describe('listeningNote', () => {
     expect(listeningNote({ ...snap, gap: { ...snap.gap, reason: 'dropped' } }, NOW + 4 * min)).toContain(
       'but the feed was unreachable between 20:01 and 20:03 UTC',
     );
+  });
+});
+
+describe('mode groups (spec 019)', () => {
+  const kept = (filter: { modes: string[] }, md: string) => parseSpot(spotJson({ md }), SQUARES, filter, NOW) !== null;
+
+  it("a phone month's filter keeps voice spots and drops the rest (FR-1910)", () => {
+    const phone = { modes: expandModeChoice(['phone']).modes };
+    for (const md of ['SSB', 'FM', 'DMR']) expect(kept(phone, md), md).toBe(true);
+    for (const md of ['FT8', 'CW']) expect(kept(phone, md), md).toBe(false);
+  });
+
+  it("a digital month's filter keeps data modes and still drops beacon spots", () => {
+    const digital = { modes: expandModeChoice(['digital']).modes };
+    for (const md of ['FT8', 'FT4', 'JS8', 'RTTY']) expect(kept(digital, md), md).toBe(true);
+    for (const md of ['WSPR', 'FST4W', 'SSB']) expect(kept(digital, md), md).toBe(false);
   });
 });

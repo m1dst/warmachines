@@ -1,11 +1,11 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GameDetail, LeaderboardEntry, LeaderboardResponse } from '@war-machines/shared';
-import { gameMonthWindow } from '@war-machines/shared';
+import { expandModeChoice, gameMonthWindow } from '@war-machines/shared';
 import { DEFAULT_RULES } from '@war-machines/game-engine';
 import { Board, Legend, emptyCells } from './components/Board.js';
 import { buildPreview, uploadResultText, type ParsedFile } from './features/upload/importer.js';
-import { RulesChangedNotice, RulesSummary, describeRulesChange } from './components/Rules.js';
+import { RulesChangedNotice, RulesSummary, describeRulesChange, modesText } from './components/Rules.js';
 import { SquareActivityPanel } from './components/Activity.js';
 import { forgetKey, isRemembered, loadRememberedKey, rememberKey } from './lib/remembered-key.js';
 import { InfoTip } from './components/InfoTip.js';
@@ -935,5 +935,78 @@ describe('fog handicap banner (spec 018)', () => {
     // Another player on the same browser still sees theirs.
     render(<HandicapBanner principal={{ ...thick, callsign: 'G4XYZ' }} />);
     expect(screen.getByRole('region', { name: 'Your fog handicap' })).toBeTruthy();
+  });
+});
+
+describe('mode groups (spec 019)', () => {
+  const phoneFt8 = { ...DEFAULT_RULES, ...expandModeChoice(['phone', 'FT8']) };
+
+  it('the rules panel names the groups and says what they cover', () => {
+    render(<RulesSummary game={{ ...game('2026-12'), name: 'December 2026', rules: phoneFt8 }} />);
+    const text = screen.getByRole('region', { name: 'What counts in December 2026' }).textContent ?? '';
+    expect(text).toContain('Phone and FT8 only');
+    expect(text).toContain('Phone covers SSB, AM, FM and digital voice (D-STAR, DMR, C4FM, FreeDV, M17).');
+    expect(text).toContain('Modes not in a group count only when named.');
+    expect(text).not.toContain('DIGITALVOICE');
+    cleanup();
+    render(<RulesSummary game={{ ...game('2026-12'), name: 'December 2026', rules: { ...DEFAULT_RULES, modes: ['FT8', 'FT4'] } }} />);
+    expect(screen.getByRole('region').textContent).not.toContain('covers');
+  });
+
+  it('the rules change history reads groups as words', () => {
+    expect(describeRulesChange({ at: '', rule: 'modes', from: ['SSB'], to: ['phone'] })).toBe('Modes changed from SSB only to phone only.');
+    expect(describeRulesChange({ at: '', rule: 'modes', from: ['phone', 'FT8'], to: ['phone', 'digital', 'CW'] })).toBe(
+      'Modes changed from phone and FT8 only to phone, digital modes and CW only.',
+    );
+  });
+
+  it('the upload page says what counts, and its preview counts the rest as not counted (US1-2)', () => {
+    expect(modesText(phoneFt8)).toBe('Phone and FT8 only');
+    expect(modesText({ modes: ['FT8', 'FT4'] })).toBe('FT8 and FT4 only');
+    const rec = (call: string, mode: string) => ({ call, date: '20261102', time: '1000', mode, band: '20m', grid: 'JO31' });
+    const parsed: ParsedFile = {
+      name: 'x.adi',
+      bytes: 1,
+      errors: [],
+      errorCount: 0,
+      headerText: '',
+      records: [rec('DL1AA', 'SSB'), rec('DL1AB', 'FM'), rec('DL1AC', 'FT8'), rec('DL1AD', 'CW'), rec('DL1AE', 'SSTV')],
+    };
+    const p = buildPreview(parsed, { callsign: 'M0TST', aliases: [] }, [{ ...game('2026-11'), rules: phoneFt8 }]);
+    expect(p).toMatchObject({ wrongModeRecords: 2, acceptedInOpenGames: 3 });
+    expect(p.rejected).toEqual({ MODE_NOT_ALLOWED: 2 });
+  });
+
+  it('the battle report names a group month in words, other months as before', () => {
+    expect(notableOptions(phoneFt8)).toContainEqual({ name: 'Phone and FT8 only', anchor: 'option-modes-that-count' });
+    expect(notableOptions({ ...DEFAULT_RULES, modes: ['FT8', 'FT4'] })).toContainEqual({ name: 'FT8, FT4 only', anchor: 'option-modes-that-count' });
+  });
+
+  it('the rules notice asks for a new upload when modes widen into a group, not that contacts were removed', () => {
+    const toPhone = {
+      at: '2026-11-27T08:00:00Z',
+      rule: 'modes' as const,
+      from: ['SSB'],
+      to: ['phone'],
+      fromModes: ['SSB'],
+      toModes: expandModeChoice(['phone']).modes,
+    };
+    render(<RulesChangedNotice game={{ ...game('2026-11'), rulesChanges: [toPhone] }} />);
+    let text = screen.getByRole('note').textContent ?? '';
+    expect(text).toContain('Upload your log again');
+    expect(text).not.toContain('were removed');
+    cleanup();
+    const back = { ...toPhone, from: ['phone'], to: ['SSB'], fromModes: toPhone.toModes, toModes: ['SSB'] };
+    render(<RulesChangedNotice game={{ ...game('2026-11'), rulesChanges: [back] }} />);
+    text = screen.getByRole('note').textContent ?? '';
+    expect(text).toContain('Contacts in modes that no longer count were removed.');
+    expect(text).not.toContain('Upload your log again');
+  });
+
+  it('the options page offers the groups and uses them in its example months', () => {
+    const settings = Object.fromEntries(SCENARIOS.map((x) => [x.name, x.settings]));
+    expect(settings['Phone challenge']).toBe('Phone, 150 QSOs, Light fleet.');
+    expect(settings['Digital sprint']).toBe('Digital modes, 100 QSOs, first come, first served.');
+    expect(settings['CW month']).toBe('CW only, 100 QSOs, Standard fleet.');
   });
 });

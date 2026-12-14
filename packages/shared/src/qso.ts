@@ -32,9 +32,17 @@ export function describeBands(rules: { bands?: 'all' | readonly string[] | undef
   return b.length <= 1 ? (b[0] ?? 'no bands') : `${b.slice(0, -1).join(', ')} and ${b[b.length - 1]}`;
 }
 
-/** Short human description of a game's counting modes, e.g. "any mode" or "FT8 and FT4". */
-export function describeModes(rules: { modes?: 'all' | readonly string[] | undefined }): string {
-  const modes = rules.modes ?? LEGACY_MODES;
+/** How a mode group token reads in a sentence (spec 019). Normalised modes are upper case, so never clash. */
+const GROUP_WORDS: Readonly<Record<string, string>> = { phone: 'phone', digital: 'digital modes' };
+
+/**
+ * Short human description of a game's counting modes, e.g. "any mode", "FT8 and FT4" or "phone and
+ * FT8". Reads the organiser's choice when the month counts a mode group (spec 019), so a group is
+ * one word rather than its members. Also takes a rules change's list, which may hold group tokens.
+ */
+export function describeModes(rules: { modes?: 'all' | readonly string[] | undefined; modeChoice?: readonly string[] | undefined }): string {
+  const modes = rules.modeChoice ?? rules.modes ?? LEGACY_MODES;
   if (modes === 'all') return 'any mode';
-  return modes.length <= 1 ? (modes[0] ?? 'no modes') : `${modes.slice(0, -1).join(', ')} and ${modes[modes.length - 1]}`;
+  const words = modes.map((m) => GROUP_WORDS[m] ?? m);
+  return words.length <= 1 ? (words[0] ?? 'no modes') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`;
 }

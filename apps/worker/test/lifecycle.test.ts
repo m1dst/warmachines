@@ -1,6 +1,8 @@
 import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
-import { computeFleetCommitment, generateFleet } from '@war-machines/game-engine';
+import { DEFAULT_RULES, computeFleetCommitment, generateFleet } from '@war-machines/game-engine';
+import { expandModeChoice } from '@war-machines/shared';
+import { clearSettingsCache } from '../src/services/settings.js';
 import { runScheduled } from '../src/scheduled.js';
 import { Client, emptyCells, importBody, qso, register, secretFleet, squareOf } from './helpers.js';
 
@@ -153,5 +155,29 @@ describe('game lifecycle', () => {
       ['2026-12', 'active', 0],
       ['2026-11', 'completed', 1],
     ]);
+  });
+
+  describe('mode groups (spec 019)', () => {
+    async function createWith(template: object) {
+      await env.DB.prepare("INSERT INTO settings (key, value_json, updated_at) VALUES ('game.defaultRules', ?1, 0)").bind(JSON.stringify(template)).run();
+      clearSettingsCache();
+      const p = await register('M0GRP');
+      const game = await p.client.json(await p.client.get('/games/current'));
+      clearSettingsCache();
+      return game.rules;
+    }
+
+    it("expands the template's group choice again when it creates a month (research R6)", async () => {
+      // A stale list, as saved before a kit upgrade: the month gets today's members, not this.
+      const rules = await createWith({ ...DEFAULT_RULES, modeChoice: ['phone'], modes: ['SSB'] });
+      expect(rules.modeChoice).toEqual(['phone']);
+      expect(rules.modes).toEqual(expandModeChoice(['phone']).modes);
+    });
+
+    it('creates exactly the rules it did before from a template without groups', async () => {
+      const rules = await createWith({ ...DEFAULT_RULES, modes: ['FT8', 'FT4'] });
+      expect(rules.modes).toEqual(['FT8', 'FT4']);
+      expect(rules).not.toHaveProperty('modeChoice');
+    });
   });
 });

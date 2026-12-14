@@ -5,6 +5,33 @@ stable IDs and `docs/TRACEABILITY.md` maps them to tests). Paths are from the re
 Every spec has a section, newest first. `npm run traceability` checks the links (CI runs it):
 every requirement a spec defines has a row, and every test file a row names exists.
 
+## 019 Mode groups
+
+Spec: [specs/019-mode-groups/spec.md](../specs/019-mode-groups/spec.md). Decision:
+[ADR-0029](decisions/0029-mode-groups.md).
+
+| Requirement | Summary | Tests |
+|---|---|---|
+| FR-1901 | Phone, digital and CW, alone, together or with named modes; "any mode" stays on its own | `packages/shared/test/mode-groups.test.ts` (expandModeChoice, parseModeChoice); `scripts/test/integration.test.ts` (mode groups) |
+| FR-1902 | A contact counts under a group when its normalised mode is a member | `apps/worker/test/imports.test.ts` (mode groups); `packages/game-engine/test/scoring.test.ts` (mode groups); the members' own tests are in radio-kit |
+| FR-1903 | Picture and unrecognised modes are in no group and count only when named | `packages/shared/test/mode-groups.test.ts` (never counts picture modes); `apps/worker/test/imports.test.ts` (mode groups: SSTV, ATV, FAX, FOO) |
+| FR-1904 | Months without groups behave and read exactly as before | `packages/shared/test/mode-groups.test.ts` (named lists as before); `apps/web/src/web.test.tsx` (mode groups); `apps/worker/test/lifecycle.test.ts` (template without groups); every existing test passes unchanged |
+| FR-1905 | A month's members are fixed when it is created | `packages/game-engine/test/scoring.test.ts` (follows the saved list, not the installed kit); `apps/worker/test/lifecycle.test.ts` (expands the template again) |
+| FR-1906 | The same rule in the preview, the server and scoring | `apps/worker/test/imports.test.ts` (the server stores exactly what the preview counts); `apps/web/src/web.test.tsx` (mode groups: preview counter) |
+| FR-1907 | Groups wherever modes are chosen; changes follow ADR-0014 | `scripts/test/integration.test.ts` (mode groups: prepare; set-modes with groups; default rules) |
+| FR-1908 | The admin tools refuse other, picture, all with anything else and an empty list | `packages/shared/test/mode-groups.test.ts` (parseModeChoice refusals); `scripts/test/integration.test.ts` (refuses all with anything else, and the words other and picture) |
+| FR-1909 | Groups described in plain words on every page | `packages/shared/test/mode-groups.test.ts` (wording); `apps/web/src/web.test.tsx` (mode groups); `apps/web/src/lib/certificate/layout.test.ts` (names a mode group month in words) |
+| FR-1910 | The live spots map applies a month's groups | `apps/web/src/lib/live-spots.test.ts` (mode groups) |
+| FR-1911 | Options page, Help, README, operations guide and ADR | `apps/web/src/web.test.tsx` (the options page offers the groups); `tests/e2e/mode-groups.spec.ts` |
+| FR-1912 | The rules version is raised | `packages/game-engine/test/fog.test.ts` (rules version); `packages/game-engine/test/defaults.test.ts` (modeChoice) |
+| FR-1913 | Normal dashes only | A search of every changed file for the em dash (U+2014) finds none (checked by hand, task T039) |
+| SC-1901 | A phone month counts every voice contact | `apps/worker/test/imports.test.ts` (a phone month counts voice contacts) |
+| SC-1902 | Preview and server agree for every mode and combination | `apps/worker/test/imports.test.ts` (the server stores exactly what the preview counts) |
+| SC-1903 | Existing months byte-identical | Every existing test passes unchanged (`npm test`, `npm run test:e2e`); checked by hand (task T040) |
+| SC-1904 | Replay unaffected by a later grouping | `packages/game-engine/test/scoring.test.ts` (follows the saved list, not the installed kit) |
+| SC-1905 | One admin command sets a group | `scripts/test/integration.test.ts` (prepares a phone month) |
+| SC-1906 | No internal names, empty lists or repeated modes on any page | `apps/web/src/web.test.tsx` (mode groups); `packages/shared/test/mode-groups.test.ts` (wording) |
+
 ## 018 Fog handicaps
 
 Spec: [specs/018-player-fog-handicap/spec.md](../specs/018-player-fog-handicap/spec.md). Decision:

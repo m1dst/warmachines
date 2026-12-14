@@ -5,7 +5,7 @@
  * invisible text layer. No browser APIs: text widths come from the bundled fonts' metrics.
  */
 import type { Achievement, CertificateResponse, Medal, PublicGameRules } from '@war-machines/shared';
-import { placing } from '@war-machines/shared';
+import { modesLabel, placing } from '@war-machines/shared';
 import { qrMatrix } from '@sdarc/radio-kit/qr';
 import { METRICS, type Face } from './metrics.js';
 import { CERT } from './palette.js';
@@ -139,7 +139,8 @@ export function optionLabels(rules: PublicGameRules): string[] {
   if ((rules.armour ?? 1) > 1) out.push(`Armour ${rules.armour}`);
   if (rules.hideFleet) out.push('Hidden fleet');
   if (rules.uploadWithinHours) out.push(`Upload within ${rules.uploadWithinHours} hours`);
-  out.push(rules.modes === 'all' ? 'Any mode' : `${(rules.modes ?? ['FT8']).join(', ')} only`);
+  // A month counting mode groups reads in words (spec 019); other months as they always have.
+  out.push(rules.modeChoice ? modesLabel(rules) : rules.modes === 'all' ? 'Any mode' : `${(rules.modes ?? ['FT8']).join(', ')} only`);
   if (Array.isArray(rules.bands)) out.push(`${rules.bands.join(', ')} only`);
   out.push(`${rules.qsoAllowance} QSOs`);
   if (rules.locatorRequired) out.push('Locator required');

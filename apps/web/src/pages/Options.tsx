@@ -10,7 +10,7 @@
  */
 import { useEffect, type ReactNode } from 'react';
 import { FLEET_PRESETS } from '@war-machines/game-engine';
-import { describeBands, describeModes, type GameRules, type PublicGameRules } from '@war-machines/shared';
+import { describeBands, modesLabel, type GameRules, type PublicGameRules } from '@war-machines/shared';
 import { useApp } from '../lib/app-state.js';
 import { Link } from '../lib/router.js';
 
@@ -47,9 +47,10 @@ const ROWS: Row[] = [
   {
     name: 'Modes that count',
     what: 'Which logged modes can be shots.',
-    choices: 'Any mode, or a list such as FT8 only, FT8 and FT4, CW only or SSB only.',
+    choices:
+      'Any mode, or a list of groups and modes: phone (SSB, AM, FM and digital voice), digital (every data mode), CW, or modes by name such as FT8 only or FT8 and FT4. Groups and modes combine, e.g. phone and FT8. Modes that are in no group, such as SSTV or a brand new mode, count only when named.',
     standard: 'Any mode',
-    current: (r) => (r.modes === 'all' ? 'Any mode' : `${describeModes(r)} only`),
+    current: (r) => modesLabel(r),
   },
   {
     name: 'Bands that count',
@@ -177,6 +178,7 @@ export const OPTION_FOR_RULE: Record<keyof GameRules, string | null> = {
   engineVersion: null,
   qsoAllowance: 'QSO allowance',
   modes: 'Modes that count',
+  modeChoice: 'Modes that count',
   bands: 'Bands that count',
   locatorRequired: 'Contacts without a locator',
   hitMode: 'Hits',
@@ -301,8 +303,8 @@ const PLAY_STYLES: { style: string; armour: string; hidden: string; bonus: strin
 
 export const SCENARIOS: { name: string; settings: string }[] = [
   { name: 'CW month', settings: 'CW only, 100 QSOs, Standard fleet.' },
-  { name: 'Digital sprint', settings: 'FT8 and FT4 only, 100 QSOs, first come, first served.' },
-  { name: 'Phone challenge', settings: 'SSB only, 150 QSOs, Light fleet.' },
+  { name: 'Digital sprint', settings: 'Digital modes, 100 QSOs, first come, first served.' },
+  { name: 'Phone challenge', settings: 'Phone, 150 QSOs, Light fleet.' },
   { name: '20m month', settings: '20m only, any mode, 250 QSOs.' },
   { name: 'Big fleet', settings: 'Any mode, 250 QSOs, Classic (hard) fleet, machines never touch.' },
   { name: 'Newcomers’ month', settings: 'Any mode, 250 QSOs, Skirmish (easy) fleet, 7-day grace period.' },
@@ -507,6 +509,12 @@ export function Options() {
           shows only that you fired at it); in team and first come, first served games it hides the other players&apos; shots. With an upload deadline, players
           must still upload in time without knowing whether it helps. On a board where every square can hold a machine, hiding the deployable squares means
           nothing, so fog only hides the map.
+        </li>
+        <li id="mode-groups">
+          <strong>Mode groups count whole families of modes:</strong> phone counts SSB, AM, FM and digital voice, and digital counts every data mode, so nobody
+          loses a shot to logging FM instead of SSB. Phone and CW logs often have no locator: with &quot;contacts without a locator don&apos;t count&quot;, many
+          of those contacts fire no shot, so check that rule in a phone or CW month. Groups work with every other option (bands, the QSO allowance, fog and
+          player handicaps): they only decide which contacts count. A mode in no group, such as SSTV, counts only when named.
         </li>
         <li>
           <strong>First come, first served cannot use armour:</strong> for several hits from different players on the same square, use a team game instead.

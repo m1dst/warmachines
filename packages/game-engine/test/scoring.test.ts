@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { monthWindow } from '@war-machines/shared';
+import { expandModeChoice, monthWindow } from '@war-machines/shared';
 import type { GameRules } from '@war-machines/shared';
-import { DEFAULT_RULES, type EngineQso, type FleetMachine, computePlayerResult, playerBoard, rankResults, sortEligibleQsos } from '../src/index.js';
+import {
+  DEFAULT_RULES,
+  type EngineQso,
+  type FleetMachine,
+  computePlayerResult,
+  playerBoard,
+  rankResults,
+  selectConsumed,
+  sortEligibleQsos,
+} from '../src/index.js';
 
 const WINDOW = monthWindow('2026-11')!;
 const T0 = WINDOW.start;
@@ -248,5 +257,28 @@ describe('duplicate locator preference (C-4)', () => {
     expect(preferLocator('JO20AB', 'JO20')).toBe('JO20');
     expect(preferLocator('JO20', 'JO20AB')).toBe('JO20');
     expect(preferLocator(null, null)).toBeNull();
+  });
+});
+
+describe('mode groups (spec 019)', () => {
+  const contacts = () =>
+    ['SSB', 'FM', 'DIGITALVOICE', 'FT8', 'CW', 'SSTV'].map((mode, i) => ({
+      ...q(i, loc(21), { fingerprint: `G4ZAM|DL${i}ZZ|${T0 + i * 60}|20m|${mode}` }),
+      mode,
+    }));
+  const consumedModes = (rules: GameRules) => selectConsumed({ qsos: contacts(), rules, window: WINDOW }).consumed.map((c) => c.mode);
+
+  it('scores a group month exactly like the same list written by hand', () => {
+    const expanded = { ...DEFAULT_RULES, ...expandModeChoice(['phone']) };
+    const byHand = { ...DEFAULT_RULES, modes: [...expanded.modes] };
+    expect(consumedModes(expanded)).toEqual(consumedModes(byHand));
+    expect(consumedModes(expanded)).toEqual(['SSB', 'FM', 'DIGITALVOICE']);
+  });
+
+  it("follows the month's saved list, not the installed kit (SC-1904)", () => {
+    // A month saved when the phone group had no FM: FM contacts must still not count on replay.
+    const older = expandModeChoice(['phone']).modes.filter((m) => m !== 'FM');
+    const rules: GameRules = { ...DEFAULT_RULES, modeChoice: ['phone'], modes: older };
+    expect(consumedModes(rules)).toEqual(['SSB', 'DIGITALVOICE']);
   });
 });

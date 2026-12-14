@@ -3,7 +3,18 @@
  * cheap finalisation. Hidden fleet data never leaves this module except via reveal.
  */
 import type { FogMode, GameDetail, GameRules, GameState, GameSummary, PublicGameRules, RulesChange } from '@war-machines/shared';
-import { SECONDS_PER_DAY, addMonths, gameDisplayName, gameMonthWindow, isoUtc, monthIdOf, monthWindow, parseGameId, randomHex } from '@war-machines/shared';
+import {
+  SECONDS_PER_DAY,
+  addMonths,
+  expandModeChoice,
+  gameDisplayName,
+  gameMonthWindow,
+  isoUtc,
+  monthIdOf,
+  monthWindow,
+  parseGameId,
+  randomHex,
+} from '@war-machines/shared';
 import { ENGINE_VERSION, RULES_VERSION, computeFleetCommitment, generateFleet, rankResults, rulesHash, type FleetMachine } from '@war-machines/game-engine';
 import { auditStatement } from '../auth/guards.js';
 import type { RequestContext } from '../http/router.js';
@@ -120,9 +131,16 @@ export async function loadRulesChanges(db: D1Database, game: Pick<GameRow, 'id' 
   const out: RulesChange[] = [];
   for (const r of results) {
     try {
-      const d = JSON.parse(r.details_json) as { from?: RulesChange['from']; to?: RulesChange['to'] };
+      const d = JSON.parse(r.details_json) as Pick<RulesChange, 'fromModes' | 'toModes'> & { from?: RulesChange['from']; to?: RulesChange['to'] };
       if (d.to === undefined) continue;
-      out.push({ at: isoUtc(r.at), rule: r.action === 'game.set_modes' ? 'modes' : 'locatorRequired', from: d.from ?? null, to: d.to });
+      out.push({
+        at: isoUtc(r.at),
+        rule: r.action === 'game.set_modes' ? 'modes' : 'locatorRequired',
+        from: d.from ?? null,
+        to: d.to,
+        // Spec 019: the expanded lists when the change involved a mode group.
+        ...(d.toModes !== undefined ? { fromModes: d.fromModes ?? null, toModes: d.toModes } : {}),
+      });
     } catch {
       // Ignore malformed audit rows; they never affect scoring.
     }
@@ -168,9 +186,12 @@ export async function buildGameCreation(
   const id = replacement?.id ?? monthId;
   // A template seeded before these rules existed gets the current defaults: every mode counts, and
   // contacts without a valid locator use no allowance.
+  // A template that counts a mode group (spec 019) is expanded again now, so a new month gets the
+  // installed radio-kit's members, which are then frozen in its rules snapshot. A replacement keeps
+  // the members of the month it continues.
   const rules: GameRules = {
     ...rulesTemplate,
-    modes: rulesTemplate.modes ?? 'all',
+    ...(rulesTemplate.modeChoice && !replacement ? expandModeChoice(rulesTemplate.modeChoice) : { modes: rulesTemplate.modes ?? 'all' }),
     locatorRequired: rulesTemplate.locatorRequired ?? true,
     engineVersion: ENGINE_VERSION,
     rulesVersion: RULES_VERSION,

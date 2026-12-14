@@ -78,12 +78,27 @@ export function validateRules(rules: GameRules): void {
   if (!Number.isInteger(rules.qsoAllowance) || rules.qsoAllowance < 1 || rules.qsoAllowance > 5000)
     throw new RulesError('qsoAllowance must be an integer 1–5000');
   if (rules.modes !== undefined && rules.modes !== 'all') {
-    if (!Array.isArray(rules.modes) || rules.modes.length < 1 || rules.modes.length > 30)
-      throw new RulesError('modes must be "all" or a list of 1 to 30 modes');
+    if (!Array.isArray(rules.modes) || rules.modes.length < 1 || rules.modes.length > 200)
+      throw new RulesError('modes must be "all" or a list of 1 to 200 modes');
     for (const m of rules.modes)
       if (typeof m !== 'string' || !/^[A-Z0-9][A-Z0-9-]{0,19}$/.test(m))
         throw new RulesError(`Invalid mode "${String(m)}" (use upper-case ADIF modes such as FT8, SSB, CW)`);
     if (new Set(rules.modes).size !== rules.modes.length) throw new RulesError('modes must not repeat');
+  }
+  if (rules.modeChoice !== undefined) {
+    // Spec 019: what the organiser chose (group tokens and named modes). Its groups' members are in
+    // `modes` as they were when the rules were written; they are deliberately not checked against
+    // radio-kit, which may have changed since.
+    const choice = rules.modeChoice;
+    if (!Array.isArray(rules.modes)) throw new RulesError('modeChoice needs a list of modes');
+    if (!Array.isArray(choice) || choice.length < 1 || choice.length > 32) throw new RulesError('modeChoice must be a list of 1 to 32 groups and modes');
+    for (const c of choice)
+      if (typeof c !== 'string' || (c !== 'phone' && c !== 'digital' && !/^[A-Z0-9][A-Z0-9-]{0,19}$/.test(c)))
+        throw new RulesError(`Invalid modeChoice entry "${String(c)}" (use the groups phone and digital, or upper-case ADIF modes)`);
+    if (new Set(choice).size !== choice.length) throw new RulesError('modeChoice must not repeat');
+    if (!choice.some((c) => c === 'phone' || c === 'digital')) throw new RulesError('modeChoice must name the group phone or digital');
+    for (const c of choice)
+      if (c !== 'phone' && c !== 'digital' && !rules.modes.includes(c)) throw new RulesError(`modeChoice names ${c}, which is not in modes`);
   }
   if (rules.locatorRequired !== undefined && typeof rules.locatorRequired !== 'boolean') throw new RulesError('locatorRequired must be boolean');
   if (rules.bands !== undefined && rules.bands !== 'all') {

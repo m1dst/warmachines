@@ -38,6 +38,8 @@ Each club runs its **own independent installation** in its own Cloudflare accoun
     board shows what is happening now.
   - **Another board:** a month can be fought over a different area, such as the UK and north-west
     Europe for a 2m month; new areas can be added anywhere in the world.
+  - **Mode groups:** count a whole family of modes, such as phone (SSB, AM, FM and digital voice)
+    or digital (every data mode), alone or with named modes like "phone and FT8".
 - **Fog handicaps for strong players.** Organisers can give individual players a fog or thick fog
   handicap: they play in fog while everyone else plays the month as usual. The handicap is shown
   openly by their callsign, lasts until it is removed, and never changes a score.

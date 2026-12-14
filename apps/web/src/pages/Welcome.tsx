@@ -77,8 +77,14 @@ export function Welcome() {
             <h3>1 · Get on the air</h3>
             <p>
               Make contacts as usual {replacement ? `from ${utc(replacement.startsAt)} to the end of the month` : 'during the calendar month (UTC)'}
-              {rules ? (rules.modes === 'all' ? ', in any mode' : `; ${describeModes(rules)} count`) : ''}. The earliest {rules?.qsoAllowance ?? 250} QSOs{' '}
-              {replacement ? 'since this game started' : 'of the month'} are your ammunition.
+              {rules
+                ? rules.modes === 'all'
+                  ? ', in any mode'
+                  : rules.modeChoice
+                    ? `; only contacts in ${describeModes(rules)} count`
+                    : `; ${describeModes(rules)} count`
+                : ''}
+              . The earliest {rules?.qsoAllowance ?? 250} QSOs {replacement ? 'since this game started' : 'of the month'} are your ammunition.
             </p>
           </li>
           <li className="card">

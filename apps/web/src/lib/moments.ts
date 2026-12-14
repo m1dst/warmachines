@@ -6,6 +6,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { BestContact, BoardCell, GameDetail, LeaderboardResponse, PublicGameRules, PlayerGameState, RevealedMachine } from '@war-machines/shared';
+import { modesLabel } from '@war-machines/shared';
 import { pct, plural } from './format.js';
 import type { MomentId } from './seen-moments.js';
 
@@ -500,7 +501,8 @@ export function notableOptions(rules: PublicGameRules): { name: string; anchor: 
   if (rules.hideFleet) out.push({ name: 'hidden fleet', anchor: 'option-hidden-fleet' });
   if (rules.fog) out.push({ name: rules.fog === 'thick' ? 'thick fog' : 'fog', anchor: 'option-fog' });
   if (rules.uploadWithinHours !== undefined) out.push({ name: `upload within ${plural(rules.uploadWithinHours, 'hour')}`, anchor: 'option-upload-deadline' });
-  if (rules.modes !== undefined && rules.modes !== 'all') out.push({ name: `${rules.modes.join(', ')} only`, anchor: 'option-modes-that-count' });
+  if (rules.modes !== undefined && rules.modes !== 'all')
+    out.push({ name: rules.modeChoice ? modesLabel(rules) : `${rules.modes.join(', ')} only`, anchor: 'option-modes-that-count' });
   if (rules.bands !== undefined && rules.bands !== 'all') out.push({ name: `${rules.bands.join(', ')} only`, anchor: 'option-bands-that-count' });
   return out;
 }

@@ -4,6 +4,7 @@
 export * from '@sdarc/radio-kit/ham';
 export * from './keys.js';
 export * from './qso.js';
+export * from './mode-groups.js';
 export * from './errors.js';
 export * from './api.js';
 export * from './logo.js';
