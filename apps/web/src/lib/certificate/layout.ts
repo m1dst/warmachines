@@ -6,9 +6,9 @@
  */
 import type { Achievement, CertificateResponse, Medal, PublicGameRules } from '@war-machines/shared';
 import { placing } from '@war-machines/shared';
+import { qrMatrix } from '@sdarc/radio-kit/qr';
 import { METRICS, type Face } from './metrics.js';
 import { CERT } from './palette.js';
-import { qrMatrix } from './qr.js';
 
 export const PAGE = { w: 2970, h: 2100 } as const;
 
