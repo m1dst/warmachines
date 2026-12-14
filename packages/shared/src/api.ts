@@ -49,8 +49,16 @@ export interface GameRules {
   /**
    * Modes that count (C-6, revised 2026-11-27): "all", or a list of normalised ADIF modes such as
    * ["FT8", "FT4"]. Absent in snapshots created before this field existed, which means FT8 only.
+   * When the month counts a mode group (spec 019), this is the expanded list: the groups' members as
+   * they were when the rules were written, plus any named modes, sorted.
    */
   modes?: 'all' | string[];
+  /**
+   * What the organiser chose when the month counts a mode group (spec 019): the group tokens `phone`
+   * and `digital` and named modes. For wording only: whether a contact counts is decided by `modes`,
+   * which holds the groups' members as they were when the rules were written. Absent: no group.
+   */
+  modeChoice?: string[];
   /** Bands that count: "all" or a list such as ["20m"]. Absent means all bands. */
   bands?: 'all' | string[];
   /**
@@ -154,9 +162,18 @@ export interface GameDetail extends GameSummary {
 export interface RulesChange {
   at: string;
   rule: 'modes' | 'locatorRequired';
-  /** Previous value; null means the field was absent (FT8 only / locator not required). */
+  /**
+   * Previous value; null means the field was absent (FT8 only / locator not required). For modes,
+   * `from` and `to` are the organiser's choice, which may contain `phone` and `digital` (spec 019).
+   */
   from: 'all' | string[] | boolean | null;
   to: 'all' | string[] | boolean;
+  /**
+   * A modes change involving a mode group (spec 019): the exact modes counted before and after, so a
+   * page can tell whether the change widened or narrowed what counts. Absent for other changes.
+   */
+  fromModes?: 'all' | string[] | null;
+  toModes?: 'all' | string[];
 }
 
 export interface RevealedMachine {

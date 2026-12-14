@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_RULES } from '@war-machines/game-engine';
 import type { CertificateResponse, GameDetail } from '@war-machines/shared';
+import { expandModeChoice } from '@war-machines/shared';
 import { PAGE, battleDates, layoutCertificate, optionLabels, textWidth, type El, type LayoutInput, type TextEl } from './layout.js';
 
 function game(extra: Partial<GameDetail> = {}): GameDetail {
@@ -280,6 +281,11 @@ describe('certificate layout: battle details (US4)', () => {
       `${DEFAULT_RULES.qsoAllowance} QSOs`,
       ...(DEFAULT_RULES.locatorRequired ? ['Locator required'] : []),
     ]);
+  });
+
+  it('names a mode group month in words (spec 019)', () => {
+    expect(optionLabels({ ...DEFAULT_RULES, ...expandModeChoice(['phone', 'FT8']) })).toContain('Phone and FT8 only');
+    expect(optionLabels({ ...DEFAULT_RULES, modes: ['FT8', 'FT4'] })).toContain('FT8, FT4 only');
   });
 
   it('the board: one cell per square with distinct symbols, unfound machines outlined, and a text description', () => {

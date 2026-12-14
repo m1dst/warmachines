@@ -124,7 +124,8 @@ Optional fields added later (absent means the original behaviour, so older snaps
 
 | Field | Since | Meaning |
 |---|---|---|
-| `modes` | 1.1.0 | `"all"` or a list of modes that count (absent: FT8 only, ADR-0014) |
+| `modes` | 1.1.0 | `"all"` or a list of modes that count (absent: FT8 only, ADR-0014); with mode groups, the groups' members as they were when the rules were written (up to 200, ADR-0029) |
+| `modeChoice` | 1.7.0 | the organiser's choice when the month counts a mode group, e.g. `["phone", "FT8"]`; wording only, `modes` decides (ADR-0029) |
 | `locatorRequired` | 1.1.0 | contacts without a valid locator are ignored instead of using allowance |
 | `hitMode` | 1.2.0 / 1.4.0 | `individual` (default), `shared` (first come, first served, ADR-0016) or `team` (ADR-0021) |
 | `bands` | 1.3.0 | `"all"` (default) or a list of bands that count |

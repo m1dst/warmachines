@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
-import { logoDataUri } from '@war-machines/shared';
+import { expandModeChoice, logoDataUri } from '@war-machines/shared';
+import { DEFAULT_RULES } from '@war-machines/game-engine';
 import { clearSettingsCache } from '../src/services/settings.js';
 import { Client } from './helpers.js';
 
@@ -84,5 +85,22 @@ describe('rules changes in game details', () => {
       { at: '2026-11-27T09:00:00Z', rule: 'locatorRequired', from: null, to: true },
     ]);
     expect(JSON.stringify(body)).not.toContain('private reason');
+  });
+
+  it('passes mode groups through: the choice in the rules and group tokens in the history (spec 019)', async () => {
+    const rules = { ...DEFAULT_RULES, ...expandModeChoice(['phone', 'FT8']) };
+    await env.DB.prepare("INSERT INTO settings (key, value_json, updated_at) VALUES ('game.defaultRules', ?1, 0)").bind(JSON.stringify(rules)).run();
+    clearSettingsCache();
+    const c = new Client();
+    const game = await c.json(await c.get('/games/current'));
+    expect(game.rules).toMatchObject({ modeChoice: ['phone', 'FT8'], modes: rules.modes });
+    await env.DB.prepare("INSERT INTO audit_log (at, actor, action, subject, details_json) VALUES (?1, 'organiser', 'game.set_modes', '2026-11', ?2)")
+      .bind(1795766400, JSON.stringify({ from: ['SSB'], to: ['phone'], fromModes: ['SSB'], toModes: expandModeChoice(['phone']).modes }))
+      .run();
+    const body = await c.json(await c.get('/games/2026-11'));
+    expect(body.rulesChanges).toEqual([
+      { at: '2026-11-27T08:00:00Z', rule: 'modes', from: ['SSB'], to: ['phone'], fromModes: ['SSB'], toModes: expandModeChoice(['phone']).modes },
+    ]);
+    clearSettingsCache();
   });
 });

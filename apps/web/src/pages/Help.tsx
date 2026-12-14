@@ -96,6 +96,10 @@ export function Help() {
             : 'Each square can be shot only once per month. Working the same square again (any band) uses allowance but scores nothing.'}
         </li>
         <li>{r.modes === 'all' ? 'Every mode counts: FT8, FT4, SSB, CW and the rest.' : `Only ${describeModes(r)} count this month; other modes don't.`}</li>
+        <li>
+          Organisers can count a whole group: phone (SSB, AM, FM and digital voice) or digital modes. See{' '}
+          <Link to="/options#mode-groups">how mode groups work</Link>.
+        </li>
       </ul>
 
       <h2>The enemy fleet{fleetHidden ? '' : ` (${fleetCells} squares)`}</h2>

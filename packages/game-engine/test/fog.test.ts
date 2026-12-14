@@ -32,7 +32,7 @@ describe('fog rule (spec 017)', () => {
   });
 
   it('is a rules change, not an engine change', () => {
-    expect(RULES_VERSION).toBe('1.6.0');
+    expect(RULES_VERSION).toBe('1.7.0');
     expect(ENGINE_VERSION).toBe('1.0.0');
   });
 });

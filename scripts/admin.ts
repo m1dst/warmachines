@@ -24,6 +24,10 @@ import {
   logoDataUri,
   parseLogoDataUri,
   describeModes,
+  expandModeChoice,
+  LEGACY_MODES,
+  parseModeChoice,
+  ModeChoiceError,
   describeBands,
   normalizeBand,
   isValidClubUrl,
@@ -166,12 +170,30 @@ export function parseBandsArg(input: string | undefined): 'all' | string[] {
 }
 
 export function parseModesArg(input: string | undefined): 'all' | string[] {
-  if (!input) usage('Missing modes: "all" or a comma-separated list such as FT8,FT4,SSB.');
-  if (input.trim().toLowerCase() === 'all') return 'all';
-  const modes = [...new Set(input.split(',').map((m) => m.trim().toUpperCase()))].filter(Boolean);
-  const bad = modes.filter((m) => !/^[A-Z0-9][A-Z0-9-]{0,19}$/.test(m));
-  if (!modes.length || bad.length) throw new CliError('INVALID_MODES', `Invalid mode list "${input}"; use "all" or e.g. FT8,FT4,SSB.`, EXIT.USAGE);
-  return modes;
+  if (!input) usage('Missing modes: "all" or a comma-separated list such as FT8,FT4,SSB or phone,FT8.');
+  try {
+    return parseModeChoice(input);
+  } catch (e) {
+    if (e instanceof ModeChoiceError) throw new CliError('INVALID_MODES', e.message, EXIT.USAGE);
+    throw e;
+  }
+}
+
+/** Whether `after` counts a mode that `before` did not, so players should upload again (spec 019). */
+export function widensModes(before: 'all' | readonly string[], after: 'all' | readonly string[]): boolean {
+  if (before === 'all') return false;
+  if (after === 'all') return true;
+  return after.some((m) => !before.includes(m));
+}
+
+/**
+ * The rules fields for a parsed modes choice (spec 019): "all", a named list as before, or a choice
+ * with groups expanded into `modes` and kept in `modeChoice`. Applied to `base`, any old
+ * `modeChoice` is dropped when the new choice has none.
+ */
+export function withModes(base: GameRules, choice: 'all' | string[]): GameRules {
+  const { modeChoice: _old, ...rest } = base;
+  return { ...rest, ...(choice === 'all' ? { modes: 'all' as const } : expandModeChoice(choice)) };
 }
 
 /** Parses yes/no for `game require-locator`. */
@@ -363,7 +385,7 @@ export function rulesFromFlags(flags: Flags, base: GameRules, id: string): GameR
   const modesFlag = flags.modes;
   const bandsFlag = flags.bands;
   const rules: GameRules = {
-    ...base,
+    ...(typeof modesFlag === 'string' ? withModes(base, parseModesArg(modesFlag)) : base),
     ...(board ? { region: board.region, mask: board.mask } : {}),
     ...(fleet ? { fleet } : {}),
     ...(hitMode ? { hitMode } : {}),
@@ -371,7 +393,6 @@ export function rulesFromFlags(flags: Flags, base: GameRules, id: string): GameR
     ...(hideFleetFlag === true ? { hideFleet: true } : {}),
     ...(fog ? { fog } : {}),
     ...(uploadWithinHours !== undefined ? { uploadWithinHours } : {}),
-    ...(typeof modesFlag === 'string' ? { modes: parseModesArg(modesFlag) } : {}),
     ...(typeof bandsFlag === 'string' ? { bands: parseBandsArg(bandsFlag) } : {}),
   };
   try {
@@ -489,7 +510,20 @@ export function validateSetting(key: string, value: unknown): unknown {
       if (!Number.isInteger(value) || (value as number) < 1 || (value as number) > 240) bad('must be an integer 1–240');
       return value;
     case 'game.defaultRules': {
-      const rules = value as GameRules;
+      let rules = value as GameRules;
+      // Spec 019: a group choice is expanded here (and again whenever a month is created from it).
+      if (rules && typeof rules === 'object' && rules.modeChoice !== undefined) {
+        if (!Array.isArray(rules.modeChoice) || rules.modeChoice.some((c) => typeof c !== 'string')) bad('modeChoice must be a list of groups and modes');
+        let choice: 'all' | string[];
+        try {
+          choice = parseModeChoice(rules.modeChoice.join(','));
+        } catch (e) {
+          if (e instanceof ModeChoiceError) return bad(e.message);
+          throw e;
+        }
+        if (choice === 'all') bad('modeChoice cannot be "all"; set "modes": "all" instead');
+        rules = withModes(rules, choice);
+      }
       try {
         validateRules(rules);
       } catch (e) {
@@ -1039,9 +1073,10 @@ export async function buildGameCreationSql(
   const id = replacement?.id ?? monthId;
   // A template seeded before these rules existed gets the current defaults: every mode counts, and
   // contacts without a valid locator use no allowance.
+  // As in the Worker: a group choice is expanded again for a new month (spec 019), not for a replacement.
   const rules: GameRules = {
     ...rulesTemplate,
-    modes: rulesTemplate.modes ?? 'all',
+    ...(rulesTemplate.modeChoice && !replacement ? expandModeChoice(rulesTemplate.modeChoice) : { modes: rulesTemplate.modes ?? 'all' }),
     locatorRequired: rulesTemplate.locatorRequired ?? true,
     engineVersion: ENGINE_VERSION,
     rulesVersion: RULES_VERSION,
@@ -1710,7 +1745,12 @@ async function amendCountingRules(
   const g = await requireGame(ctx, id);
   if (g.finalised_at !== null) refuse('GAME_COMPLETED', `${id} is completed; its rules can never change.`);
   const rules = JSON.parse(g.rules_json) as GameRules;
-  const next: GameRules = { ...rules, ...patch, rulesVersion: RULES_VERSION };
+  // A modes change may name groups (spec 019): they are expanded into `modes` with the installed kit.
+  const { modes: modesPatch, ...otherPatch } = patch;
+  const next: GameRules =
+    modesPatch !== undefined
+      ? { ...withModes(rules, modesPatch), ...otherPatch, rulesVersion: RULES_VERSION }
+      : { ...rules, ...patch, rulesVersion: RULES_VERSION };
   try {
     validateRules(next);
   } catch (e) {
@@ -1729,7 +1769,7 @@ async function amendCountingRules(
     ctx.print(`${id} is already ${describe(rules)}; nothing changed.`);
     return { id, changed: false };
   }
-  const modes = patch.modes;
+  const modes = modesPatch === undefined ? undefined : next.modes;
   const dropped =
     modes === undefined || modes === 'all'
       ? 0
@@ -1759,8 +1799,11 @@ async function amendCountingRules(
   for (const pid of ids) statements.push(upsertResultSql(id, pid, results.get(pid)!, ctx.now));
   statements.push(
     audit(ctx.now, patch.bands !== undefined ? 'game.set_bands' : modes !== undefined ? 'game.set_modes' : 'game.set_locator_rule', id, {
-      from: patch.bands !== undefined ? (rules.bands ?? 'all') : modes !== undefined ? (rules.modes ?? null) : (rules.locatorRequired ?? null),
-      to: patch.bands !== undefined ? patch.bands : modes !== undefined ? modes : patch.locatorRequired,
+      // For modes, the organiser's choice (it may hold groups); the expanded lists too when either side has groups.
+      from:
+        patch.bands !== undefined ? (rules.bands ?? 'all') : modes !== undefined ? (rules.modeChoice ?? rules.modes ?? null) : (rules.locatorRequired ?? null),
+      to: patch.bands !== undefined ? patch.bands : modes !== undefined ? (next.modeChoice ?? next.modes) : patch.locatorRequired,
+      ...(modes !== undefined && (rules.modeChoice || next.modeChoice) ? { fromModes: rules.modes ?? null, toModes: next.modes } : {}),
       previousRulesHash: g.rules_hash,
       rulesHash: hash,
       deletedQsos: dropped,
@@ -1772,7 +1815,7 @@ async function amendCountingRules(
   const after = await requireGame(ctx, id);
   if (after.rules_hash !== hash) refuse('GAME_CHANGED', `${id} changed concurrently (finalised or amended); rules not changed.`);
   ctx.print(`✔ ${id} is now ${describe(next)}. Recomputed ${ids.size} player result(s). New rules hash ${hash}.`);
-  if (modes === 'all' || (modes !== undefined && rules.modes === undefined))
+  if (modes !== undefined && widensModes(rules.modes ?? LEGACY_MODES, modes ?? LEGACY_MODES))
     ctx.print('  Ask players to upload their logs again so contacts in the newly counted modes are added.');
   return { id, changed: true, ...patch, rulesHash: hash, players: ids.size, deletedQsos: dropped };
 }

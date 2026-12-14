@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-14
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: Product owner: "Mode groups as a mode rule. Organisers can make a month count a whole group of modes instead of listing exact modes: CW, Phone or Digital, using radio-kit's modeGroup to classify each contact's mode. Groups can be combined with each other and with named modes (e.g. Phone + FT8). The 'other' group (SSTV, unrecognised modes) is not offered. Games whose saved rules list modes or 'all' keep behaving exactly as before." Motivation: today an "SSB only" month refuses FM, AM and digital voice contacts, and an "FT8 and FT4" month refuses JS8, RTTY and PSK31. Players lose shots without meaning to, and organisers must list every mode name.
 
@@ -152,3 +152,17 @@ An organiser prepares next month with the Phone group, using the same admin opti
 - Groups apply to the modes rule only. Band groups (such as "HF" or "VHF") are out of scope.
 - Players cannot choose groups. Like every month rule, they are set by organisers.
 - Contacts refused before this feature are not counted again automatically. When a running month's modes are widened, players upload again, as for any widening today (ADR-0014).
+
+## Changes during implementation
+
+Recorded on 2026-12-14; each is noted as "*changed during implementation*" on its task in [tasks.md](tasks.md).
+
+- The rules history in the API now carries `fromModes` and `toModes` (the expanded lists) beside `from` and `to` (what the organiser chose). Without them, the "rules changed" notice compared group names with mode names and could tell players contacts were removed when the month was widened. See [contracts/api-changes.md](contracts/api-changes.md).
+- A month's default rules template is expanded again only for a new month. `game replace` keeps the replaced month's saved list, so a replacement month counts exactly what the original did. This applies to the Worker and the admin tool alike.
+- The rules panel's `modesText` now takes the month's rules rather than its modes list, so it can read `modeChoice`. The group notes under it use a new `rules-note` style.
+- The Worker test for `rulesChanges` with groups sits in `apps/worker/test/logo.test.ts`, with the other rules history tests, rather than `api.test.ts`.
+- The admin integration test checks `game verify` on a grouped month; a separate `game load` mixed-file case was not written.
+- The welcome and help wording is tested through the shared `describeModes` tests and the end-to-end check, not with direct page tests.
+- The end-to-end check (`tests/e2e/mode-groups.spec.ts`) uses a fixed phone and FT8 month. It checks the rules panel on the help page, with the accessibility scan, and the mode groups entry on the options page. Counting an uploaded mixed log is covered by the Worker and web tests.
+- For the wording on pages (user story 3), the page code was written before its tests, so those tests were not seen to fail first.
+- The quickstart hand checks against `npm run dev` were not run by hand. Each one is covered by an automated test.

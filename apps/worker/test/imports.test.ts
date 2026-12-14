@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_RULES } from '@war-machines/game-engine';
+import { expandModeChoice, isModeAllowed, modeGroupMembers, normalizeMode, type QsoInput } from '@war-machines/shared';
 import { clearSettingsCache } from '../src/services/settings.js';
 import { Client, NOV_15, emptyCells, importBody, qso, register, secretFleet, squareOf } from './helpers.js';
 
@@ -307,5 +308,53 @@ describe('import batches', () => {
     const history = await client.json(await client.get('/me/imports'));
     expect(history.imports).toHaveLength(1);
     expect(history.imports[0]).toMatchObject({ status: 'completed', batchesReceived: [0, 1], recordsAccepted: 2 });
+  });
+
+  describe('mode groups (spec 019)', () => {
+    /** One contact per mode the kit knows, plus submode forms, picture modes and a made-up mode. */
+    function everyMode(): QsoInput[] {
+      const names = [...modeGroupMembers('phone'), ...modeGroupMembers('digital'), 'CW', 'SSTV', 'ATV', 'FAX', 'FOO'];
+      return [
+        ...names.map((mode) => ({ ...qso(), mode })),
+        { ...qso(), mode: 'MFSK', submode: 'FT4' },
+        { ...qso(), mode: 'MFSK', submode: 'JS8' },
+        { ...qso(), mode: 'DIGITALVOICE', submode: 'DMR' },
+        { ...qso(), mode: 'SSB', submode: 'USB' },
+        { ...qso(), mode: 'CW', submode: 'PCW' },
+      ];
+    }
+
+    async function monthCounting(choice: string[], callsign: string) {
+      const rules = { ...DEFAULT_RULES, qsoAllowance: 500, ...expandModeChoice(choice) };
+      await env.DB.prepare("INSERT INTO settings (key, value_json, updated_at) VALUES ('game.defaultRules', ?1, 0)").bind(JSON.stringify(rules)).run();
+      clearSettingsCache();
+      return { counting: rules, ...(await setup(callsign)) };
+    }
+
+    it.each([
+      [['phone'], 'M0PHN'],
+      [['digital'], 'M0DIG'],
+      [['digital', 'FOO'], 'M0DFO'],
+      [['phone', 'CW'], 'M0PCW'],
+    ])('the server stores exactly what the preview counts for %j (SC-1902)', async (choice, callsign) => {
+      const { counting: rules, client } = await monthCounting(choice, callsign);
+      const records = everyMode();
+      // The browser's own rule (apps/web/src/features/upload/importer.ts): isModeAllowed on the normalised mode.
+      const counted = records.map((r) => normalizeMode(r.mode, r.submode)!).filter((m) => isModeAllowed(rules, m));
+      const res = await client.json(await client.post('/imports', importBody(records)));
+      expect(res.batch).toMatchObject({ accepted: counted.length, rejected: records.length - counted.length });
+      expect(new Set(res.rejections.map((r: { code: string }) => r.code))).toEqual(new Set(['MODE_NOT_ALLOWED']));
+      const me = await client.json(await client.get('/auth/me'));
+      const stored = await env.DB.prepare('SELECT mode FROM qsos WHERE player_id = ?1').bind(me.principal.playerId).all<{ mode: string }>();
+      expect(stored.results.map((r) => r.mode).sort()).toEqual([...counted].sort());
+      clearSettingsCache();
+    });
+
+    it('a phone month counts voice contacts and nothing else (US1)', async () => {
+      const { counting: rules } = await monthCounting(['phone'], 'M0VOX');
+      for (const m of ['SSB', 'USB', 'LSB', 'AM', 'FM', 'DIGITALVOICE']) expect(isModeAllowed(rules, m)).toBe(true);
+      for (const m of ['CW', 'FT8', 'FT4', 'SSTV', 'FOO']) expect(isModeAllowed(rules, m)).toBe(false);
+      clearSettingsCache();
+    });
   });
 });

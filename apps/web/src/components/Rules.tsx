@@ -8,6 +8,9 @@ import {
   describeBands,
   describeModes,
   gameDisplayName,
+  groupCoverage,
+  isModeGroupToken,
+  modesLabel,
   nextMonthGameId,
   type GameDetail,
   type GameRules,
@@ -22,9 +25,19 @@ import { utc } from '../lib/format.js';
 
 type Modes = GameRules['modes'];
 
-/** "Any mode" or "FT8 and FT4 only". A snapshot without `modes` predates the field: FT8 only. */
-export function modesText(modes: Modes): string {
-  return modes === 'all' ? 'Any mode' : `${describeModes({ modes })} only`;
+/**
+ * "Any mode", "FT8 and FT4 only" or "Phone and FT8 only". A snapshot without `modes` predates the
+ * field: FT8 only. Reads the organiser's group choice when there is one (spec 019).
+ */
+export function modesText(rules: Pick<GameRules, 'modes' | 'modeChoice'>): string {
+  return modesLabel(rules);
+}
+
+/** For a month counting mode groups: what each group covers, and that other modes need naming (spec 019). */
+export function modeGroupNotes(rules: Pick<GameRules, 'modeChoice'>): string[] {
+  const groups = (rules.modeChoice ?? []).filter(isModeGroupToken);
+  if (!groups.length) return [];
+  return [...groups.map((g) => `${g === 'phone' ? 'Phone' : 'Digital'} covers ${groupCoverage(g)}.`), 'Modes not in a group count only when named.'];
 }
 
 export function locatorText(rules: PublicGameRules): string {
@@ -89,7 +102,14 @@ export function RulesSummary({ game, heading }: { game: SummaryGame; heading?: s
       <dl className="details">
         <div>
           <dt>Modes</dt>
-          <dd>{modesText(r.modes)}</dd>
+          <dd>
+            {modesText(r)}
+            {modeGroupNotes(r).map((n) => (
+              <span key={n} className="muted small rules-note">
+                {n}
+              </span>
+            ))}
+          </dd>
         </div>
         <div>
           <dt>Bands</dt>
@@ -171,14 +191,17 @@ export function RulesChangedNotice({ game }: { game: Pick<GameDetail, 'name' | '
   if (!changes.length) return null;
   // A widening change (more modes count) needs a re-upload; a narrowing one removed contacts.
   const counted = (m: RulesChange['from']): 'all' | string[] => (m === null ? ['FT8'] : m === 'all' ? 'all' : (m as string[]));
+  // A change involving a mode group compares the exact modes, not the group words (spec 019).
+  const before = (c: RulesChange) => counted(c.toModes !== undefined ? (c.fromModes ?? null) : c.from);
+  const after = (c: RulesChange) => counted(c.toModes ?? c.to);
   const widened = (c: RulesChange) => {
-    const from = counted(c.from);
-    const to = counted(c.to);
+    const from = before(c);
+    const to = after(c);
     return from !== 'all' && (to === 'all' || to.some((m) => !from.includes(m)));
   };
   const narrowed = (c: RulesChange) => {
-    const from = counted(c.from);
-    const to = counted(c.to);
+    const from = before(c);
+    const to = after(c);
     return to !== 'all' && (from === 'all' || from.some((m) => !to.includes(m)));
   };
   const modeChanges = changes.filter((c) => c.rule === 'modes');

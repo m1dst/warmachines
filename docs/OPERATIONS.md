@@ -391,6 +391,15 @@ Each game's rules say which modes count: `all` (the default for new games) or a 
 `FT8,FT4`. Games created before 2026-11-27 count FT8 only. To restrict future months, put
 `"modes": ["FT8", "FT4"]` in `game.defaultRules` (`settings set game.defaultRules @rules.json`).
 
+**Mode groups** (ADR-0029): a list may also name `phone` (SSB, AM, FM and digital voice) or
+`digital` (every data mode the kit knows), in any case, alone or with modes: `--modes phone`,
+`set-modes 2027-01 digital,CW`, `--modes phone,FT8`. `cw` means the mode CW. A mode in no group (SSTV,
+or a mode too new for the kit) counts only when named. The words `other` and `picture` are refused,
+and so is `all` combined with anything else. In `game.defaultRules`, put groups in `modeChoice`
+(`"modeChoice": ["phone", "FT8"]`); `settings set` fills in `modes` itself, and each new month gets
+the members the installed radio-kit lists then. A month's members are fixed when it is created, so a
+later radio-kit upgrade never changes an existing month.
+
 To change a game that is **already running** (never a completed one):
 
 ```text

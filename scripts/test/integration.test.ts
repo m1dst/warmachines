@@ -6,7 +6,7 @@ import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { addMonths, monthIdOf, monthWindow, type GameRules } from '@war-machines/shared';
+import { addMonths, expandModeChoice, monthIdOf, monthWindow, type GameRules } from '@war-machines/shared';
 import { cellSquare, certificateRecord, parseCertificateRecord, parseShotRecord, rulesHash, summariseMonth } from '@war-machines/game-engine';
 import { accessKeyVerifier, recoveryCodeVerifier } from '../../apps/worker/src/auth/crypto.js';
 import { D1, sql } from '../lib/d1.js';
@@ -740,4 +740,116 @@ describe('player handicap: a fog or thick fog handicap for one player (spec 018)
     expect(await stored()).toEqual({ fog_handicap: null, fog_handicap_set_at: null });
     expect(((await run('player', 'list', '--handicapped')).data as { callsign: string }[]).map((r) => r.callsign)).toEqual(['G4HCQ']);
   }, 120_000);
+});
+
+describe('mode groups (spec 019)', () => {
+  const rulesOf = async (id: string) =>
+    JSON.parse((await dbA.first<{ rules_json: string }>(sql`SELECT rules_json FROM games WHERE id = ${id}`))!.rules_json) as GameRules;
+  const printed = () =>
+    vi
+      .mocked(console.log)
+      .mock.calls.map((c) => String(c[0]))
+      .join('\n');
+
+  it('prepares a phone month: the choice kept, its members expanded, verifiable', async () => {
+    const id = addMonths(gameId, 9);
+    const prep = await run('game', 'prepare', id, '--modes', 'phone');
+    expect(prep.exitCode).toBe(0);
+    const rules = await rulesOf(id);
+    expect(rules.modeChoice).toEqual(['phone']);
+    expect(rules.modes).toEqual(expandModeChoice(['phone']).modes);
+    expect(printed()).toMatch(new RegExp(`Game ${id} prepared on .*: phone, `));
+    expect((await run('game', 'verify', id)).exitCode).toBe(0);
+  });
+
+  it('combines groups with modes and drops a mode a group covers', async () => {
+    const digital = addMonths(gameId, 10);
+    expect((await run('game', 'prepare', digital, '--modes', 'digital,FT8')).exitCode).toBe(0);
+    expect((await rulesOf(digital)).modeChoice).toEqual(['digital']);
+    const phoneCw = addMonths(gameId, 11);
+    expect((await run('game', 'prepare', phoneCw, '--modes', 'Phone,cw')).exitCode).toBe(0);
+    const rules = await rulesOf(phoneCw);
+    expect(rules.modeChoice).toEqual(['phone', 'CW']);
+    expect(rules.modes).toContain('CW');
+  });
+
+  it('refuses all with anything else, and the words other and picture, creating nothing', async () => {
+    const id = addMonths(gameId, 12);
+    for (const bad of ['all,phone', 'other', 'picture']) {
+      const r = await run('game', 'prepare', id, '--modes', bad);
+      expect(r.exitCode).toBe(2);
+    }
+    expect(await dbA.first(sql`SELECT id FROM games WHERE id = ${id}`)).toBeNull();
+  });
+
+  it('prepares a month with named modes exactly as before', async () => {
+    const id = addMonths(gameId, 13);
+    expect((await run('game', 'prepare', id, '--modes', 'FT8,FT4')).exitCode).toBe(0);
+    const rules = await rulesOf(id);
+    expect(rules.modes).toEqual(['FT8', 'FT4']);
+    expect(rules).not.toHaveProperty('modeChoice');
+  });
+
+  describe('set-modes with groups', () => {
+    const id = addMonths(gameId, 14);
+    const at = monthWindow(id)!.start + 60;
+    const addQso = (fp: string, mode: string) =>
+      dbA.exec([
+        sql`INSERT INTO qsos (player_id, game_id, fingerprint, station_callsign, station_source, worked_callsign, qso_at, band, mode, locator, first_import_id, last_import_id, created_at)
+            VALUES (1, ${id}, ${fp}, 'DL1ABC', 'station_callsign', ${`OK1${fp}`}, ${at}, '40m', ${mode}, 'JO70', 'imp1', 'imp1', ${now})`,
+      ]);
+    const lastAudit = async () =>
+      JSON.parse(
+        (await dbA.first<{ details_json: string }>(
+          sql`SELECT details_json FROM audit_log WHERE action = 'game.set_modes' AND subject = ${id} ORDER BY id DESC LIMIT 1`,
+        ))!.details_json,
+      ) as Record<string, unknown>;
+    const modesOf = async () => (await dbA.query<{ mode: string }>(sql`SELECT mode FROM qsos WHERE game_id = ${id} ORDER BY mode`)).map((r) => r.mode);
+
+    it('widens SSB to phone and narrows it back, audited with the choice and the lists', async () => {
+      expect((await run('game', 'prepare', id, '--modes', 'SSB')).exitCode).toBe(0);
+      await addQso('a', 'SSB');
+      vi.mocked(console.log).mockClear();
+      const widen = await run('game', 'set-modes', id, 'phone', '--confirm', id);
+      expect(widen.exitCode).toBe(0);
+      expect(await rulesOf(id)).toMatchObject({ modeChoice: ['phone'], modes: expandModeChoice(['phone']).modes });
+      expect(await modesOf()).toEqual(['SSB']);
+      expect(printed()).toContain('Ask players to upload their logs again');
+      expect(await lastAudit()).toMatchObject({ from: ['SSB'], to: ['phone'], fromModes: ['SSB'], toModes: expandModeChoice(['phone']).modes });
+      expect((await run('game', 'verify', id)).exitCode).toBe(0);
+
+      await addQso('b', 'FM');
+      await addQso('c', 'DIGITALVOICE');
+      vi.mocked(console.log).mockClear();
+      const narrow = await run('game', 'set-modes', id, 'SSB', '--confirm', id);
+      expect(narrow.data).toMatchObject({ changed: true, deletedQsos: 2 });
+      expect(await modesOf()).toEqual(['SSB']);
+      const rules = await rulesOf(id);
+      expect(rules.modes).toEqual(['SSB']);
+      expect(rules).not.toHaveProperty('modeChoice');
+      expect(printed()).not.toContain('Ask players to upload their logs again');
+      expect(await lastAudit()).toMatchObject({ from: ['phone'], to: ['SSB'], fromModes: expandModeChoice(['phone']).modes, toModes: ['SSB'] });
+      expect((await run('game', 'set-modes', id, 'SSB', '--confirm', id)).data).toMatchObject({ changed: false });
+    });
+
+    it('writes exactly the old audit entry when no group is involved', async () => {
+      expect((await run('game', 'set-modes', id, 'FT8,SSB', '--confirm', id)).exitCode).toBe(0);
+      const a = await lastAudit();
+      expect(a).toMatchObject({ from: ['SSB'], to: ['FT8', 'SSB'] });
+      expect(a).not.toHaveProperty('fromModes');
+      expect(a).not.toHaveProperty('toModes');
+    });
+
+    it('expands a group choice in the default rules, and refuses a reserved word', async () => {
+      const file = join(root, 'default-rules.json');
+      writeFileSync(file, JSON.stringify({ ...(await rulesOf(id)), modeChoice: ['phone', 'FT8'], modes: ['SSB'] }));
+      expect((await run('settings', 'set', 'game.defaultRules', `@${file}`, '--confirm', 'game.defaultRules')).exitCode).toBe(0);
+      const stored = JSON.parse(
+        (await dbA.first<{ value_json: string }>(sql`SELECT value_json FROM settings WHERE key = 'game.defaultRules'`))!.value_json,
+      ) as GameRules;
+      expect(stored).toMatchObject(expandModeChoice(['phone', 'FT8']));
+      writeFileSync(file, JSON.stringify({ ...stored, modeChoice: ['other'] }));
+      expect((await run('settings', 'set', 'game.defaultRules', `@${file}`, '--confirm', 'game.defaultRules')).exitCode).toBe(2);
+    });
+  });
 });

@@ -153,6 +153,10 @@ h2 {
 .small {
   font-size: 0.875rem;
 }
+/* A note under a rule, such as what a mode group covers (spec 019). */
+.rules-note {
+  display: block;
+}
 .strong {
   font-weight: 700;
 }

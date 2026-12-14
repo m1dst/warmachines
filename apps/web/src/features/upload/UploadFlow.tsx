@@ -214,8 +214,7 @@ export function UploadFlow({ identity, submitLabel, beforeSend, onComplete, disa
                       <>
                         <RulesChangedNotice game={detail} />
                         <p className="small">
-                          What counts: <strong>{modesText(detail.rules.modes)}</strong>; your earliest {detail.rules.qsoAllowance} QSOs.{' '}
-                          {locatorText(detail.rules)}
+                          What counts: <strong>{modesText(detail.rules)}</strong>; your earliest {detail.rules.qsoAllowance} QSOs. {locatorText(detail.rules)}
                           {detail.rules.uploadWithinHours !== undefined ? ` ${uploadDeadlineText(detail.rules.uploadWithinHours)}` : ''}
                         </p>
                         {g.beforeGameStart ? (
