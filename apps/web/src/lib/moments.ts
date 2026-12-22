@@ -20,6 +20,12 @@ export interface MomentSpec {
   id: MomentId;
   /** How long the moment plays before it is at rest. Clamped to MAX_MOMENT_MS. */
   durationMs: number;
+  /**
+   * Hold the moment until its frame is on screen (see `watch`): when its turn comes it keeps
+   * waiting until scrolled into view, and only then plays and counts as seen. Later moments do not
+   * wait for it, so give it to the last moment of a sequence.
+   */
+  whenVisible?: boolean;
 }
 
 export interface PlannedStep {
@@ -67,8 +73,13 @@ export interface MomentSequence {
   skipAll: () => void;
   /** Plays one moment again ("Show again"); nothing else changes. Does nothing with reduced motion. */
   replay: (id: MomentId) => void;
+  /** A ref for the frame of a `whenVisible` moment, so the sequence knows when it is on screen. */
+  watch: (id: MomentId) => (el: Element | null) => void;
   reducedMotion: boolean;
 }
+
+/** How much of a held moment must be on screen before it plays. */
+const VISIBLE_RATIO = 0.5;
 
 /**
  * Plays the due moments in order. A moment counts as seen once it starts (a player who leaves
@@ -82,6 +93,11 @@ export function useMomentSequence(
   const [phases, setPhases] = useState<Partial<Record<MomentId, MomentPhase>>>({});
   const [runs, setRuns] = useState<Partial<Record<MomentId, number>>>({});
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  // Held moments: which are on screen, which are due but still off screen (with how long they play),
+  // and one observer per watched frame.
+  const onScreen = useRef(new Set<MomentId>());
+  const held = useRef(new Map<MomentId, number>());
+  const watchers = useRef(new Map<MomentId, { ref: (el: Element | null) => void; observer: IntersectionObserver | null }>());
   // Moments marked seen by this sequence, so a restart (new data after an upload) does not replay
   // them; forgotten when a different seen set (another month or player) comes in.
   const seenHere = useRef<{ base: ReadonlySet<MomentId>; ids: Set<MomentId> }>({ base: opts.seen, ids: new Set() });
@@ -95,7 +111,16 @@ export function useMomentSequence(
   const clear = () => {
     for (const t of timers.current) clearTimeout(t);
     timers.current = [];
+    held.current.clear();
   };
+  const start = (id: MomentId, durationMs: number) => {
+    setPhases((p) => ({ ...p, [id]: 'playing' }));
+    setRuns((r) => ({ ...r, [id]: (r[id] ?? 0) + 1 }));
+    latest.current.markSeen([id]);
+    timers.current.push(setTimeout(() => setPhases((p) => ({ ...p, [id]: 'rest' })), durationMs));
+  };
+  const startRef = useRef(start);
+  startRef.current = start;
   const specKey = specs.map((s) => `${s.id}:${s.durationMs}`).join(',');
 
   // A layout effect, so the plan is in place before the browser paints: with a plain effect, the
@@ -116,13 +141,12 @@ export function useMomentSequence(
     const unseen = plan.atRest.filter((id) => !seen.has(id));
     if (unseen.length) latest.current.markSeen(unseen);
     for (const s of plan.steps) {
+      const hold = list.some((x) => x.id === s.id && x.whenVisible);
       timers.current.push(
         setTimeout(() => {
-          setPhases((p) => ({ ...p, [s.id]: 'playing' }));
-          setRuns((r) => ({ ...r, [s.id]: (r[s.id] ?? 0) + 1 }));
-          latest.current.markSeen([s.id]);
+          if (hold && !onScreen.current.has(s.id)) held.current.set(s.id, s.endMs - s.startMs);
+          else startRef.current(s.id, s.endMs - s.startMs);
         }, s.startMs),
-        setTimeout(() => setPhases((p) => ({ ...p, [s.id]: 'rest' })), s.endMs),
       );
     }
     return clear;
@@ -148,6 +172,42 @@ export function useMomentSequence(
     [reducedMotion],
   );
 
+  const watch = useCallback((id: MomentId) => {
+    const known = watchers.current.get(id);
+    if (known) return known.ref;
+    const entry: { ref: (el: Element | null) => void; observer: IntersectionObserver | null } = { ref: () => {}, observer: null };
+    entry.ref = (el) => {
+      entry.observer?.disconnect();
+      entry.observer = null;
+      onScreen.current.delete(id);
+      if (!el) return;
+      // No observer (old browsers, tests): treat the frame as on screen, as before.
+      if (typeof IntersectionObserver === 'undefined') {
+        onScreen.current.add(id);
+        return;
+      }
+      entry.observer = new IntersectionObserver(
+        (seen) => {
+          const visible = seen.some((e) => e.isIntersecting && e.intersectionRatio >= VISIBLE_RATIO);
+          if (!visible) {
+            onScreen.current.delete(id);
+            return;
+          }
+          onScreen.current.add(id);
+          const durationMs = held.current.get(id);
+          if (durationMs !== undefined) {
+            held.current.delete(id);
+            startRef.current(id, durationMs);
+          }
+        },
+        { threshold: [0, VISIBLE_RATIO, 1] },
+      );
+      entry.observer.observe(el);
+    };
+    watchers.current.set(id, entry);
+    return entry.ref;
+  }, []);
+
   const values = Object.values(phases);
   return {
     phase: (id) => phases[id] ?? 'rest',
@@ -155,6 +215,7 @@ export function useMomentSequence(
     active: values.some((p) => p !== 'rest'),
     skipAll,
     replay,
+    watch,
     reducedMotion,
   };
 }
@@ -366,7 +427,8 @@ export function historyMoments(o: { own: boolean; revealDurationMs: number; reve
     out.push({ id: 'debrief', durationMs: MOMENT_MS.debrief });
   }
   if (o.revealed) out.push({ id: 'verify', durationMs: MOMENT_MS.verify });
-  if (o.podium) out.push({ id: 'podium', durationMs: MOMENT_MS.podium });
+  // The podium sits below the debrief and the board: it plays when scrolled into view.
+  if (o.podium) out.push({ id: 'podium', durationMs: MOMENT_MS.podium, whenVisible: true });
   return out;
 }
 

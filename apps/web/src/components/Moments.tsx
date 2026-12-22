@@ -4,7 +4,7 @@
  * that says the same thing; visuals are aria-hidden. Animations live in styles.css and are all
  * switched off under prefers-reduced-motion.
  */
-import type { CSSProperties, ReactNode } from 'react';
+import type { CSSProperties, ReactNode, Ref } from 'react';
 import type { MonthSummary } from '@war-machines/shared';
 import { dayMonth, shortUtc, type Ammo, type DebriefRow, type HonourRoll, type MomentPhase, type NextBattle, type PodiumStep } from '../lib/moments.js';
 import { plural } from '../lib/format.js';
@@ -22,17 +22,21 @@ export interface MomentFrameProps {
   onSkip?: () => void;
   onReplay?: () => void;
   className?: string;
+  /** While waiting, keep the moment's space (hidden) instead of rendering nothing: a moment that plays when scrolled into view needs a frame to watch. */
+  holdSpace?: boolean;
+  /** Ref for the frame's region (see MomentSequence.watch). */
+  frameRef?: Ref<HTMLElement>;
   children?: ReactNode;
 }
 
 /**
  * One moment: its visual, its text line (a polite status region) and the Skip / Show again buttons.
- * A moment still waiting its turn renders nothing.
+ * A moment still waiting its turn renders nothing, or with `holdSpace` an invisible placeholder.
  */
-export function MomentFrame({ phase, label, text, run = 0, reducedMotion, onSkip, onReplay, className, children }: MomentFrameProps) {
-  if (phase === 'waiting') return null;
+export function MomentFrame({ phase, label, text, run = 0, reducedMotion, onSkip, onReplay, className, holdSpace, frameRef, children }: MomentFrameProps) {
+  if (phase === 'waiting' && !holdSpace) return null;
   return (
-    <section className={`moment moment--${phase}${className ? ` ${className}` : ''}`} aria-label={label}>
+    <section ref={frameRef} className={`moment moment--${phase}${className ? ` ${className}` : ''}`} aria-label={label}>
       {children ? (
         <div className="moment__visual" key={run}>
           {children}

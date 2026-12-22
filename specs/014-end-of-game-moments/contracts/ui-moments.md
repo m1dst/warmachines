@@ -37,7 +37,7 @@ Where each moment appears, what its text says, and how it behaves. The wording i
 | Debrief | Card styled as a stamped dispatch, beside or under the board | "DEBRIEF · December 2026 · G4ABC". Rank 3 of 18; 23 points (club average 14.2); 9 hits from 41 shots (22%); 2 machines destroyed; best contact "DL1XYZ in JO31, 14 Dec 18:42 UTC, destroyed the tank". No hits: "No hits this month." |
 | Verification | Under the board | Opening envelope stamp, then "Fleet verified: matches the commitment published on 1 Dec 2026." Failure: "Could not verify the fleet: <reason>." never with a success stamp |
 | Next battle | Under the debrief | "Next battle: January 2027 is under way, 24 days left. Board: Europe. Options: armoured machines (2 hits), hidden fleet." Options link to `/options#<option>` |
-| Podium | Above the final standings | Third, then second, then first rise; "VICTORY" stamped on each player ranked first. Ties share a step |
+| Podium | Above the final standings | Third, then second, then first rise; "VICTORY" stamped on each player ranked first. Ties share a step. Its turn is last, and it then waits (keeping its space) until at least half of it is scrolled into view; it counts as seen only once it plays |
 | Month in numbers | Under the standings | Squares nobody played; most-shot square and how many players shot it; longest survivor or "never found"; first hit with callsign and time. Unrevealed fleet: no squares (see [api-changes](api-changes.md)) |
 
 ## Another player's board (`/history/:id/player/:callsign`)
