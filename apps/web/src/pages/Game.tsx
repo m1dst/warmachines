@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type {
   FleetRevealResponse,
   FogHandicap,
@@ -25,7 +25,7 @@ import { MachineIcon } from '../components/Art.js';
 import { ColumnHeader, Explained, InfoTip } from '../components/InfoTip.js';
 import { UploadFlow } from '../features/upload/UploadFlow.js';
 import { freshSince, freshSummary, useFreshSince, type FreshSince } from '../lib/seen-board.js';
-import { loadSeen, useSeenMoments, type MomentId } from '../lib/seen-moments.js';
+import { loadSeen, NONE_SEEN, useSeenMoments, type MomentId } from '../lib/seen-moments.js';
 import {
   ammo,
   ammoMessage,
@@ -127,6 +127,9 @@ export function UploadPage() {
   );
 }
 
+/** The board page's moments are not remembered between page loads (spec 014, as changed). */
+const noMomentsStored = (): void => {};
+
 /** Shown in place of a number thick fog withholds (spec 017). */
 export const HIDDEN_IN_FOG = 'Hidden in the fog';
 
@@ -172,13 +175,13 @@ export function MyBoard() {
   const shown = replay && replay.cells === data?.cells ? replay : null;
   const play = (f: FreshSince) => data && setReplay((r) => ({ fresh: f, cells: data.cells, run: (r?.run ?? 0) + 1 }));
   const activeFresh = shown?.fresh ?? fresh;
-  // End-of-game moments (spec 014): they play after the board's own replay, once per browser.
+  // End-of-game moments (spec 014): they play after the board's own replay, once per page load.
   const callsign = principal?.callsign ?? null;
   const moments = useSeenMoments(callsign, data?.game.id ?? null);
   const specs = useMemo(() => (data ? boardMoments(data) : []), [data]);
   const seq = useMomentSequence(specs, {
-    seen: moments.seen,
-    onSeen: moments.markSeen,
+    seen: NONE_SEEN,
+    onSeen: noMomentsStored,
     startAfterMs: replayLength(fresh),
     key: data ? `${data.game.id}:${data.recalculatedAt ?? ''}` : null,
   });
@@ -810,7 +813,11 @@ export function HistoryGame({ id }: { id: string }) {
     () => (loaded ? historyMoments({ own, revealed: !!fleet, revealDurationMs: reveal?.durationMs ?? 0, podium: steps.length > 0 }) : []),
     [loaded, own, fleet, reveal, steps.length],
   );
-  const seq = useMomentSequence(specs, { seen: moments.seen, onSeen: moments.markSeen, key: loaded ? `${id}:${own}` : null });
+  // Moments are not remembered between visits: each plays once per page load. Only the debrief is
+  // noted, so the board stops pointing to last month's once it has been opened.
+  const { markSeen } = moments;
+  const onSeen = useCallback((ids: MomentId[]) => markSeen(ids.filter((m) => m === 'debrief')), [markSeen]);
+  const seq = useMomentSequence(specs, { seen: NONE_SEEN, onSeen, key: loaded ? `${id}:${own}` : null });
   const shown = (mid: MomentId) => specs.some((s) => s.id === mid) && seq.phase(mid) !== 'waiting';
 
   if (game.error) return <ErrorNote error={game.error} />;

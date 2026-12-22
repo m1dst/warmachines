@@ -99,23 +99,6 @@ export function freshSince(seen: Seen | null, cells: readonly BoardCell[], fleet
 
 const storageKey = (callsign: string, gameId: string) => `wm.seenBoard.v1.${callsign}.${gameId}`;
 
-/** The fog-lifting animation has played for this month in this browser (spec 017). */
-export function fogLiftSeen(gameId: string): boolean {
-  try {
-    return globalThis.localStorage?.getItem(`wm.fogCleared.${gameId}`) === '1';
-  } catch {
-    return true; // No storage: never replay the lift on every visit.
-  }
-}
-
-export function markFogLiftSeen(gameId: string): void {
-  try {
-    globalThis.localStorage?.setItem(`wm.fogCleared.${gameId}`, '1');
-  } catch {
-    // Storage full or blocked: the lift may play again; nothing else depends on it.
-  }
-}
-
 function load(callsign: string, gameId: string): Seen | null {
   try {
     const raw = globalThis.localStorage?.getItem(storageKey(callsign, gameId));

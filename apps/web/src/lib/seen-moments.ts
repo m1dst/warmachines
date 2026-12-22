@@ -1,8 +1,10 @@
 /**
- * Which end-of-game moments (spec 014) this browser has already played, per player and month, so
- * each plays once and then shows at rest. Kept only in this browser (spec 014 clarification 1):
- * nothing is sent to the server. Separate from the board's own replay state (`wm.seenBoard.v1.*`).
- * Storage that is missing, blocked or holds a broken value only means moments play again.
+ * End-of-game moment state (spec 014) kept in this browser, per player and month; nothing is sent
+ * to the server. Moments themselves are not remembered: each plays once per page load (pass
+ * NONE_SEEN to the sequence). What is kept: whether the debrief has been opened (so the board stops
+ * pointing to last month's) and the contacts used at the last visit (where the ammunition counter
+ * starts). Separate from the board's own replay state (`wm.seenBoard.v1.*`). Storage that is
+ * missing, blocked or holds a broken value only means the debrief link shows again.
  */
 import { useCallback, useMemo, useRef } from 'react';
 
@@ -10,6 +12,9 @@ export const MOMENT_IDS = ['fleetDestroyed', 'badge', 'outOfAmmo', 'ceaseFire', 
 export type MomentId = (typeof MOMENT_IDS)[number];
 
 const KNOWN = new Set<string>(MOMENT_IDS);
+
+/** Nothing seen: moments are not remembered between page loads, so every due moment plays. */
+export const NONE_SEEN: ReadonlySet<MomentId> = new Set();
 
 export interface SeenMoments {
   seen: ReadonlySet<MomentId>;

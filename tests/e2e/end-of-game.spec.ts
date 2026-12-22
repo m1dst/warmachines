@@ -21,7 +21,7 @@ test.describe('end-of-game moments', () => {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
   });
 
-  test('reveal and debrief: plays once, then shows at rest with Show again', async ({ page }) => {
+  test('reveal and debrief: play on every page load, with Show again at rest', async ({ page }) => {
     const f = await mockEndOfGame(page);
     await page.goto(`/history/${FINAL}`);
     // Every machine I did not destroy is outlined, one at a time, with a caption.
@@ -41,11 +41,11 @@ test.describe('end-of-game moments', () => {
     await expect(page.getByText(/Fleet verified: matches the commitment published on 1 Nov 2026\./)).toBeVisible();
     await expect(page.getByRole('region', { name: 'Next battle' })).toContainText('December 2026');
 
-    // Seen in this browser: everything at rest, nothing replays, Show again offered.
+    // Not remembered: a reload plays the reveal again; once it is done, Show again is offered.
     await page.reload();
-    await expect(page.getByRole('article', { name: new RegExp(`Debrief for ${ME}`) })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Skip' })).toHaveCount(0);
-    await expect(reveal.getByRole('button', { name: 'Show again' })).toBeVisible();
+    await expect(reveal.getByRole('button', { name: 'Skip' })).toBeVisible();
+    await expect(page.locator('.board__outline')).toHaveCount(f.fleet.length - 1);
+    await expect(reveal.getByRole('button', { name: 'Show again' })).toBeVisible({ timeout: 10_000 });
     await reveal.getByRole('button', { name: 'Show again' }).click();
     await expect(reveal.getByRole('button', { name: 'Skip' })).toBeVisible();
   });
@@ -84,6 +84,13 @@ test.describe('end-of-game moments', () => {
     await expect(steps.first()).toContainText('G4WIN');
     await expect(steps.nth(1)).toContainText(`${ME}, G4TIE`);
     await expect(page.locator('.podium .stamp')).toHaveCount(1); // VICTORY on the winner only
+    // Not remembered: after a reload the podium plays again once it is in view.
+    await page.reload();
+    await expect(page.getByRole('article', { name: new RegExp(`Debrief for ${ME}`) })).toBeVisible();
+    await expect(steps).toHaveCount(0);
+    await page.locator('.moment:has(.podium)').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await expect(page.getByRole('button', { name: 'Skip' })).toBeVisible();
+    await expect(steps).toHaveCount(2);
     const numbers = page.getByRole('region', { name: 'Month in numbers' });
     await expect(numbers).toContainText('Squares nobody played');
     await expect(numbers).toContainText('Most-shot square');
@@ -126,9 +133,10 @@ test.describe('end-of-game moments', () => {
     await expect(page.getByText('Entire fleet destroyed')).toBeVisible();
     // The previous month is final: a link to its debrief.
     await expect(page.getByRole('link', { name: 'see your debrief' })).toHaveAttribute('href', `/history/${FINAL}`);
+    // Not remembered: a reload plays it again, then it rests with Show again.
     await page.reload();
-    await expect(moment.getByRole('button', { name: 'Show again' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Skip' })).toHaveCount(0);
+    await expect(moment.getByRole('button', { name: 'Skip' })).toBeVisible();
+    await expect(moment.getByRole('button', { name: 'Show again' })).toBeVisible({ timeout: 10_000 });
   });
 
   test('team month: the honour roll', async ({ page }) => {

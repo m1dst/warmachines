@@ -139,9 +139,9 @@ export function Help() {
       </p>
       <p>
         The site marks the end of your month: a stamp when you destroy the whole fleet, a counter as your contacts run out, a countdown while uploads are still
-        open, and, once results are final, the machines you never found, a debrief of your month, the podium and the month in numbers. Each plays once on each
-        device; nothing moves if your device is set to reduce motion. See <Link to="/options#when-the-month-ends">Game options</Link> for how this works with
-        each option.
+        open, and, once results are final, the machines you never found, a debrief of your month, the podium and the month in numbers. Each plays each time you
+        open the page (Skip ends them); nothing moves if your device is set to reduce motion. See <Link to="/options#when-the-month-ends">Game options</Link>{' '}
+        for how this works with each option.
       </p>
 
       <h2>FAQ</h2>
