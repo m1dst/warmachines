@@ -13,7 +13,7 @@ import { heatLevel } from '../lib/live-spots.js';
 import { cellBounds, cellLabel, cellSquare, columnLabel } from '@war-machines/game-engine';
 import { MachineIcon } from './Art.js';
 import { utc } from '../lib/format.js';
-import { fogLiftSeen, markFogLiftSeen, type FreshCell } from '../lib/seen-board.js';
+import type { FreshCell } from '../lib/seen-board.js';
 import { dayMonth, usePrefersReducedMotion } from '../lib/moments.js';
 
 interface GeoData {
@@ -113,8 +113,8 @@ export interface BoardProps {
    */
   fog?: { mode: FogMode; clearsAt: string } | null;
   /**
-   * The month was played in fog that has now cleared (spec 017): on the first look in this browser
-   * the fog lifts off the board before the replay, and a line says so.
+   * The month was played in fog that has now cleared (spec 017): on each page load the fog lifts
+   * off the board before the replay, and a line says so.
    */
   fogLift?: { mode: FogMode; gameId: string; handicap?: FogHandicap | null } | null;
   /**
@@ -235,11 +235,8 @@ export function Board({
   handicap = null,
 }: BoardProps) {
   const reducedMotion = usePrefersReducedMotion();
-  // Decided once per page view: a later visit in this browser shows the board at once.
-  const [lift] = useState(() => (fogLift && !fogLiftSeen(fogLift.gameId) ? fogLift : null));
-  useEffect(() => {
-    if (lift) markFogLiftSeen(lift.gameId);
-  }, [lift]);
+  // Decided once per page view (not remembered between visits): the lift plays on every page load.
+  const [lift] = useState(() => fogLift ?? null);
   const [liftDone, setLiftDone] = useState(false);
   const lifting = lift !== null && !reducedMotion && !liftDone;
   const liftDelay = lift !== null && !reducedMotion ? FOG_LIFT_MS : 0;

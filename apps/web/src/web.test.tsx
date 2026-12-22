@@ -323,7 +323,7 @@ describe('fog clearing (spec 017, US3)', () => {
     else delete (window as { localStorage?: unknown }).localStorage;
   });
 
-  it('the fog lifts once per browser, then the replay starts after it', () => {
+  it('the fog lifts on every page load, then the replay starts after it', () => {
     motion(false);
     const cells = emptyCells(cleared);
     const fresh = new Map([[21, { kind: 'hit' as const, delay: 300 }]]);
@@ -332,13 +332,15 @@ describe('fog clearing (spec 017, US3)', () => {
     expect(first.container.querySelectorAll('.fog')).toHaveLength(3);
     expect(screen.getByText('The fog has cleared. Here is what really happened.')).toBeTruthy();
     expect((first.container.querySelector('.cell--fresh') as HTMLElement).style.getPropertyValue('--fresh-delay')).toBe('1800ms');
-    expect(localStorage.getItem('wm.fogCleared.2026-11')).toBe('1');
+    expect(localStorage.getItem('wm.fogCleared.2026-11')).toBeNull(); // not remembered
     cleanup();
     const again = render(<Board rules={cleared} cells={cells} caption="Cleared" fresh={fresh} fogLift={{ mode: 'thick', gameId: '2026-11' }} />);
-    expect(again.container.querySelector('.board--fog-clearing')).toBeNull();
-    expect(again.container.querySelector('.fog')).toBeNull();
-    expect(screen.queryByText(/The fog has cleared/)).toBeNull();
-    expect((again.container.querySelector('.cell--fresh') as HTMLElement).style.getPropertyValue('--fresh-delay')).toBe('300ms');
+    expect(again.container.querySelector('.board--fog-clearing')).not.toBeNull();
+    expect(screen.getByText('The fog has cleared. Here is what really happened.')).toBeTruthy();
+    cleanup();
+    const plain = render(<Board rules={cleared} cells={cells} caption="Cleared" fresh={fresh} />);
+    expect(plain.container.querySelector('.board--fog-clearing')).toBeNull();
+    expect((plain.container.querySelector('.cell--fresh') as HTMLElement).style.getPropertyValue('--fresh-delay')).toBe('300ms');
   });
 
   it('with reduced motion there is no lift, only the line', () => {
@@ -363,7 +365,7 @@ describe('fog clearing (spec 017, US3)', () => {
     expect(boardFogLift({ ...final, finalisedAt: null }, 'thick')).toBeNull();
   });
 
-  it('spec 018: the cleared line names the handicap, once per browser', () => {
+  it('spec 018: the cleared line names the handicap, on every page load', () => {
     motion(true);
     const cells = emptyCells(DEFAULT_RULES);
     render(<Board rules={DEFAULT_RULES} cells={cells} caption="Cleared" fogLift={{ mode: 'thick', gameId: '2026-09', handicap: 'thick' }} />);
@@ -373,7 +375,7 @@ describe('fog clearing (spec 017, US3)', () => {
     expect(screen.getByText('Your fog handicap has cleared. Here is what you hit.')).toBeTruthy();
     cleanup();
     render(<Board rules={DEFAULT_RULES} cells={cells} caption="Cleared" fogLift={{ mode: 'fog', gameId: '2026-08', handicap: 'fog' }} />);
-    expect(screen.queryByText(/handicap has cleared/)).toBeNull();
+    expect(screen.getByText('Your fog handicap has cleared. Here is what you hit.')).toBeTruthy();
   });
 });
 

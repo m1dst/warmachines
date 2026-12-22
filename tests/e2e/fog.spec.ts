@@ -133,15 +133,14 @@ test.describe('fog', () => {
     expect(await runningAnimations(page)).toBe(0);
   });
 
-  test('the fog lifts once on the finalised month', async ({ page }) => {
+  test('the fog lifts on every visit to the finalised month', async ({ page }) => {
     await mockEndOfGame(page, { final: { rules: { fog: 'thick' } } });
     await page.goto(`/history/${FINAL}`);
     await expect(page.getByText('The fog has cleared. Here is what really happened.').first()).toBeVisible();
     await expect(page.locator('.board--fog-clearing').first()).toBeVisible();
-    // Seen in this browser: no lift on the next visit.
+    // Not remembered: it lifts again on the next visit.
     await page.reload();
-    await expect(page.locator('.board').first()).toBeVisible();
-    await expect(page.getByText('The fog has cleared.', { exact: false })).toHaveCount(0);
-    await expect(page.locator('.board--fog-clearing')).toHaveCount(0);
+    await expect(page.getByText('The fog has cleared. Here is what really happened.').first()).toBeVisible();
+    await expect(page.locator('.board--fog-clearing').first()).toBeVisible();
   });
 });

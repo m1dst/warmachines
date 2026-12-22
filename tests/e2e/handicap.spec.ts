@@ -120,15 +120,16 @@ test.describe('fog handicap', () => {
     await expect(page.getByRole('region', { name: 'Your fog handicap' })).toHaveCount(0);
   });
 
-  test('the handicap lifts once on the finalised month', async ({ page }) => {
+  test('the handicap lifts on every visit to the finalised month', async ({ page }) => {
     const f = await mockEndOfGame(page);
     f.myFinal.handicap = 'thick';
     await page.goto(`/history/${FINAL}`);
     await expect(page.getByText('Your thick fog handicap has cleared. Here is what really happened.').first()).toBeVisible();
     await expect(page.locator('.board--fog-clearing').first()).toBeVisible();
+    // Not remembered: it lifts again on the next visit.
     await page.reload();
-    await expect(page.locator('.board').first()).toBeVisible();
-    await expect(page.getByText(/handicap has cleared/)).toHaveCount(0);
+    await expect(page.getByText('Your thick fog handicap has cleared. Here is what really happened.').first()).toBeVisible();
+    await expect(page.locator('.board--fog-clearing').first()).toBeVisible();
   });
 
   test('the certificate names the handicap', async ({ page }) => {

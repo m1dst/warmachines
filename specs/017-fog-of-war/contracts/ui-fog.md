@@ -28,7 +28,7 @@ What players see. Look and motion are in [research R8](../research.md#r8-the-fog
 
 Columns: Callsign, Shots fired, Contacts used. No rank column. A caption: "Thick fog: scores and ranks are hidden until the results are final on {date}." Fog: unchanged.
 
-## When the fog clears (first visit per browser)
+## When the fog clears (every page load; not remembered between visits since 22 Dec 2026)
 
 1. The board opens with fog on it. Fog lifts outwards and fades (about 1.5 s).
 2. The normal replay plays.

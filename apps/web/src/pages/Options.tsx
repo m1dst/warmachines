@@ -229,11 +229,11 @@ const MONTH_END: { option: string; text: string }[] = [
   },
   {
     option: 'Fog and thick fog',
-    text: 'When the results are final the fog lifts off your board once, then the reveal and debrief play as usual. In thick fog there is no fleet-destroyed moment during the month, since nobody can know they have destroyed the fleet until the fog clears.',
+    text: 'When the results are final the fog lifts off your board each time you open it, then the reveal and debrief play as usual. In thick fog there is no fleet-destroyed moment during the month, since nobody can know they have destroyed the fleet until the fog clears.',
   },
   {
     option: 'Fog handicap',
-    text: 'A player with a fog handicap sees the fog lift off their board once when the results are final, with a line naming the handicap, then the reveal and debrief as usual. Under a thick fog handicap they get no fleet-destroyed moment during the month.',
+    text: 'A player with a fog handicap sees the fog lift off their board each time they open it once the results are final, with a line naming the handicap, then the reveal and debrief as usual. Under a thick fog handicap they get no fleet-destroyed moment during the month.',
   },
   { option: 'Another board', text: "Every moment works the same; captions use that board's locator squares." },
   {
