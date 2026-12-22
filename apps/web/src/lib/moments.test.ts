@@ -123,6 +123,74 @@ describe('useMomentSequence', () => {
     expect(result.current.phase('reveal')).toBe('rest');
   });
 
+  describe('a moment held until it is on screen', () => {
+    const observers: { cb: IntersectionObserverCallback; el?: Element }[] = [];
+    const show = (ratio: number) =>
+      act(() => {
+        for (const o of observers)
+          o.cb([{ isIntersecting: ratio > 0, intersectionRatio: ratio, target: o.el } as IntersectionObserverEntry], {} as IntersectionObserver);
+      });
+    beforeEach(() => {
+      observers.length = 0;
+      vi.stubGlobal(
+        'IntersectionObserver',
+        class {
+          private o: { cb: IntersectionObserverCallback; el?: Element };
+          constructor(cb: IntersectionObserverCallback) {
+            this.o = { cb };
+            observers.push(this.o);
+          }
+          observe(el: Element) {
+            this.o.el = el;
+          }
+          disconnect() {
+            observers.splice(observers.indexOf(this.o), 1);
+          }
+        },
+      );
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    const held: MomentSpec[] = [
+      { id: 'debrief', durationMs: 1000 },
+      { id: 'podium', durationMs: 2000, whenVisible: true },
+    ];
+
+    it('waits past its turn until scrolled into view, and only then counts as seen', () => {
+      stubMotion(false);
+      const onSeen = vi.fn();
+      const { result } = renderHook(() => useMomentSequence(held, { seen: new Set(), onSeen, key: 'k' }));
+      act(() => result.current.watch('podium')(document.createElement('section')));
+      act(() => void vi.advanceTimersByTime(5000));
+      expect(result.current.phase('debrief')).toBe('rest');
+      expect(result.current.phase('podium')).toBe('waiting');
+      expect(onSeen).not.toHaveBeenCalledWith(['podium']);
+      show(0.2); // barely on screen: not yet
+      expect(result.current.phase('podium')).toBe('waiting');
+      show(0.8);
+      expect(result.current.phase('podium')).toBe('playing');
+      expect(onSeen).toHaveBeenLastCalledWith(['podium']);
+      act(() => void vi.advanceTimersByTime(2000));
+      expect(result.current.phase('podium')).toBe('rest');
+    });
+
+    it('plays at its turn when already on screen, and Skip ends it while held', () => {
+      stubMotion(false);
+      const { result } = renderHook(() => useMomentSequence(held, { seen: new Set(), onSeen: vi.fn(), key: 'k' }));
+      act(() => result.current.watch('podium')(document.createElement('section')));
+      show(1);
+      act(() => void vi.advanceTimersByTime(1000));
+      expect(result.current.phase('podium')).toBe('playing');
+
+      const second = renderHook(() => useMomentSequence(held, { seen: new Set(), onSeen: vi.fn(), key: 'k' }));
+      act(() => void vi.advanceTimersByTime(5000));
+      expect(second.result.current.phase('podium')).toBe('waiting');
+      act(() => second.result.current.skipAll());
+      expect(second.result.current.phase('podium')).toBe('rest');
+      expect(second.result.current.active).toBe(false);
+    });
+  });
+
   it('Show again replays one moment without touching what else is seen', () => {
     stubMotion(false);
     const onSeen = vi.fn();

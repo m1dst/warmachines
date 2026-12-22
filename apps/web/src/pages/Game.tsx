@@ -966,8 +966,16 @@ export function HistoryGame({ id }: { id: string }) {
       ) : null}
       {next ? <NextBattleLine next={next} /> : null}
       <h2>{lb.data?.provisional === false ? 'Final standings' : 'Standings'}</h2>
-      {steps.length && shown('podium') ? (
-        <MomentFrame phase={seq.phase('podium')} label="Podium" reducedMotion={seq.reducedMotion} onSkip={seq.skipAll} onReplay={() => seq.replay('podium')}>
+      {steps.length && specs.some((s) => s.id === 'podium') ? (
+        <MomentFrame
+          phase={seq.phase('podium')}
+          label="Podium"
+          reducedMotion={seq.reducedMotion}
+          onSkip={seq.skipAll}
+          onReplay={() => seq.replay('podium')}
+          holdSpace
+          frameRef={seq.watch('podium')}
+        >
           <Podium steps={steps} play={seq.phase('podium') === 'playing'} />
         </MomentFrame>
       ) : null}

@@ -1854,6 +1854,11 @@ details summary {
   position: relative;
   margin: 12px 0;
 }
+/* A moment held until it is scrolled into view keeps its space but shows nothing (and is out of
+   the accessibility tree) until it plays. */
+.moment--waiting {
+  visibility: hidden;
+}
 .moment__text {
   margin: 6px 0 0;
 }

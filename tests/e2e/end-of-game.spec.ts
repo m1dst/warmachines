@@ -73,8 +73,14 @@ test.describe('end-of-game moments', () => {
     await mockEndOfGame(page);
     await page.goto(`/history/${FINAL}`);
     const steps = page.getByRole('list', { name: 'Podium' }).getByRole('listitem');
-    // The podium plays last, after the reveal, the debrief and the fleet check.
-    await expect(steps).toHaveCount(2, { timeout: 12_000 }); // 1st, then two players tied for 2nd sharing a step
+    // The podium's turn is last, after the reveal, the debrief and the fleet check; below the fold
+    // it then waits, keeping its space, until scrolled into view.
+    await expect(page.getByText(/Fleet verified/)).toBeVisible({ timeout: 12_000 });
+    await expect(page.getByRole('button', { name: 'Skip' })).toHaveCount(0, { timeout: 12_000 });
+    await expect(steps).toHaveCount(0);
+    await page.locator('.moment:has(.podium)').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await expect(page.getByRole('button', { name: 'Skip' })).toBeVisible(); // it plays now
+    await expect(steps).toHaveCount(2); // 1st, then two players tied for 2nd sharing a step
     await expect(steps.first()).toContainText('G4WIN');
     await expect(steps.nth(1)).toContainText(`${ME}, G4TIE`);
     await expect(page.locator('.podium .stamp')).toHaveCount(1); // VICTORY on the winner only
