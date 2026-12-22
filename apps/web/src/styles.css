@@ -2273,11 +2273,16 @@ details summary {
   .podium__step--1,
   .podium__step--2,
   .podium__step--3 {
+    /* Stacked, a zero flex-basis would collapse each step to nothing and spill its text. */
+    flex: none;
     order: 0;
     min-height: 0;
     max-width: none;
     border-bottom: 1px solid var(--c-line);
     border-radius: var(--radius);
+  }
+  .podium__step--1 {
+    border-bottom-color: var(--c-amber);
   }
 }
 
