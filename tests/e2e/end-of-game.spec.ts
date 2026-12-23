@@ -43,11 +43,16 @@ test.describe('end-of-game moments', () => {
 
     // Not remembered: a reload plays the reveal again; once it is done, Show again is offered.
     await page.reload();
-    await expect(reveal.getByRole('button', { name: 'Skip' })).toBeVisible();
+    // Skip and Show again sit in the board's caption, above the grid the outlines play on.
+    const controls = page.locator('.board__caption').first();
+    await expect(controls.getByRole('button', { name: 'Skip' })).toBeVisible();
     await expect(page.locator('.board__outline')).toHaveCount(f.fleet.length - 1);
-    await expect(reveal.getByRole('button', { name: 'Show again' })).toBeVisible({ timeout: 10_000 });
-    await reveal.getByRole('button', { name: 'Show again' }).click();
-    await expect(reveal.getByRole('button', { name: 'Skip' })).toBeVisible();
+    const again = controls.getByRole('button', { name: 'Show again' });
+    await expect(again).toBeVisible({ timeout: 10_000 });
+    const [button, grid] = await Promise.all([again.boundingBox(), page.locator('.board__frame').first().boundingBox()]);
+    expect(button!.y + button!.height).toBeLessThanOrEqual(grid!.y);
+    await again.click();
+    await expect(controls.getByRole('button', { name: 'Skip' })).toBeVisible();
   });
 
   test('Skip ends the whole sequence', async ({ page }) => {
@@ -135,8 +140,9 @@ test.describe('end-of-game moments', () => {
     await expect(page.getByRole('link', { name: 'see your debrief' })).toHaveAttribute('href', `/history/${FINAL}`);
     // Not remembered: a reload plays it again, then it rests with Show again.
     await page.reload();
-    await expect(moment.getByRole('button', { name: 'Skip' })).toBeVisible();
-    await expect(moment.getByRole('button', { name: 'Show again' })).toBeVisible({ timeout: 10_000 });
+    const controls = page.locator('.board__caption').first();
+    await expect(controls.getByRole('button', { name: 'Skip' })).toBeVisible();
+    await expect(controls.getByRole('button', { name: 'Show stamp again' })).toBeVisible({ timeout: 10_000 });
   });
 
   test('team month: the honour roll', async ({ page }) => {
@@ -237,7 +243,7 @@ test.describe('end-of-game moments', () => {
       await expect(page.locator('.moment').first()).toBeVisible();
       await page.waitForTimeout(300);
       expect(await runningAnimations(page), path).toBe(0);
-      await expect(page.getByRole('button', { name: 'Show again' })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: /^Show (stamp )?again$/ })).toHaveCount(0);
       await expect(page.getByRole('button', { name: 'Skip' })).toHaveCount(0);
     }
     await expect(page.getByRole('article', { name: new RegExp(`Debrief for ${ME}`) })).toBeVisible();

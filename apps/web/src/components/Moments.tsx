@@ -61,6 +61,38 @@ export function MomentFrame({ phase, label, text, run = 0, reducedMotion, onSkip
   );
 }
 
+/**
+ * Skip and Show again for a moment that plays on the board, for the board's caption (Board
+ * `momentControls`): Skip while it plays, Show again once it rests (not with reduced motion).
+ */
+export function MomentButtons({
+  phase,
+  reducedMotion,
+  onSkip,
+  onReplay,
+  replayLabel = 'Show again',
+}: {
+  phase: MomentPhase;
+  reducedMotion: boolean;
+  onSkip: () => void;
+  onReplay: () => void;
+  replayLabel?: string;
+}) {
+  if (phase === 'playing')
+    return (
+      <button type="button" className="board__replay" onClick={onSkip}>
+        Skip
+      </button>
+    );
+  if (phase === 'rest' && !reducedMotion)
+    return (
+      <button type="button" className="board__replay" onClick={onReplay}>
+        {replayLabel}
+      </button>
+    );
+  return null;
+}
+
 /** One radar sweep across the board (fleet destroyed). Visual only. */
 export function RadarSweep({ play }: { play: boolean }) {
   return <span className={`radar-sweep${play ? ' radar-sweep--play' : ''}`} aria-hidden="true" />;

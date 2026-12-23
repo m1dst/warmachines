@@ -108,6 +108,11 @@ export interface BoardProps {
   /** Drawn over the board, centred (a stamp such as ALL TARGETS DESTROYED). Visual only. */
   stamp?: ReactNode;
   /**
+   * Controls for a moment that plays on the board (Skip, Show again: see MomentButtons), shown in
+   * the caption above the grid so they sit by what they control, not under a tall board.
+   */
+  momentControls?: ReactNode;
+  /**
    * Fog in force (spec 017): no map is loaded, nothing says which squares are deployable, and
    * drifting fog covers the squares. `clearsAt` is when the results become final.
    */
@@ -230,6 +235,7 @@ export function Board({
   outlinesPlay = false,
   dimUnplayed = false,
   stamp,
+  momentControls,
   fog = null,
   fogLift = null,
   handicap = null,
@@ -311,6 +317,7 @@ export function Board({
               Replay
             </button>
           ) : null}
+          {momentControls}
         </span>
       </figcaption>
       {fog ? (

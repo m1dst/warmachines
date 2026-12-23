@@ -50,6 +50,7 @@ import {
   CeaseFire,
   DebriefCard,
   HonourRollCard,
+  MomentButtons,
   MomentFrame,
   MonthInNumbers,
   NextBattleLine,
@@ -260,6 +261,17 @@ export function MyBoard() {
               freshRun={shown?.run ?? 0}
               onReplay={() => play(freshSince(null, data.cells, data.fleetStatus))}
               dimUnplayed={due('fleetDestroyed')}
+              momentControls={
+                due('fleetDestroyed') ? (
+                  <MomentButtons
+                    phase={fdPhase}
+                    reducedMotion={seq.reducedMotion}
+                    onSkip={seq.skipAll}
+                    onReplay={() => seq.replay('fleetDestroyed')}
+                    replayLabel="Show stamp again"
+                  />
+                ) : undefined
+              }
               stamp={
                 due('fleetDestroyed') && data.fleetDestroyedAt ? (
                   <>
@@ -276,14 +288,7 @@ export function MyBoard() {
               }
             />
             {due('fleetDestroyed') ? (
-              <MomentFrame
-                phase={fdPhase}
-                label="Fleet destroyed"
-                text={fleetDestroyedMessage(data)}
-                reducedMotion={seq.reducedMotion}
-                onSkip={seq.skipAll}
-                onReplay={() => seq.replay('fleetDestroyed')}
-              />
+              <MomentFrame phase={fdPhase} label="Fleet destroyed" text={fleetDestroyedMessage(data)} reducedMotion={seq.reducedMotion} />
             ) : null}
             {due('honourRoll') ? (
               <MomentFrame phase={seq.phase('honourRoll')} label="The club destroyed the fleet" reducedMotion={seq.reducedMotion} onSkip={seq.skipAll}>
@@ -879,6 +884,11 @@ export function HistoryGame({ id }: { id: string }) {
             outlines={shown('reveal') ? reveal.outlines : undefined}
             outlinesRun={seq.run('reveal')}
             outlinesPlay={revealPhase === 'playing'}
+            momentControls={
+              shown('reveal') ? (
+                <MomentButtons phase={revealPhase} reducedMotion={seq.reducedMotion} onSkip={seq.skipAll} onReplay={() => seq.replay('reveal')} />
+              ) : undefined
+            }
           />
           {shown('reveal') ? (
             <MomentFrame
@@ -899,8 +909,6 @@ export function HistoryGame({ id }: { id: string }) {
                 )
               }
               reducedMotion={seq.reducedMotion}
-              onSkip={seq.skipAll}
-              onReplay={() => seq.replay('reveal')}
             />
           ) : null}
         </>
