@@ -67,7 +67,8 @@ export function toSummary(g: GameRow, now: number): GameSummary {
     sequence: parseGameId(g.id)?.seq ?? 1,
     replacesGameId: g.replaces_game_id ?? null,
     replacedByGameId: g.replaced_by ?? null,
-    endedEarly: g.ends_at < (gameMonthWindow(g.id)?.end ?? g.ends_at),
+    // Replaced (its end was shortened) or finalised before its end (`game finalise --allow-early`).
+    endedEarly: g.ends_at < (gameMonthWindow(g.id)?.end ?? g.ends_at) || (g.finalised_at !== null && g.finalised_at < g.ends_at),
   };
 }
 
@@ -263,7 +264,8 @@ export async function ensureGame(c: RequestContext, monthId: string): Promise<Ga
 /**
  * The current game (spec 015, ADR-0025): the unfinalised game whose window holds `now`, newest
  * first. When there is none (the usual case at a month's start), the month's first game, created
- * on demand as before; a month whose games were all finalised early keeps its first game current.
+ * on demand as before. A month whose games were all finalised early keeps its newest game current
+ * (completed), so the site shows the game that just ended, not one replaced earlier in the month.
  */
 export async function currentGameRow(c: RequestContext): Promise<GameRow | null> {
   const live = await c.env.DB.prepare(
@@ -271,7 +273,14 @@ export async function currentGameRow(c: RequestContext): Promise<GameRow | null>
   )
     .bind(c.now)
     .first<GameRow>();
-  return live ?? ensureGame(c, monthIdOf(c.now));
+  if (live) return live;
+  const month = monthIdOf(c.now);
+  const latest = await c.env.DB.prepare(
+    `SELECT ${GAME_COLUMNS} FROM games g WHERE (g.id = ?1 OR g.id GLOB ?1 || '[b-i]') AND g.starts_at <= ?2 ORDER BY g.starts_at DESC LIMIT 1`,
+  )
+    .bind(month, c.now)
+    .first<GameRow>();
+  return latest ?? ensureGame(c, month);
 }
 
 /**

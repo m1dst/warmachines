@@ -5,7 +5,7 @@
  * invisible text layer. No browser APIs: text widths come from the bundled fonts' metrics.
  */
 import type { Achievement, CertificateResponse, Medal, PublicGameRules } from '@war-machines/shared';
-import { modesLabel, placing } from '@war-machines/shared';
+import { earlyEndAt, modesLabel, placing } from '@war-machines/shared';
 import { qrMatrix } from '@sdarc/radio-kit/qr';
 import { METRICS, type Face } from './metrics.js';
 import { CERT } from './palette.js';
@@ -222,7 +222,7 @@ export function layoutCertificate(input: LayoutInput): Layout {
 function battleNote(cert: CertificateResponse): string | null {
   const g = cert.game;
   if (g.replacesGameId) return `This battle replaced an earlier game on ${dayTime(g.startsAt)}.`;
-  if (g.endedEarly) return `This battle ended early on ${dayTime(g.endsAt)}.`;
+  if (g.endedEarly) return `This battle ended early on ${dayTime(earlyEndAt(g))}.`;
   return null;
 }
 

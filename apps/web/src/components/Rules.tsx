@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import {
   describeBands,
   describeModes,
+  earlyEndAt,
   gameDisplayName,
   groupCoverage,
   isModeGroupToken,
@@ -285,7 +286,7 @@ export function ReplacementNote({ game }: { game: GameSummary }) {
       ) : null}
       {game.endedEarly ? (
         <p>
-          This game was ended early on {utc(game.endsAt)}
+          This game was ended early on {utc(earlyEndAt(game))}
           {game.replacedByGameId ? (
             <>
               {' '}

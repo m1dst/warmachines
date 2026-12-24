@@ -10,7 +10,7 @@ import type {
   PlayerGameState,
   PublicPlayerBoard,
 } from '@war-machines/shared';
-import { certificatePath, nextMonthGameId } from '@war-machines/shared';
+import { certificatePath, earlyEndAt, nextMonthGameId } from '@war-machines/shared';
 import { revealedBoard } from '@war-machines/game-engine';
 import { checkFleet } from '../lib/fleet-check.js';
 import { boardFog, boardFogLift, withMask } from '../lib/rules.js';
@@ -121,7 +121,13 @@ export function UploadPage() {
       <h1 tabIndex={-1}>Upload a log</h1>
       <p>
         Upload your whole log or just the latest part, as often as you like. Contacts already received are recognised and never counted twice; QSOs are always
-        processed in UTC order. Current battle: <strong>{currentGame?.name}</strong>.
+        processed in UTC order.
+        {currentGame && currentGame.state !== 'completed' ? (
+          <>
+            {' '}
+            Current battle: <strong>{currentGame.name}</strong>.
+          </>
+        ) : null}
       </p>
       <UploadFlow identity={{ callsign: principal.callsign, aliases: principal.aliases }} submitLabel="Upload contacts" />
     </section>
@@ -772,7 +778,7 @@ export function History() {
                   {g.replacesGameId && g.endedEarly ? ' ' : ''}
                   {g.endedEarly ? (
                     <>
-                      Ended early on <span className="nowrap">{utc(g.endsAt)}</span>.
+                      Ended early on <span className="nowrap">{utc(earlyEndAt(g))}</span>.
                     </>
                   ) : null}
                 </p>
@@ -913,7 +919,7 @@ export function HistoryGame({ id }: { id: string }) {
           ) : null}
         </>
       ) : fleet ? (
-        <Board rules={g.rules} cells={revealedBoard(fleet.machines, withMask(g.rules))} caption={`${g.name} - revealed fleet`} />
+        <Board rules={g.rules} cells={revealedBoard(fleet.machines, withMask(g.rules))} caption={`${g.name} - revealed fleet`} fogLift={boardFogLift(g)} />
       ) : (
         <>
           {mine ? (

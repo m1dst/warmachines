@@ -45,3 +45,11 @@ export function gameDisplayName(id: string): string {
   const month = new Date(monthWindow(p.monthId)!.start * 1000).toLocaleString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
   return p.seq === 1 ? month : `${month} (game ${p.seq})`;
 }
+
+/**
+ * When a game that ended early stopped: its shortened end when it was replaced, else the moment
+ * it was finalised before its end (`game finalise --allow-early`).
+ */
+export function earlyEndAt(g: { endsAt: string; finalisedAt: string | null }): string {
+  return g.finalisedAt !== null && Date.parse(g.finalisedAt) < Date.parse(g.endsAt) ? g.finalisedAt : g.endsAt;
+}
