@@ -1046,8 +1046,14 @@ export function PlayerBoardPage({ id, callsign }: { id: string; callsign: string
       {back}
       <div className="boardpage">
         <div className="boardpage__main">
-          {/* The month is final, so no fog: `handicap` only puts the badge by the caption (spec 018). */}
-          <Board rules={data.game.rules} cells={data.cells} caption={`${data.callsign} · ${data.game.name}`} handicap={data.handicap} />
+          {/* The month is final, so its fog (or this player's handicap) lifts off the board when it comes into view; `handicap` puts the badge by the caption (spec 018). */}
+          <Board
+            rules={data.game.rules}
+            cells={data.cells}
+            caption={`${data.callsign} · ${data.game.name}`}
+            handicap={data.handicap}
+            fogLift={boardFogLift(data.game, data.handicap)}
+          />
           <Legend shared={data.game.rules.hitMode === 'shared' || data.game.rules.hitMode === 'team'} armour={data.game.rules.armour} />
           <DebriefCard
             month={data.game.name}
