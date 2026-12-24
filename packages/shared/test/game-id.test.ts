@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gameDisplayName, gameMonthWindow, isGameId, nextMonthGameId, parseGameId, replacementId } from '../src/index.js';
+import { earlyEndAt, gameDisplayName, gameMonthWindow, isGameId, nextMonthGameId, parseGameId, replacementId } from '../src/index.js';
 
 // Spec 015, ADR-0025: a month's first game is YYYY-MM; replacements add a letter b..i.
 describe('game ids', () => {
@@ -47,5 +47,13 @@ describe('game ids', () => {
 
   it('sorts newest first with plain string order', () => {
     expect(['2026-12', '2027-01', '2026-12b', '2026-11'].sort().reverse()).toEqual(['2027-01', '2026-12b', '2026-12', '2026-11']);
+  });
+});
+
+describe('earlyEndAt', () => {
+  it('is the finalise moment when a game was finalised before its end, else its end', () => {
+    expect(earlyEndAt({ endsAt: '2027-01-01T00:00:00Z', finalisedAt: '2026-12-24T20:46:39Z' })).toBe('2026-12-24T20:46:39Z');
+    expect(earlyEndAt({ endsAt: '2026-12-10T10:20:22Z', finalisedAt: '2026-12-10T10:20:22Z' })).toBe('2026-12-10T10:20:22Z');
+    expect(earlyEndAt({ endsAt: '2026-12-10T10:20:22Z', finalisedAt: null })).toBe('2026-12-10T10:20:22Z');
   });
 });

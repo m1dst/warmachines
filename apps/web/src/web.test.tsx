@@ -331,7 +331,7 @@ describe('fog clearing (spec 017, US3)', () => {
     expect(first.container.querySelector('.board--fog-clearing')).not.toBeNull();
     expect(first.container.querySelectorAll('.fog')).toHaveLength(3);
     expect(screen.getByText('The fog has cleared. Here is what really happened.')).toBeTruthy();
-    expect((first.container.querySelector('.cell--fresh') as HTMLElement).style.getPropertyValue('--fresh-delay')).toBe('1800ms');
+    expect((first.container.querySelector('.cell--fresh') as HTMLElement).style.getPropertyValue('--fresh-delay')).toBe('4300ms');
     expect(localStorage.getItem('wm.fogCleared.2026-11')).toBeNull(); // not remembered
     cleanup();
     const again = render(<Board rules={cleared} cells={cells} caption="Cleared" fresh={fresh} fogLift={{ mode: 'thick', gameId: '2026-11' }} />);
@@ -341,6 +341,32 @@ describe('fog clearing (spec 017, US3)', () => {
     const plain = render(<Board rules={cleared} cells={cells} caption="Cleared" fresh={fresh} />);
     expect(plain.container.querySelector('.board--fog-clearing')).toBeNull();
     expect((plain.container.querySelector('.cell--fresh') as HTMLElement).style.getPropertyValue('--fresh-delay')).toBe('300ms');
+  });
+
+  it('the fog waits on the board until it is scrolled into view, then lifts', () => {
+    motion(false);
+    let notify: (entries: Partial<IntersectionObserverEntry>[]) => void = () => {};
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(cb: (entries: Partial<IntersectionObserverEntry>[]) => void) {
+          notify = cb;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    try {
+      const { container } = render(<Board rules={cleared} cells={emptyCells(cleared)} caption="Cleared" fogLift={{ mode: 'thick', gameId: '2026-12c' }} />);
+      expect(container.querySelectorAll('.fog')).toHaveLength(3); // still fogged
+      expect(container.querySelector('.board--fog-clearing')).toBeNull();
+      act(() => notify([{ isIntersecting: true, intersectionRatio: 0.1 }]));
+      expect(container.querySelector('.board--fog-clearing')).toBeNull(); // barely on screen
+      act(() => notify([{ isIntersecting: true, intersectionRatio: 0.6 }]));
+      expect(container.querySelector('.board--fog-clearing')).not.toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('with reduced motion there is no lift, only the line', () => {
@@ -1010,5 +1036,18 @@ describe('mode groups (spec 019)', () => {
     expect(settings['Phone challenge']).toBe('Phone, 150 QSOs, Light fleet.');
     expect(settings['Digital sprint']).toBe('Digital modes, 100 QSOs, first come, first served.');
     expect(settings['CW month']).toBe('CW only, 100 QSOs, Standard fleet.');
+  });
+});
+
+describe('next battle countdown (no game running)', () => {
+  it('counts down to the next month and names it', async () => {
+    const { nextBattleText, noGameRunning } = await import('./components/NextBattle.js');
+    const last = { id: '2026-12c', endsAt: '2027-01-01T00:00:00Z' };
+    expect(nextBattleText(last, Date.parse('2026-12-24T20:50:00Z'))).toBe('January 2027 starts in 7 days 3 hours (2027-01-01 00:00 UTC).');
+    expect(nextBattleText(last, Date.parse('2026-12-31T23:58:30Z'))).toBe('January 2027 starts in 1 minute (2027-01-01 00:00 UTC).');
+    expect(nextBattleText(last, Date.parse('2027-01-01T00:00:00Z'))).toBe('January 2027 is starting now.');
+    expect(noGameRunning({ state: 'completed' } as GameDetail)).toBe(true);
+    expect(noGameRunning({ state: 'active' } as GameDetail)).toBe(false);
+    expect(noGameRunning(null)).toBe(false);
   });
 });

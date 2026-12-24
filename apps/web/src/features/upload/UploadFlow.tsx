@@ -6,6 +6,7 @@ import { REJECTION_INFO, REJECTION_LABELS, pct, plural, utc } from '../../lib/fo
 import { Link } from '../../lib/router.js';
 import { RulesChangedNotice, locatorText, modesText, uploadDeadlineText } from '../../components/Rules.js';
 import { Explained, InfoTip } from '../../components/InfoTip.js';
+import { NextBattleCountdown, noGameRunning } from '../../components/NextBattle.js';
 import {
   buildPreview,
   newImportToken,
@@ -59,7 +60,7 @@ export interface UploadFlowProps {
 }
 
 export function UploadFlow({ identity, submitLabel, beforeSend, onComplete, disabledReason }: UploadFlowProps) {
-  const { config } = useApp();
+  const { config, currentGame } = useApp();
   const [phase, setPhase] = useState<Phase>('idle');
   const [parsed, setParsed] = useState<ParsedFile | null>(null);
   const [games, setGames] = useState<GameDetail[]>([]);
@@ -132,6 +133,29 @@ export function UploadFlow({ identity, submitLabel, beforeSend, onComplete, disa
     setDragOver(false);
     void choose(e.dataTransfer.files[0]);
   };
+
+  // No game is accepting uploads (the month's games were all finalised early): say so plainly
+  // instead of reading a log that nothing could count.
+  if (config && config.openGames.length === 0) {
+    return (
+      <section className="upload" aria-labelledby="upload-heading">
+        <h2 id="upload-heading" className="h3">
+          ADIF log
+        </h2>
+        <p className="notice" role="status">
+          No battle is accepting uploads right now.
+          {currentGame && noGameRunning(currentGame) ? (
+            <>
+              {' '}
+              {currentGame.name} has ended and its results are final. <NextBattleCountdown last={currentGame} /> Upload your log then.
+            </>
+          ) : (
+            ' Uploads open again when the next battle starts.'
+          )}
+        </p>
+      </section>
+    );
+  }
 
   return (
     <section className="upload" aria-labelledby="upload-heading">

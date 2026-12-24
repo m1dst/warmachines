@@ -77,6 +77,20 @@ describe('replacement games: lookups by window', () => {
     expect(gameForQso(open, Date.UTC(2026, 10, 20) / 1000)?.id).toBe('2026-11');
   });
 
+  it('a replacement finalised early stays current, completed, rather than the month first game', async () => {
+    await startDecember();
+    await replaceGame('2026-12', T);
+    await env.DB.prepare('UPDATE games SET finalised_at = ?2 WHERE id = ?1')
+      .bind('2026-12b', T + 86400)
+      .run();
+    const c = new Client(T + 2 * 86400);
+    const current = await c.json(await c.get('/games/current'));
+    expect(current.id).toBe('2026-12b');
+    expect(current.state).toBe('completed');
+    expect(current.endedEarly).toBe(true);
+    expect((await c.json(await c.get('/config'))).currentGameId).toBe('2026-12b');
+  });
+
   it('without a replacement, the month game is current exactly as before', async () => {
     const c = new Client(DEC_5);
     expect((await c.json(await c.get('/config'))).currentGameId).toBe('2026-12');

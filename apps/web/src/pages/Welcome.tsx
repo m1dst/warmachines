@@ -6,6 +6,7 @@ import { Emblem, MachineIcon } from '../components/Art.js';
 import { utc } from '../lib/format.js';
 import { describeModes } from '@war-machines/shared';
 import { RulesChangedNotice } from '../components/Rules.js';
+import { NextBattleCountdown, noGameRunning } from '../components/NextBattle.js';
 
 export function Welcome() {
   const { config, currentGame, principal } = useApp();
@@ -46,7 +47,19 @@ export function Welcome() {
               </>
             )}
           </div>
-          {currentGame ? (
+          {currentGame && noGameRunning(currentGame) ? (
+            // The month's games were all finalised early: nothing is running until next month starts.
+            <>
+              <p className="next-battle" aria-label="Next battle">
+                <span className="eyebrow">No battle running</span>
+                <NextBattleCountdown last={currentGame} className="next-battle__text" />
+              </p>
+              <p className="small muted">
+                Last battle: <strong>{currentGame.name}</strong> · ended, results final ·{' '}
+                <Link to={`/leaderboard?game=${currentGame.id}`}>Final standings</Link>
+              </p>
+            </>
+          ) : currentGame ? (
             <p className="small muted">
               Current battle: <strong>{currentGame.name}</strong> · ends {utc(currentGame.endsAt)} · uploads accepted until{' '}
               {utc(currentGame.submissionClosesAt)} · {currentGame.playerCount} operators in action

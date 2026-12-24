@@ -137,10 +137,14 @@ test.describe('fog', () => {
     await mockEndOfGame(page, { final: { rules: { fog: 'thick' } } });
     await page.goto(`/history/${FINAL}`);
     await expect(page.getByText('The fog has cleared. Here is what really happened.').first()).toBeVisible();
+    // The fog waits on the board until it is scrolled into view, then lifts.
+    await page.locator('.board').first().scrollIntoViewIfNeeded();
     await expect(page.locator('.board--fog-clearing').first()).toBeVisible();
     // Not remembered: it lifts again on the next visit.
     await page.reload();
     await expect(page.getByText('The fog has cleared. Here is what really happened.').first()).toBeVisible();
+    // The fog waits on the board until it is scrolled into view, then lifts.
+    await page.locator('.board').first().scrollIntoViewIfNeeded();
     await expect(page.locator('.board--fog-clearing').first()).toBeVisible();
   });
 });

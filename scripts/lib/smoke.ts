@@ -93,6 +93,7 @@ export async function pollVersion(base: string, version: string, opts: PollVersi
 /** War Machines' read-only smoke checks, run by radio-kit's `runSmoke` (spec 011-adopt-radio-kit). */
 export function warMachinesChecks(expect: { clubName?: string; version?: string } = {}, opts: PollVersionOptions = {}): SmokeCheck[] {
   let gameId = '';
+  let gameRevealed = false;
   const getJson = async (base: string, path: string, status = 200) => {
     const r = await fetchRetry(`${base}${path}`, {}, 3);
     if (r.status !== status) throw new Error(`${path} returned ${r.status}`);
@@ -127,6 +128,8 @@ export function warMachinesChecks(expect: { clubName?: string; version?: string 
       run: async (base) => {
         const { json } = await getJson(base, '/api/v1/games/current');
         gameId = json.id;
+        // A month finalised early stays current, with its fleet revealed, until next month starts.
+        gameRevealed = json.state === 'completed' && json.fleetRevealed === true;
         if (!/^[0-9a-f]{64}$/.test(json.fleetCommitment)) throw new Error('missing fleet commitment');
         return `${json.id} (${json.state}), allowance ${json.rules.qsoAllowance}, fleet ${json.rules.fleet.map((m: { length: number }) => m.length).join('/')}`;
       },
@@ -134,6 +137,8 @@ export function warMachinesChecks(expect: { clubName?: string; version?: string 
     {
       name: 'Hidden fleet protected',
       run: async (base) => {
+        if (!gameId) throw new Error('no current game to check');
+        if (gameRevealed) return `${gameId} is final and its fleet revealed; nothing hidden to check`;
         const r = await fetchRetry(`${base}/api/v1/games/${gameId}/fleet`);
         if (r.status !== 403) throw new Error(`fleet endpoint returned ${r.status}`);
         const body = await (await fetchRetry(`${base}/api/v1/games/${gameId}`)).text();

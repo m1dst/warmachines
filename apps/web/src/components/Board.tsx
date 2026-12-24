@@ -129,8 +129,11 @@ export interface BoardProps {
   handicap?: FogHandicap | null;
 }
 
+/** How much of the board must be on screen before a cleared fog lifts off it. */
+const LIFT_VISIBLE_RATIO = 0.4;
+
 /** How long the fog takes to lift; the replay starts after it. Keep in step with `fog-lift` in styles.css. */
-export const FOG_LIFT_MS = 1500;
+export const FOG_LIFT_MS = 4000;
 
 const FOG_RANK = { fog: 1, thick: 2 } as const;
 
@@ -246,6 +249,29 @@ export function Board({
   const [liftDone, setLiftDone] = useState(false);
   const lifting = lift !== null && !reducedMotion && !liftDone;
   const liftDelay = lift !== null && !reducedMotion ? FOG_LIFT_MS : 0;
+  // The fog stays on the board until it is on screen, then lifts (a history page may open with the
+  // board below the fold). Without IntersectionObserver (old browsers, tests) it lifts at once.
+  const figureRef = useRef<HTMLElement>(null);
+  const [liftInView, setLiftInView] = useState(false);
+  useEffect(() => {
+    if (!lifting || liftInView) return;
+    const el = figureRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      setLiftInView(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting && e.intersectionRatio >= LIFT_VISIBLE_RATIO)) {
+          setLiftInView(true);
+          observer.disconnect();
+        }
+      },
+      { threshold: [0, LIFT_VISIBLE_RATIO, 1] },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [lifting, liftInView]);
   const { cols, rows, west, north } = rules.region;
   // Fog: the map would show where the land is, so it is not even requested.
   const geo = useGeo(fog ? null : rules.region.id);
@@ -292,7 +318,8 @@ export function Board({
 
   return (
     <figure
-      className={`board${compact ? ' board--compact' : ''}${dimUnplayed ? ' board--dim' : ''}${fog ? ` board--fog${fog.mode === 'thick' ? ' board--thick-fog' : ''}` : ''}${lifting ? ` board--fog-clearing${lift.mode === 'thick' ? ' board--thick-fog' : ''}` : ''}`}
+      ref={figureRef}
+      className={`board${compact ? ' board--compact' : ''}${dimUnplayed ? ' board--dim' : ''}${fog ? ` board--fog${fog.mode === 'thick' ? ' board--thick-fog' : ''}` : ''}${lifting ? `${liftInView ? ' board--fog-clearing' : ''}${lift.mode === 'thick' ? ' board--thick-fog' : ''}` : ''}`}
     >
       <figcaption className="board__caption">
         <span>
