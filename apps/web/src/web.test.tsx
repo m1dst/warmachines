@@ -331,7 +331,7 @@ describe('fog clearing (spec 017, US3)', () => {
     expect(first.container.querySelector('.board--fog-clearing')).not.toBeNull();
     expect(first.container.querySelectorAll('.fog')).toHaveLength(3);
     expect(screen.getByText('The fog has cleared. Here is what really happened.')).toBeTruthy();
-    expect((first.container.querySelector('.cell--fresh') as HTMLElement).style.getPropertyValue('--fresh-delay')).toBe('4300ms');
+    expect((first.container.querySelector('.cell--fresh') as HTMLElement).style.getPropertyValue('--fresh-delay')).toBe('6300ms');
     expect(localStorage.getItem('wm.fogCleared.2026-11')).toBeNull(); // not remembered
     cleanup();
     const again = render(<Board rules={cleared} cells={cells} caption="Cleared" fresh={fresh} fogLift={{ mode: 'thick', gameId: '2026-11' }} />);

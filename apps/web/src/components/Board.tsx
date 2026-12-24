@@ -132,8 +132,12 @@ export interface BoardProps {
 /** How much of the board must be on screen before a cleared fog lifts off it. */
 const LIFT_VISIBLE_RATIO = 0.4;
 
-/** How long the fog takes to lift; the replay starts after it. Keep in step with `fog-lift` in styles.css. */
-export const FOG_LIFT_MS = 4000;
+/**
+ * How long one layer of fog takes to lift; each further layer starts a second later. Keep in step
+ * with `fog-lift` in styles.css. The board's replay starts halfway through, as the fog thins.
+ */
+export const FOG_LIFT_MS = 12_000;
+export const FOG_REPLAY_AFTER_MS = FOG_LIFT_MS / 2;
 
 const FOG_RANK = { fog: 1, thick: 2 } as const;
 
@@ -164,7 +168,7 @@ export function fogStatusText(mode: FogMode, clearsAt: string, handicap: FogHand
 
 /**
  * Drifting layers of mist; decorative only (the status line says what is hidden). `onLifted`: the
- * layers are lifting off the board (`fog-lift`), and this is called when the first one has gone.
+ * layers are lifting off the board (`fog-lift`), and this is called when the last one has gone.
  */
 function FogLayers({ mode, onLifted }: { mode: FogMode; onLifted?: () => void }) {
   const layers = mode === 'thick' ? ['a', 'b', 'c'] : ['a', 'b'];
@@ -175,7 +179,7 @@ function FogLayers({ mode, onLifted }: { mode: FogMode; onLifted?: () => void })
           key={l}
           className={`fog fog--${l}`}
           aria-hidden="true"
-          onAnimationEnd={i === 0 && onLifted ? (e) => e.animationName === 'fog-lift' && onLifted() : undefined}
+          onAnimationEnd={i === layers.length - 1 && onLifted ? (e) => e.animationName === 'fog-lift' && onLifted() : undefined}
         />
       ))}
     </>
@@ -248,7 +252,7 @@ export function Board({
   const [lift] = useState(() => fogLift ?? null);
   const [liftDone, setLiftDone] = useState(false);
   const lifting = lift !== null && !reducedMotion && !liftDone;
-  const liftDelay = lift !== null && !reducedMotion ? FOG_LIFT_MS : 0;
+  const liftDelay = lift !== null && !reducedMotion ? FOG_REPLAY_AFTER_MS : 0;
   // The fog stays on the board until it is on screen, then lifts (a history page may open with the
   // board below the fold). Without IntersectionObserver (old browsers, tests) it lifts at once.
   const figureRef = useRef<HTMLElement>(null);
