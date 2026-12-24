@@ -887,17 +887,20 @@ input[aria-invalid='true'] {
     transform: translate3d(-11%, -6%, 0) scale(1.15) rotate(180deg);
   }
 }
-/* The fog clears (spec 017): once the board is in view the layers hold, then lift outwards and thin,
-   one after another, each over FOG_LIFT_MS (Board.tsx). Unlike the fog of a live month, it starts
-   dense and above the squares, so the board cannot be seen until it lifts. */
-.board--fog-clearing .fog {
+/* The fog clears (spec 017). Unlike the fog of a live month, the fog that is about to lift is dense
+   and above the squares from the first frame, so the board cannot be seen until it lifts. */
+.board--fog-lift .fog {
   --fog-a: 0.97;
   /* Above the squares, the fleet outlines (2) and the stamp (3). */
   z-index: 4;
-  animation: fog-lift 8s cubic-bezier(0.45, 0, 0.55, 1) both;
 }
-.board--fog-clearing .fog--a {
+.board--fog-lift .fog--a {
   background-color: rgba(var(--c-fog-rgb), 0.94);
+}
+/* Once the board is in view the layers hold, then lift outwards and thin, one after another, each
+   over FOG_LIFT_MS (Board.tsx). */
+.board--fog-clearing .fog {
+  animation: fog-lift 8s cubic-bezier(0.45, 0, 0.55, 1) both;
 }
 .board--fog-clearing .fog--b {
   animation-delay: 0.75s;

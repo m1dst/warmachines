@@ -14,7 +14,7 @@ import { isInfraPath, main as rollbackMain, rollbackNoteProblem, rollbackSection
 import { ACTIONLINT_IMAGE, GITLEAKS_IMAGE, steps as localCiSteps } from '../ci-local.js';
 import { missingCiEnv } from '../deploy.js';
 import { changedFiles, resolveBase } from '../lib/git.js';
-import { isValidCustomDomain, renderWranglerConfig } from '../lib/manifest.js';
+import { isValidCustomDomain, renderWranglerConfig, siteUrlOf } from '../lib/manifest.js';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -411,5 +411,14 @@ describe('custom domain', () => {
 
   it('the deploy workflow passes WM_CUSTOM_DOMAIN from a repository variable', () => {
     expect(job(deploy, 'deploy')).toContain('WM_CUSTOM_DOMAIN: ${{ vars.WM_CUSTOM_DOMAIN }}');
+  });
+});
+
+describe('siteUrlOf (smoke checks and doctor test the public address)', () => {
+  it('prefers the custom domain, else the workers.dev address', () => {
+    const workerUrl = 'https://wm.example.workers.dev';
+    expect(siteUrlOf({ workerUrl, customDomain: 'warmachines.sdarc.net' })).toBe('https://warmachines.sdarc.net');
+    expect(siteUrlOf({ workerUrl })).toBe(workerUrl);
+    expect(siteUrlOf(null)).toBeUndefined();
   });
 });

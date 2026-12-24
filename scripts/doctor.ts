@@ -7,7 +7,7 @@ import { existsSync } from 'node:fs';
 import { bool, parseArgs } from './lib/args.js';
 import { D1, readWranglerConfig } from './lib/d1.js';
 import { secretNames, whoami } from './lib/cloudflare.js';
-import { DEV_CONFIG, PROD_CONFIG, readManifest } from './lib/manifest.js';
+import { DEV_CONFIG, PROD_CONFIG, readManifest, siteUrlOf } from './lib/manifest.js';
 import { printSmoke, runSmoke } from './lib/smoke.js';
 import { wrangler } from './lib/wrangler.js';
 
@@ -99,9 +99,10 @@ async function main(): Promise<void> {
   if (secrets === null) warn('Worker not deployed yet');
   else if (secrets.includes('IP_HASH_SALT')) ok('Secret IP_HASH_SALT present');
   else warn('IP_HASH_SALT missing — `npm run deploy` uploads one');
-  if (manifest?.workerUrl) {
-    console.log(`\nLive site ${manifest.workerUrl}`);
-    const passed = printSmoke(await runSmoke(manifest.workerUrl));
+  const siteUrl = siteUrlOf(manifest);
+  if (siteUrl) {
+    console.log(`\nLive site ${siteUrl}`);
+    const passed = printSmoke(await runSmoke(siteUrl));
     if (!passed) failures++;
   }
   console.log(
