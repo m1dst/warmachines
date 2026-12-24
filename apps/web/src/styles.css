@@ -890,7 +890,7 @@ input[aria-invalid='true'] {
 /* The fog clears (spec 017): on the first look after finalisation the layers lift outwards and fade,
    in FOG_LIFT_MS (Board.tsx); the board's replay is delayed by the same time. */
 .board--fog-clearing .fog {
-  animation: fog-lift 1.5s ease-in forwards;
+  animation: fog-lift 4s ease-in-out forwards;
 }
 @keyframes fog-lift {
   from {

@@ -133,7 +133,7 @@ export interface BoardProps {
 const LIFT_VISIBLE_RATIO = 0.4;
 
 /** How long the fog takes to lift; the replay starts after it. Keep in step with `fog-lift` in styles.css. */
-export const FOG_LIFT_MS = 1500;
+export const FOG_LIFT_MS = 4000;
 
 const FOG_RANK = { fog: 1, thick: 2 } as const;
 
