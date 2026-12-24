@@ -323,7 +323,7 @@ export function Board({
   return (
     <figure
       ref={figureRef}
-      className={`board${compact ? ' board--compact' : ''}${dimUnplayed ? ' board--dim' : ''}${fog ? ` board--fog${fog.mode === 'thick' ? ' board--thick-fog' : ''}` : ''}${lifting ? `${liftInView ? ' board--fog-clearing' : ''}${lift.mode === 'thick' ? ' board--thick-fog' : ''}` : ''}`}
+      className={`board${compact ? ' board--compact' : ''}${dimUnplayed ? ' board--dim' : ''}${fog ? ` board--fog${fog.mode === 'thick' ? ' board--thick-fog' : ''}` : ''}${lifting ? ` board--fog-lift${liftInView ? ' board--fog-clearing' : ''}${lift.mode === 'thick' ? ' board--thick-fog' : ''}` : ''}`}
     >
       <figcaption className="board__caption">
         <span>

@@ -359,6 +359,8 @@ describe('fog clearing (spec 017, US3)', () => {
     try {
       const { container } = render(<Board rules={cleared} cells={emptyCells(cleared)} caption="Cleared" fogLift={{ mode: 'thick', gameId: '2026-12c' }} />);
       expect(container.querySelectorAll('.fog')).toHaveLength(3); // still fogged
+      // Dense and above the squares from the first frame, so the board never shows before the lift.
+      expect(container.querySelector('.board--fog-lift')).not.toBeNull();
       expect(container.querySelector('.board--fog-clearing')).toBeNull();
       act(() => notify([{ isIntersecting: true, intersectionRatio: 0.1 }]));
       expect(container.querySelector('.board--fog-clearing')).toBeNull(); // barely on screen

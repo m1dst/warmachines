@@ -130,3 +130,12 @@ export function ensureDevConfig(): string {
   );
   return DEV_CONFIG;
 }
+
+/**
+ * The address the site answers on: its custom domain when it has one (deploy turns workers.dev off
+ * then), else the workers.dev address. Smoke checks and the doctor test this one.
+ */
+export function siteUrlOf(m: Pick<InstallationManifest, 'customDomain' | 'workerUrl'> | null | undefined): string | undefined {
+  if (m?.customDomain) return `https://${m.customDomain}`;
+  return m?.workerUrl;
+}
