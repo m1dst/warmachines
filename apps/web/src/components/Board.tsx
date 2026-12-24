@@ -133,10 +133,10 @@ export interface BoardProps {
 const LIFT_VISIBLE_RATIO = 0.4;
 
 /**
- * How long one layer of fog takes to lift; each further layer starts a second later. Keep in step
+ * How long one layer of fog takes to lift; each further layer starts 0.75 s later. Keep in step
  * with `fog-lift` in styles.css. The board's replay starts halfway through, as the fog thins.
  */
-export const FOG_LIFT_MS = 12_000;
+export const FOG_LIFT_MS = 8_000;
 export const FOG_REPLAY_AFTER_MS = FOG_LIFT_MS / 2;
 
 const FOG_RANK = { fog: 1, thick: 2 } as const;
