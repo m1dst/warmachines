@@ -887,19 +887,29 @@ input[aria-invalid='true'] {
     transform: translate3d(-11%, -6%, 0) scale(1.15) rotate(180deg);
   }
 }
-/* The fog clears (spec 017): on the first look after finalisation the layers lift outwards and fade,
-   in FOG_LIFT_MS (Board.tsx); the board's replay is delayed by the same time. */
+/* The fog clears (spec 017): once the board is in view the layers hold, then slowly lift outwards
+   and thin, one after another, each over FOG_LIFT_MS (Board.tsx). */
 .board--fog-clearing .fog {
-  animation: fog-lift 4s ease-in-out forwards;
+  animation: fog-lift 12s cubic-bezier(0.45, 0, 0.55, 1) both;
+}
+.board--fog-clearing .fog--b {
+  animation-delay: 1s;
+}
+.board--fog-clearing .fog--c {
+  animation-delay: 2s;
 }
 @keyframes fog-lift {
-  from {
+  0% {
     opacity: 1;
     transform: scale(1);
   }
-  to {
+  18% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+  100% {
     opacity: 0;
-    transform: scale(1.6);
+    transform: scale(1.5);
   }
 }
 /* Reduced motion: a still veil, no drift. */
