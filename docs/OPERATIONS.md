@@ -660,6 +660,8 @@ npm run admin -- --env remote qso remove G4ABC 2026-11                          
 Raw QSOs of completed games are kept for `retention.qsoMonths` (default 24, 1–240) after the game
 ends; final standings, rules, fleet, seed, month summaries and certificate records are kept
 forever, so certificates still show their battle details after the contacts are removed.
+Audit entries are deleted 180 days after they were written, except `game.set_modes` and
+`game.set_locator_rule`: the site shows them as the month's rule changes, and they name no player.
 
 ```text
 npm run admin -- --env remote settings set retention.qsoMonths 36
@@ -669,7 +671,7 @@ npm run admin -- --env remote retention apply
 The daily cron applies the policy automatically (in chunks). `retention apply` does the same now:
 it prints what would be removed, asks for confirmation when QSOs would be deleted (`--yes` to
 skip), deletes expired sessions (older than 7 days past expiry/revocation), stale rate-limit
-buckets, expired unused recovery codes and the expired QSOs, and records `retention.applied`.
+buckets, expired unused recovery codes, old audit entries and the expired QSOs, and records `retention.applied`.
 Take a backup first if the club wants to keep old raw data offline.
 
 ### 5.2 Processing a deletion request
@@ -689,7 +691,8 @@ certificate links say no such certificate exists. The audit entry references onl
 original callsign is freed (C-14) and can be registered again by its rightful holder. Deletion
 cannot be undone except by restoring a backup, which would also restore the personal data — note
 this in the club's privacy process. Backups taken earlier still contain the member's data until
-they are discarded.
+they are discarded. Audit entries written before the deletion still name the member until they reach
+180 days.
 
 ## 6. Maintenance
 

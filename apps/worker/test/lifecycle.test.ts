@@ -144,6 +144,27 @@ describe('game lifecycle', () => {
     ]);
   });
 
+  it('deletes audit entries after 180 days, keeping the public rule history', async () => {
+    const DAY = 86_400;
+    const add = (at: number, action: string, subject: string) =>
+      env.DB.prepare("INSERT INTO audit_log (at, actor, action, subject, details_json) VALUES (?1, 'organiser', ?2, ?3, '{}')").bind(at, action, subject);
+    await env.DB.batch([
+      add(DEC_10 - 181 * DAY, 'player.register', 'M0OLD'),
+      add(DEC_10 - 180 * DAY, 'player.register', 'M0EDGE'),
+      add(DEC_10 - 181 * DAY, 'game.set_modes', '2026-05'),
+      add(DEC_10 - 181 * DAY, 'game.set_locator_rule', '2026-05'),
+    ]);
+    expect(await runScheduled(env, DEC_10)).toMatchObject({ auditDeleted: 1 });
+    const left = await env.DB.prepare('SELECT action, subject FROM audit_log WHERE at <= ?1 ORDER BY id')
+      .bind(DEC_10 - 180 * DAY)
+      .all();
+    expect(left.results).toEqual([
+      { action: 'player.register', subject: 'M0EDGE' },
+      { action: 'game.set_modes', subject: '2026-05' },
+      { action: 'game.set_locator_rule', subject: '2026-05' },
+    ]);
+  });
+
   it('lists history with player counts', async () => {
     const p = await register('M0HIS');
     await p.client.get('/games/current');
