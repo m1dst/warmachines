@@ -24,9 +24,11 @@ flowchart LR
   organiser["Organiser workstation<br/>npm run setup, deploy, admin,<br/>backup, restore, doctor, simulate"]
   psk["PSKReporter<br/>on-air activity per square"]
   turnstile["Cloudflare Turnstile<br/>optional bot check"]
+  analytics["Cloudflare Web Analytics<br/>optional visitor statistics"]
 
   browser -- "HTTPS: pages and assets" --> assets
   browser -- "HTTPS: /api/v1/* JSON" --> api
+  browser -. "page views, if a token is set" .-> analytics
   api --> engine
   cron --> engine
   api --> d1

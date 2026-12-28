@@ -16,7 +16,7 @@ import {
 
 /** Rules and FAQ. All numbers come from the active game's immutable rules snapshot. */
 export function Help() {
-  const { currentGame: g, config, principal } = useApp();
+  const { currentGame: g, principal } = useApp();
   if (!g) return <p className="muted">Loading rules…</p>;
   const r = g.rules;
   const east = r.region.west + r.region.cols * 2;
@@ -217,12 +217,8 @@ export function Help() {
 
       <h2>Privacy</h2>
       <p>
-        {config?.clubName ?? 'The club'} stores your callsign, the minimum details of your eligible contacts (time, band, mode, worked callsign and locator) and
-        hashed credentials. Your ADIF file is never stored. The leaderboard is{' '}
-        {config?.leaderboardVisibility === 'members' ? 'visible to signed-in members only' : 'public'}. Once a month is finalised and its fleet revealed, each
-        player&apos;s board for that month (the squares they hit and missed) can be opened from the standings with the same visibility; the contacts behind the
-        shots are never shown to anyone else. You can download your data or request deletion on your profile page. The optional live heatmap connects your
-        browser to a third-party feed only while you have it switched on (see the FAQ).
+        Your ADIF file is never stored, only the contacts that count. See <Link to="/privacy">Privacy</Link> for what is stored, who can see it, how long it is
+        kept and how to have it deleted.
       </p>
     </section>
   );

@@ -468,6 +468,7 @@ export const SETTING_KEYS = [
   'registration.mode',
   'leaderboard.visibility',
   'turnstile.siteKey',
+  'analytics.cloudflareToken',
   'retention.qsoMonths',
   'game.defaultRules',
 ] as const;
@@ -505,6 +506,11 @@ export function validateSetting(key: string, value: unknown): unknown {
       return value;
     case 'turnstile.siteKey':
       if (typeof value !== 'string' || !/^[0-9A-Za-z_-]{10,100}$/.test(value)) bad('must be a Turnstile site key (10–100 of A-Z a-z 0-9 _ -)');
+      return value;
+    case 'analytics.cloudflareToken':
+      if (value === null) return value; // off
+      if (typeof value !== 'string' || !/^[0-9a-f]{32}$/.test(value))
+        bad('must be a Cloudflare Web Analytics site token (32 characters 0-9 a-f), or null for off');
       return value;
     case 'retention.qsoMonths':
       if (!Number.isInteger(value) || (value as number) < 1 || (value as number) > 240) bad('must be an integer 1–240');

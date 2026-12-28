@@ -1,4 +1,4 @@
-import { Suspense, lazy, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { isGameId, type VersionResponse } from '@war-machines/shared';
 import { utc } from './lib/format.js';
 import { AppStateProvider, useApp } from './lib/app-state.js';
@@ -11,6 +11,8 @@ import { History, HistoryGame, Leaderboard, MyBoard, PlayerBoardPage, UploadPage
 import { Profile } from './pages/Profile.js';
 import { Help } from './pages/Help.js';
 import { Options } from './pages/Options.js';
+import { Privacy } from './pages/Privacy.js';
+import { startAnalytics } from './lib/analytics.js';
 import { HandicapBanner } from './components/HandicapBanner.js';
 
 // The certificate page brings its own fonts, QR and PDF code, so it loads only when opened (spec 016).
@@ -46,6 +48,7 @@ function Routes() {
   if (path === '/profile') return <Profile />;
   if (path === '/help') return <Help />;
   if (path === '/options') return <Options />;
+  if (path === '/privacy') return <Privacy />;
   return (
     <section>
       <h1 tabIndex={-1}>Square not found</h1>
@@ -60,6 +63,8 @@ function Shell() {
   const { config, version, principal, loading, error, sessionLost, dismissSessionLost } = useApp();
   const [menuOpen, setMenuOpen] = useState(false);
   const [logoFailed, setLogoFailed] = useState(false);
+  const analyticsToken = config?.analyticsToken;
+  useEffect(() => startAnalytics(analyticsToken), [analyticsToken]);
   const showClubLogo = !!config?.clubLogoUrl && !logoFailed;
   const nav = [
     { to: '/board', label: 'My board', auth: true },
@@ -147,7 +152,8 @@ function Shell() {
           <a href="https://github.com/m1dst/warmachines" rel="noopener">
             M1DST
           </a>
-          . Times in UTC. Map data: Natural Earth (public domain). <Link to="/help">Rules &amp; privacy</Link> · <Link to="/options">Game options</Link>
+          . Times in UTC. Map data: Natural Earth (public domain). <Link to="/help">Rules</Link> · <Link to="/options">Game options</Link> ·{' '}
+          <Link to="/privacy">Privacy</Link>
         </p>
         <p className="footer__club">
           Would your club like to play War Machines? Email M1DST at{' '}

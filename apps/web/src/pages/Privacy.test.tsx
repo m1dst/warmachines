@@ -1,0 +1,65 @@
+import { cleanup, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { startAnalytics } from '../lib/analytics.js';
+import { RouterProvider } from '../lib/router.js';
+import { Privacy } from './Privacy.js';
+
+const BASE = {
+  clubName: 'Example Amateur Radio Club',
+  clubUrl: null,
+  leaderboardVisibility: 'public',
+  qsoRetentionMonths: 24,
+  analyticsToken: null as string | null,
+  turnstileSiteKey: null as string | null,
+  liveActivityEnabled: false,
+};
+let config = BASE;
+vi.mock('../lib/app-state.js', () => ({ useApp: () => ({ config }) }));
+
+const show = (over: Partial<typeof BASE> = {}) => {
+  config = { ...BASE, ...over };
+  render(
+    <RouterProvider>
+      <Privacy />
+    </RouterProvider>,
+  );
+  return document.body.textContent ?? '';
+};
+const beacons = () => document.querySelectorAll<HTMLScriptElement>('script[data-cf-beacon]');
+
+afterEach(() => {
+  cleanup();
+  beacons().forEach((s) => s.remove());
+});
+
+describe('privacy page', () => {
+  it('states visibility and retention from the club settings', () => {
+    expect(show()).toMatch(/leaderboard are public.*about 24 months after/);
+    cleanup();
+    expect(show({ leaderboardVisibility: 'members', qsoRetentionMonths: 1 })).toMatch(/signed-in members only.*about 1 month after/);
+  });
+
+  it('mentions optional services only when they are in use', () => {
+    expect(show()).not.toMatch(/Web Analytics|Turnstile|PSKReporter/);
+    cleanup();
+    const text = show({ analyticsToken: 'a'.repeat(32), turnstileSiteKey: 'x', liveActivityEnabled: true });
+    expect(screen.getByRole('heading', { name: 'Visitor statistics' })).toBeTruthy();
+    expect(text).toMatch(/Web Analytics.*Turnstile.*PSKReporter/);
+  });
+});
+
+describe('analytics', () => {
+  it('loads nothing without a token', () => {
+    startAnalytics(null);
+    startAnalytics(undefined);
+    expect(beacons()).toHaveLength(0);
+  });
+
+  it('loads the beacon once with the token', () => {
+    startAnalytics('a'.repeat(32));
+    startAnalytics('a'.repeat(32));
+    expect(beacons()).toHaveLength(1);
+    expect(beacons()[0]!.src).toBe('https://static.cloudflareinsights.com/beacon.min.js');
+    expect(JSON.parse(beacons()[0]!.getAttribute('data-cf-beacon')!)).toEqual({ token: 'a'.repeat(32) });
+  });
+});

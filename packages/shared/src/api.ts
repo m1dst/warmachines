@@ -261,6 +261,10 @@ export interface PublicConfig {
   registrationMode: 'open' | 'allowlist' | 'closed';
   leaderboardVisibility: 'public' | 'members';
   turnstileSiteKey: string | null;
+  /** Cloudflare Web Analytics site token (setting `analytics.cloudflareToken`, ADR-0030); null means no analytics. Public by design. */
+  analyticsToken: string | null;
+  /** Months a finished game's contacts are kept (setting `retention.qsoMonths`), for the privacy page. */
+  qsoRetentionMonths: number;
   /** The game whose window holds the present (spec 015: may be a replacement such as 2026-12b). */
   currentGameId: string;
   /** The game before the current one (the game it replaced, or the previous month's last game), or null. */

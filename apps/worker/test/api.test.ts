@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
+import { clearSettingsCache } from '../src/services/settings.js';
 import { Client, NOV_15, importBody, qso, register, secretFleet, squareOf } from './helpers.js';
 
 describe('public API', () => {
@@ -21,6 +22,21 @@ describe('public API', () => {
     expect(cfg).toMatchObject({ clubName: 'War Machines', registrationMode: 'open', leaderboardVisibility: 'public', currentGameId: '2026-11' });
     expect(cfg.openGames.map((g: { id: string }) => g.id)).toEqual(['2026-11']);
     expect(cfg.openGames[0].qsoAllowance).toBe(250);
+  });
+
+  it('offers analytics only with a valid token, and discloses retention', async () => {
+    const c = new Client();
+    const set = async (value: unknown) => {
+      await env.DB.prepare("INSERT OR REPLACE INTO settings (key, value_json, updated_at) VALUES ('analytics.cloudflareToken', ?1, 0)")
+        .bind(JSON.stringify(value))
+        .run();
+      clearSettingsCache();
+      return (await c.json(await c.get('/config'))).analyticsToken;
+    };
+    expect(await c.json(await c.get('/config'))).toMatchObject({ analyticsToken: null, qsoRetentionMonths: 24 });
+    expect(await set('a'.repeat(32))).toBe('a'.repeat(32));
+    expect(await set('not a token')).toBeNull();
+    expect(await set(null)).toBeNull();
   });
 
   it('includes the previous month in open games during the grace period', async () => {

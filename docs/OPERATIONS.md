@@ -848,3 +848,25 @@ npm run admin -- --env remote settings set activity.pskreporter false   # stop t
 With the Worker blocked, consider switching `activity.pskreporter` off: square details then only
 show the live list (when on) or the map link.
 
+### 6.8 Visitor statistics and the privacy page
+
+The site can count visits and page speed with Cloudflare Web Analytics (free, ADR-0030). It is off
+until you give the site a token of your own:
+
+1. In the Cloudflare dashboard open **Web Analytics** and add your site's hostname.
+2. Under **Manage site** choose **Enable with JS Snippet installation**, not the automatic setup.
+   With automatic setup the privacy page would not know that statistics are on, and using both
+   would count visits twice.
+3. Copy the 32-character `token` from the snippet and set it (you do not paste the snippet anywhere):
+
+```text
+npm run admin -- --env remote settings set analytics.cloudflareToken '"<token>"'
+npm run admin -- --env remote settings set analytics.cloudflareToken null     # switch off
+```
+
+Allow about a minute for the site to pick it up; pages already open need a reload. The token is
+public (every visitor's browser receives it).
+
+The public page `/privacy` is written from your settings: club name and website, leaderboard
+visibility, contact retention, and which optional services are on. Read it once as your club's own
+notice and check that it matches how your club handles backups and deletion requests.
