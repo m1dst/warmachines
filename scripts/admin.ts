@@ -12,12 +12,15 @@ import { basename, join } from 'node:path';
 import type { GameRules, QsoInput } from '@war-machines/shared';
 import {
   AUDIT_RETENTION_DAYS,
+  PRIVACY_CONTACT_MAX,
+  PRIVACY_LEGAL_BASIS_MAX,
   SECONDS_PER_DAY,
   addMonths,
   formatAccessKey,
   isMonthId,
   monthIdOf,
   monthWindow,
+  parseNoticeText,
   normalizeCallsign,
   isValidBaseCallsign,
   randomHex,
@@ -471,6 +474,8 @@ export const SETTING_KEYS = [
   'turnstile.siteKey',
   'analytics.cloudflareToken',
   'retention.qsoMonths',
+  'privacy.contact',
+  'privacy.legalBasis',
   'game.defaultRules',
 ] as const;
 export type SettingKey = (typeof SETTING_KEYS)[number];
@@ -513,6 +518,12 @@ export function validateSetting(key: string, value: unknown): unknown {
       if (typeof value !== 'string' || !/^[0-9a-f]{32}$/.test(value))
         bad('must be a Cloudflare Web Analytics site token (32 characters 0-9 a-f), or null for off');
       return value;
+    case 'privacy.contact':
+    case 'privacy.legalBasis': {
+      if (value === null) return value; // not shown
+      const max = key === 'privacy.contact' ? PRIVACY_CONTACT_MAX : PRIVACY_LEGAL_BASIS_MAX;
+      return parseNoticeText(value, max) ?? bad(`must be one paragraph of plain text, at most ${max} characters, or null for none`);
+    }
     case 'retention.qsoMonths':
       if (!Number.isInteger(value) || (value as number) < 1 || (value as number) > 240) bad('must be an integer 1–240');
       return value;
