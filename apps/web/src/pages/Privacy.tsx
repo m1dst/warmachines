@@ -27,8 +27,9 @@ export function Privacy() {
     <section className="prose">
       <h1 tabIndex={-1}>Privacy</h1>
       <p>
-        {config.clubName} runs this War Machines site and decides how the information on it is used. It is used to run the competition, keep accounts secure and
-        keep the site working. There is no advertising, and the site does not ask for your name, email address or postal address.
+        {config.clubName} runs this War Machines site and decides how the information on it is used. It is used to run the competition, show its results, keep
+        accounts secure{config.analyticsToken ? ', keep the site working and understand how it is used' : ' and keep the site working'}. There is no
+        advertising, and the site does not ask for your name, email address or postal address.
       </p>
 
       {config.privacyLegalBasis ? (

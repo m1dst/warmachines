@@ -43,10 +43,12 @@ describe('privacy page', () => {
 
   it('mentions optional services only when they are in use', () => {
     expect(show()).not.toMatch(/Web Analytics|Turnstile|PSKReporter/);
+    expect(document.body.textContent).toContain('show its results, keep accounts secure and keep the site working.');
     cleanup();
     const text = show({ analyticsToken: 'a'.repeat(32), turnstileSiteKey: 'x', liveActivityEnabled: true });
     expect(screen.getByRole('heading', { name: 'Visitor statistics' })).toBeTruthy();
     expect(text).toMatch(/Web Analytics.*Turnstile.*PSKReporter/);
+    expect(text).toContain('keep accounts secure, keep the site working and understand how it is used.');
   });
 });
 
