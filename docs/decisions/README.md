@@ -36,6 +36,7 @@ the old ADR's status line to `Superseded by ADR-MMMM` (the only permitted edit t
 | [0027](0027-fog.md) | Fog and thick fog: hide the mask, the map and (thick) the results until finalisation | Accepted |
 | [0028](0028-fog-handicap.md) | Fog handicaps: one player in fog or thick fog while everyone else plays as usual | Accepted |
 | [0029](0029-mode-groups.md) | Mode groups (phone, digital): expanded into the month's rules when written | Accepted |
+| [0030](0030-web-analytics.md) | Optional Cloudflare Web Analytics by site token, and a privacy page built from settings | Accepted |
 
 Template for new ADRs: copy any ADR, keep the headings
 (Status, Date, Features, Context, Decision, Alternatives, Consequences).

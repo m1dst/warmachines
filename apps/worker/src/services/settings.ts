@@ -20,6 +20,8 @@ export interface ClubSettings {
   registrationMode: 'open' | 'allowlist' | 'closed';
   leaderboardVisibility: 'public' | 'members';
   turnstileSiteKey: string | null;
+  /** Cloudflare Web Analytics site token (setting `analytics.cloudflareToken`), or null for no analytics (ADR-0030). */
+  analyticsToken: string | null;
   qsoRetentionMonths: number;
   defaultRules: GameRules;
 }
@@ -34,6 +36,7 @@ export const SETTING_KEYS = {
   registrationMode: 'registration.mode',
   leaderboardVisibility: 'leaderboard.visibility',
   turnstileSiteKey: 'turnstile.siteKey',
+  analyticsToken: 'analytics.cloudflareToken',
   qsoRetentionMonths: 'retention.qsoMonths',
   defaultRules: 'game.defaultRules',
 } as const;
@@ -48,6 +51,7 @@ export const DEFAULT_SETTINGS: ClubSettings = {
   registrationMode: 'open',
   leaderboardVisibility: 'public',
   turnstileSiteKey: null,
+  analyticsToken: null,
   qsoRetentionMonths: 24,
   defaultRules: DEFAULT_RULES,
 };
@@ -95,6 +99,8 @@ export async function loadSettings(db: D1Database, log?: (msg: string) => void):
   if (vis === 'public' || vis === 'members') s.leaderboardVisibility = vis;
   const site = get<string>(SETTING_KEYS.turnstileSiteKey);
   if (typeof site === 'string' && /^[0-9A-Za-z_-]{10,100}$/.test(site)) s.turnstileSiteKey = site;
+  const analytics = get<string>(SETTING_KEYS.analyticsToken);
+  if (typeof analytics === 'string' && /^[0-9a-f]{32}$/.test(analytics)) s.analyticsToken = analytics;
   const ret = get<number>(SETTING_KEYS.qsoRetentionMonths);
   if (Number.isInteger(ret) && ret! >= 1 && ret! <= 240) s.qsoRetentionMonths = ret!;
   const rules = get<GameRules>(SETTING_KEYS.defaultRules);

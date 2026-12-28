@@ -240,6 +240,8 @@ export function registerGameRoutes(router: Router): void {
       registrationMode: s.registrationMode,
       leaderboardVisibility: s.leaderboardVisibility,
       turnstileSiteKey: c.env.TURNSTILE_SECRET_KEY ? s.turnstileSiteKey : null,
+      analyticsToken: s.analyticsToken,
+      qsoRetentionMonths: s.qsoRetentionMonths,
       currentGameId: current.id,
       previousGameId: await previousGameId(c.env.DB, current),
       apiVersion: 'v1',

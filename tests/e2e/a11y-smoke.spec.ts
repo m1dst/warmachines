@@ -4,7 +4,7 @@ import { joinWithLog, uniqueCallsign } from './helpers.js';
 
 test.describe('smoke and accessibility', () => {
   test('smoke: every public page renders without horizontal overflow', async ({ page }) => {
-    for (const path of ['/', '/join', '/signin', '/recover', '/leaderboard', '/history', '/help', '/options', '/nowhere']) {
+    for (const path of ['/', '/join', '/signin', '/recover', '/leaderboard', '/history', '/help', '/options', '/privacy', '/nowhere']) {
       await page.goto(path);
       await expect(page.locator('main h1')).toBeVisible();
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -13,7 +13,7 @@ test.describe('smoke and accessibility', () => {
   });
 
   test('a11y: public pages have no serious axe violations', async ({ page }) => {
-    for (const path of ['/', '/join', '/signin', '/leaderboard', '/help', '/options']) {
+    for (const path of ['/', '/join', '/signin', '/leaderboard', '/help', '/options', '/privacy']) {
       await page.goto(path);
       await page.locator('main h1').waitFor();
       const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
@@ -62,10 +62,29 @@ test.describe('smoke and accessibility', () => {
       await page.waitForTimeout(1500); // let animations (inline custom properties) run
       seen.push(...(await page.evaluate(() => (window as unknown as { __csp: string[] }).__csp)).map((v) => `${path}: ${v}`));
     };
-    for (const path of ['/', '/join', '/signin', '/leaderboard', '/history', '/help', '/options']) await visit(path);
+    for (const path of ['/', '/join', '/signin', '/leaderboard', '/history', '/help', '/options', '/privacy']) await visit(path);
     await joinWithLog(page, uniqueCallsign());
     for (const path of ['/board', '/upload', '/profile', '/leaderboard']) await visit(path);
     expect(seen).toEqual([]);
+  });
+
+  test('CSP: allows the Cloudflare Web Analytics beacon and its report when a token is set', async ({ page }) => {
+    await page.route('**/api/v1/config', async (route) => {
+      const real = (await (await route.fetch()).json()) as Record<string, unknown>;
+      await route.fulfill({ json: { ...real, analyticsToken: 'a'.repeat(32) } });
+    });
+    // Stand-ins: nothing reaches Cloudflare, but the browser still applies the policy to both requests.
+    await page.route('https://static.cloudflareinsights.com/beacon.min.js', (route) =>
+      route.fulfill({
+        contentType: 'text/javascript',
+        body: "void fetch('https://cloudflareinsights.com/cdn-cgi/rum', { method: 'POST', mode: 'no-cors', body: '{}' });",
+      }),
+    );
+    await page.route('https://cloudflareinsights.com/cdn-cgi/rum', (route) => route.fulfill({ status: 204 }));
+    const report = page.waitForRequest('https://cloudflareinsights.com/cdn-cgi/rum');
+    await page.goto('/privacy');
+    await report;
+    await expect(page.getByRole('heading', { name: 'Visitor statistics' })).toBeVisible();
   });
 
   test('API security headers and hidden fleet are not served to the browser', async ({ request, page }) => {

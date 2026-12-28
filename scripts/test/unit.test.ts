@@ -111,6 +111,9 @@ describe('argument validation', () => {
     expect(() => validateSetting('retention.qsoMonths', 0)).toThrow(/1–240/);
     expect(() => validateSetting('retention.qsoMonths', 241)).toThrow(/1–240/);
     expect(() => validateSetting('turnstile.siteKey', 'bad key')).toThrow(CliError);
+    expect(validateSetting('analytics.cloudflareToken', 'a'.repeat(32))).toBe('a'.repeat(32));
+    expect(validateSetting('analytics.cloudflareToken', null)).toBeNull();
+    expect(() => validateSetting('analytics.cloudflareToken', '<script>')).toThrow(/site token/);
     expect(() => validateSetting('nope', 1)).toThrow(/unknown setting/);
     expect(validateSetting('game.defaultRules', DEFAULT_RULES)).toEqual(DEFAULT_RULES);
     expect(() => validateSetting('game.defaultRules', { ...DEFAULT_RULES, qsoAllowance: 0 })).toThrow(/qsoAllowance/);

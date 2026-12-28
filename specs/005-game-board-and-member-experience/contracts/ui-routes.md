@@ -17,6 +17,7 @@ All paths are served by Workers Static Assets with SPA fallback to `index.html`;
 | `historyGame` | `/history/:gameId` | visibility | `<Month>` results | `views/HistoryGameView.tsx` | `GET /games/:id`, `GET /games/:id/leaderboard`, `GET /games/:id/fleet` (if revealed) |
 | `profile` | `/profile` | required | Profile | `views/ProfileView.tsx` | `GET /auth/me`, `GET /me/imports`, `GET /me/deletion-request`; actions: `POST /auth/logout`, `POST /auth/rotate-key`, `GET /me/export`, `POST /me/deletion-request` |
 | `help` | `/help` (anchors `#scoring`, `#eligibility`, `#fleet`, `#board`, `#deadlines`, `#faq`, `#privacy`) | none | Help | `views/HelpView.tsx` | `GET /config`, `GET /games/current` |
+| `privacy` | `/privacy` | none | Privacy | `pages/Privacy.tsx` | `GET /config` |
 | `notFound` | any other path | none | Page not found | `views/NotFoundView.tsx` | none |
 
 ## Rules
