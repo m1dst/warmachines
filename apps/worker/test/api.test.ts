@@ -39,6 +39,16 @@ describe('public API', () => {
     expect(await set(null)).toBeNull();
   });
 
+  it('passes on the privacy contact and legal basis when set', async () => {
+    const c = new Client();
+    expect(await c.json(await c.get('/config'))).toMatchObject({ privacyContact: null, privacyLegalBasis: null });
+    const add = (key: string, value: unknown) =>
+      env.DB.prepare('INSERT INTO settings (key, value_json, updated_at) VALUES (?1, ?2, 0)').bind(key, JSON.stringify(value));
+    await env.DB.batch([add('privacy.contact', 'club@example.org'), add('privacy.legalBasis', 42)]);
+    clearSettingsCache();
+    expect(await c.json(await c.get('/config'))).toMatchObject({ privacyContact: 'club@example.org', privacyLegalBasis: null });
+  });
+
   it('includes the previous month in open games during the grace period', async () => {
     const c = new Client(Date.UTC(2026, 11, 2, 12) / 1000); // 2 December
     const cfg = await c.json(await c.get('/config'));

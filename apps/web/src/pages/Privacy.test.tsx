@@ -12,6 +12,8 @@ const BASE = {
   analyticsToken: null as string | null,
   turnstileSiteKey: null as string | null,
   liveActivityEnabled: false,
+  privacyContact: null as string | null,
+  privacyLegalBasis: null as string | null,
 };
 let config = BASE;
 vi.mock('../lib/app-state.js', () => ({ useApp: () => ({ config }) }));
@@ -45,6 +47,17 @@ describe('privacy page', () => {
     const text = show({ analyticsToken: 'a'.repeat(32), turnstileSiteKey: 'x', liveActivityEnabled: true });
     expect(screen.getByRole('heading', { name: 'Visitor statistics' })).toBeTruthy();
     expect(text).toMatch(/Web Analytics.*Turnstile.*PSKReporter/);
+  });
+});
+
+describe('club wording', () => {
+  it('shows the contact and legal basis only when set, linking the email address', () => {
+    expect(show()).not.toMatch(/Legal basis|Privacy contact/);
+    cleanup();
+    const text = show({ privacyContact: 'The Secretary (club@example.org)', privacyLegalBasis: 'Our <b>legitimate</b> interests.' });
+    expect(text).toContain('Privacy contact: The Secretary (club@example.org)');
+    expect(text).toContain('Our <b>legitimate</b> interests.'); // plain text, never markup
+    expect(screen.getByRole('link', { name: 'club@example.org' }).getAttribute('href')).toBe('mailto:club@example.org');
   });
 });
 

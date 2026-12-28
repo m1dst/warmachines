@@ -873,3 +873,16 @@ public (every visitor's browser receives it).
 The public page `/privacy` is written from your settings: club name and website, leaderboard
 visibility, contact retention, and which optional services are on. Read it once as your club's own
 notice and check that it matches how your club handles backups and deletion requests.
+
+Two optional settings add your club's own wording. Both are plain text, one paragraph, and `null`
+removes them:
+
+```text
+npm run admin -- --env remote settings set privacy.contact '"The Club Secretary, club@example.org"'
+npm run admin -- --env remote settings set privacy.legalBasis '"<your wording>"'
+```
+
+* `privacy.contact` (at most 200 characters) is who to ask about privacy. It is public, so prefer a
+  role and a club address to a person's own; an email address in it becomes a link.
+* `privacy.legalBasis` (at most 1,000 characters) is the club's reason in law for using the data,
+  where the law asks for one (such as UK GDPR). The project suggests no wording: the club decides.

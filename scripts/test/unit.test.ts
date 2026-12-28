@@ -114,6 +114,12 @@ describe('argument validation', () => {
     expect(validateSetting('analytics.cloudflareToken', 'a'.repeat(32))).toBe('a'.repeat(32));
     expect(validateSetting('analytics.cloudflareToken', null)).toBeNull();
     expect(() => validateSetting('analytics.cloudflareToken', '<script>')).toThrow(/site token/);
+    expect(validateSetting('privacy.contact', '  The Secretary, club@example.org ')).toBe('The Secretary, club@example.org');
+    expect(validateSetting('privacy.contact', null)).toBeNull();
+    expect(() => validateSetting('privacy.contact', 'x'.repeat(201))).toThrow(/200/);
+    expect(() => validateSetting('privacy.contact', '')).toThrow(/plain text/);
+    expect(validateSetting('privacy.legalBasis', 'x'.repeat(1000))).toHaveLength(1000);
+    expect(() => validateSetting('privacy.legalBasis', 'two\nlines')).toThrow(/one paragraph/);
     expect(() => validateSetting('nope', 1)).toThrow(/unknown setting/);
     expect(validateSetting('game.defaultRules', DEFAULT_RULES)).toEqual(DEFAULT_RULES);
     expect(() => validateSetting('game.defaultRules', { ...DEFAULT_RULES, qsoAllowance: 0 })).toThrow(/qsoAllowance/);

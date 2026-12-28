@@ -265,6 +265,10 @@ export interface PublicConfig {
   analyticsToken: string | null;
   /** Months a finished game's contacts are kept (setting `retention.qsoMonths`), for the privacy page. */
   qsoRetentionMonths: number;
+  /** Who to ask about privacy, in the club's words (setting `privacy.contact`), or null. Public. */
+  privacyContact: string | null;
+  /** The club's legal basis for using the data, in its own words (setting `privacy.legalBasis`), or null. */
+  privacyLegalBasis: string | null;
   /** The game whose window holds the present (spec 015: may be a replacement such as 2026-12b). */
   currentGameId: string;
   /** The game before the current one (the game it replaced, or the previous month's last game), or null. */

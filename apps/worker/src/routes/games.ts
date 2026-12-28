@@ -242,6 +242,8 @@ export function registerGameRoutes(router: Router): void {
       turnstileSiteKey: c.env.TURNSTILE_SECRET_KEY ? s.turnstileSiteKey : null,
       analyticsToken: s.analyticsToken,
       qsoRetentionMonths: s.qsoRetentionMonths,
+      privacyContact: s.privacyContact,
+      privacyLegalBasis: s.privacyLegalBasis,
       currentGameId: current.id,
       previousGameId: await previousGameId(c.env.DB, current),
       apiVersion: 'v1',

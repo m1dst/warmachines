@@ -2,7 +2,16 @@
  * Club settings stored in D1 (ADR-0008). Cached per isolate for a short time to avoid a query
  * on every request. Unknown or invalid values fall back to safe defaults.
  */
-import { isValidClubUrl, isValidContactEmail, parseLogoDataUri, type ClubLogoType, type GameRules } from '@war-machines/shared';
+import {
+  PRIVACY_CONTACT_MAX,
+  PRIVACY_LEGAL_BASIS_MAX,
+  parseNoticeText,
+  isValidClubUrl,
+  isValidContactEmail,
+  parseLogoDataUri,
+  type ClubLogoType,
+  type GameRules,
+} from '@war-machines/shared';
 import { DEFAULT_RULES, RulesError, validateRules } from '@war-machines/game-engine';
 
 export interface ClubSettings {
@@ -23,6 +32,9 @@ export interface ClubSettings {
   /** Cloudflare Web Analytics site token (setting `analytics.cloudflareToken`), or null for no analytics (ADR-0030). */
   analyticsToken: string | null;
   qsoRetentionMonths: number;
+  /** Privacy page wording (settings `privacy.contact`, `privacy.legalBasis`), or null. */
+  privacyContact: string | null;
+  privacyLegalBasis: string | null;
   defaultRules: GameRules;
 }
 
@@ -38,6 +50,8 @@ export const SETTING_KEYS = {
   turnstileSiteKey: 'turnstile.siteKey',
   analyticsToken: 'analytics.cloudflareToken',
   qsoRetentionMonths: 'retention.qsoMonths',
+  privacyContact: 'privacy.contact',
+  privacyLegalBasis: 'privacy.legalBasis',
   defaultRules: 'game.defaultRules',
 } as const;
 
@@ -53,6 +67,8 @@ export const DEFAULT_SETTINGS: ClubSettings = {
   turnstileSiteKey: null,
   analyticsToken: null,
   qsoRetentionMonths: 24,
+  privacyContact: null,
+  privacyLegalBasis: null,
   defaultRules: DEFAULT_RULES,
 };
 
@@ -103,6 +119,8 @@ export async function loadSettings(db: D1Database, log?: (msg: string) => void):
   if (typeof analytics === 'string' && /^[0-9a-f]{32}$/.test(analytics)) s.analyticsToken = analytics;
   const ret = get<number>(SETTING_KEYS.qsoRetentionMonths);
   if (Number.isInteger(ret) && ret! >= 1 && ret! <= 240) s.qsoRetentionMonths = ret!;
+  s.privacyContact = parseNoticeText(get<string>(SETTING_KEYS.privacyContact), PRIVACY_CONTACT_MAX);
+  s.privacyLegalBasis = parseNoticeText(get<string>(SETTING_KEYS.privacyLegalBasis), PRIVACY_LEGAL_BASIS_MAX);
   const rules = get<GameRules>(SETTING_KEYS.defaultRules);
   if (rules) {
     try {

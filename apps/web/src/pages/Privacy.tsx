@@ -2,6 +2,21 @@ import { AUDIT_RETENTION_DAYS } from '@war-machines/shared';
 import { useApp } from '../lib/app-state.js';
 import { Link } from '../lib/router.js';
 
+const EMAIL = /([^\s@<>(),;:]+@[^\s@<>(),;:]+\.[a-z]{2,})/i;
+
+/** The club's contact text, with any email address in it as a link. */
+function Contact({ text }: { text: string }) {
+  return text.split(EMAIL).map((part, i) =>
+    i % 2 ? (
+      <a key={i} href={`mailto:${part}`}>
+        {part}
+      </a>
+    ) : (
+      part
+    ),
+  );
+}
+
 /** Privacy notice (spec 004 FR-434, spec 005 FR-538). Optional services are listed only when this installation uses them. */
 export function Privacy() {
   const { config } = useApp();
@@ -15,6 +30,13 @@ export function Privacy() {
         {config.clubName} runs this War Machines site and decides how the information on it is used. It is used to run the competition, keep accounts secure and
         keep the site working. There is no advertising, and the site does not ask for your name, email address or postal address.
       </p>
+
+      {config.privacyLegalBasis ? (
+        <>
+          <h2>Legal basis</h2>
+          <p>{config.privacyLegalBasis}</p>
+        </>
+      ) : null}
 
       <h2>What is stored</h2>
       <ul>
@@ -118,6 +140,11 @@ export function Privacy() {
         ) : null}
         . You can also complain to your country&apos;s data protection authority.
       </p>
+      {config.privacyContact ? (
+        <p>
+          <strong>Privacy contact:</strong> <Contact text={config.privacyContact} />
+        </p>
+      ) : null}
     </section>
   );
 }
