@@ -327,6 +327,19 @@ describe('organiser workflow on isolated local D1', () => {
     expect(rep.playersChecked).toBe(1);
   }, 120_000);
 
+  it('retention apply deletes audit entries older than 180 days, except rule changes', async () => {
+    const old = now - 181 * 86_400;
+    await dbA.exec([
+      sql`INSERT INTO audit_log (at, actor, action, subject, details_json) VALUES (${old}, 'player:1', 'player.register', 'M0OLD', '{}')`,
+      sql`INSERT INTO audit_log (at, actor, action, subject, details_json) VALUES (${old}, 'organiser', 'game.set_modes', '2020-01', '{}')`,
+    ]);
+    const r = await run('retention', 'apply', '--yes');
+    expect(r.exitCode).toBe(0);
+    expect(r.data).toMatchObject({ auditEntriesDeleted: 1 });
+    expect(await dbA.query(sql`SELECT action FROM audit_log WHERE at < ${now - 180 * 86_400}`)).toEqual([{ action: 'game.set_modes' }]);
+    expect(await dbA.query(sql`SELECT action FROM audit_log WHERE action = 'player.deleted'`)).toHaveLength(1); // recent entries stay
+  }, 60_000);
+
   it('backs up (encrypted) and restores into a fresh database with identical data', async () => {
     process.env.WM_BACKUP_PASSPHRASE = 'integration-test-passphrase';
     try {

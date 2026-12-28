@@ -10,3 +10,4 @@ export * from './api.js';
 export * from './logo.js';
 export * from './game-id.js';
 export * from './certificate.js';
+export * from './retention.js';

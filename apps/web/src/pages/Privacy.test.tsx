@@ -34,7 +34,7 @@ afterEach(() => {
 
 describe('privacy page', () => {
   it('states visibility and retention from the club settings', () => {
-    expect(show()).toMatch(/leaderboard are public.*about 24 months after/);
+    expect(show()).toMatch(/leaderboard are public.*about 24 months after.*record of actions is deleted after about 180 days/);
     cleanup();
     expect(show({ leaderboardVisibility: 'members', qsoRetentionMonths: 1 })).toMatch(/signed-in members only.*about 1 month after/);
   });

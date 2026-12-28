@@ -1,3 +1,4 @@
+import { AUDIT_RETENTION_DAYS } from '@war-machines/shared';
 import { useApp } from '../lib/app-state.js';
 import { Link } from '../lib/router.js';
 
@@ -54,7 +55,8 @@ export function Privacy() {
         </li>
         <li>Final results and certificates are kept permanently, as the record of the competition.</li>
         <li>Sign-in sessions last 30 days and are deleted about a week after they end. Hashed IP addresses are deleted within about two days.</li>
-        <li>Your account, upload history and the record of actions are kept until the organisers remove them.</li>
+        <li>The record of actions is deleted after about {AUDIT_RETENTION_DAYS} days, except changes to a month's rules, which name no player.</li>
+        <li>Your account and upload history are kept until the organisers remove them.</li>
       </ul>
 
       <h2>In your browser</h2>
@@ -100,7 +102,8 @@ export function Privacy() {
       <p>
         On your <Link to="/profile">profile</Link> you can download your data or ask for your account to be deleted. When the organisers process a deletion,
         your account, contacts, uploads and certificates are removed, and finished months show &quot;Deleted player&quot; instead of your callsign. Earlier
-        entries in the record of actions, and backups made before then, can still contain your callsign until the organisers delete them.
+        entries in the record of actions can still contain your callsign until they are deleted after about {AUDIT_RETENTION_DAYS} days, and backups made before
+        then until the organisers delete them.
       </p>
       <p>
         For anything else, including a correction or a contact someone else logged with you, ask the organisers

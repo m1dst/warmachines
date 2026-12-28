@@ -11,6 +11,7 @@ import { randomUUID } from 'node:crypto';
 import { basename, join } from 'node:path';
 import type { GameRules, QsoInput } from '@war-machines/shared';
 import {
+  AUDIT_RETENTION_DAYS,
   SECONDS_PER_DAY,
   addMonths,
   formatAccessKey,
@@ -2190,15 +2191,17 @@ async function cmdRetention(ctx: Ctx, sub: string | undefined): Promise<unknown>
   const months = await effectiveRetentionMonths(ctx);
   const cutoff = monthWindow(addMonths(monthIdOf(ctx.now), -months))!.start;
   const sessionCutoff = ctx.now - 7 * SECONDS_PER_DAY;
-  const counts = await ctx.db.first<{ qsos: number; sessions: number; rate: number; codes: number }>(
+  const auditCutoff = ctx.now - AUDIT_RETENTION_DAYS * SECONDS_PER_DAY;
+  const counts = await ctx.db.first<{ qsos: number; sessions: number; rate: number; codes: number; audits: number }>(
     sql`SELECT (SELECT COUNT(*) FROM qsos q JOIN games g ON g.id = q.game_id WHERE g.finalised_at IS NOT NULL AND g.ends_at <= ${cutoff}) AS qsos,
                (SELECT COUNT(*) FROM sessions WHERE expires_at < ${sessionCutoff} OR (revoked_at IS NOT NULL AND revoked_at < ${sessionCutoff})) AS sessions,
                (SELECT COUNT(*) FROM rate_limits WHERE window_start < ${ctx.now - SECONDS_PER_DAY}) AS rate,
-               (SELECT COUNT(*) FROM credentials WHERE kind = 'recovery_code' AND revoked_at IS NULL AND used_at IS NULL AND expires_at < ${ctx.now}) AS codes`,
+               (SELECT COUNT(*) FROM credentials WHERE kind = 'recovery_code' AND revoked_at IS NULL AND used_at IS NULL AND expires_at < ${ctx.now}) AS codes,
+               (SELECT COUNT(*) FROM audit_log WHERE at < ${auditCutoff} AND action NOT IN ('game.set_modes', 'game.set_locator_rule')) AS audits`,
   );
   ctx.print(`Retention: raw QSOs of completed games that ended before ${iso(cutoff)} (${months} months) are deleted; final standings are kept.`);
   ctx.print(
-    `Would remove: ${counts?.qsos ?? 0} QSO(s), ${counts?.sessions ?? 0} old session(s), ${counts?.rate ?? 0} rate-limit bucket(s); expire ${counts?.codes ?? 0} recovery code(s).`,
+    `Would remove: ${counts?.qsos ?? 0} QSO(s), ${counts?.sessions ?? 0} old session(s), ${counts?.rate ?? 0} rate-limit bucket(s), ${counts?.audits ?? 0} audit entries older than ${AUDIT_RETENTION_DAYS} days; expire ${counts?.codes ?? 0} recovery code(s).`,
   );
   if ((counts?.qsos ?? 0) > 0) {
     ctx.warn(`${targetLine(ctx.target)}\nAffected completed games become "not replayable" for disputes (ADR-0013).`);
@@ -2208,6 +2211,8 @@ async function cmdRetention(ctx: Ctx, sub: string | undefined): Promise<unknown>
     sql`DELETE FROM sessions WHERE expires_at < ${sessionCutoff} OR (revoked_at IS NOT NULL AND revoked_at < ${sessionCutoff})`,
     sql`DELETE FROM rate_limits WHERE window_start < ${ctx.now - SECONDS_PER_DAY}`,
     sql`UPDATE credentials SET revoked_at = ${ctx.now} WHERE kind = 'recovery_code' AND revoked_at IS NULL AND used_at IS NULL AND expires_at < ${ctx.now}`,
+    // ADR-0031: the two rule-change actions stay, they are a month's public rule history.
+    sql`DELETE FROM audit_log WHERE at < ${auditCutoff} AND action NOT IN ('game.set_modes', 'game.set_locator_rule')`,
   ]);
   let qsosDeleted = 0;
   for (;;) {
@@ -2224,6 +2229,7 @@ async function cmdRetention(ctx: Ctx, sub: string | undefined): Promise<unknown>
     sessionsDeleted: counts?.sessions ?? 0,
     rateLimitsDeleted: counts?.rate ?? 0,
     recoveryCodesExpired: counts?.codes ?? 0,
+    auditEntriesDeleted: counts?.audits ?? 0,
   };
   await ctx.db.exec([audit(ctx.now, 'retention.applied', null, summary)]);
   ctx.print(`✔ Retention applied: ${qsosDeleted} QSO(s) deleted.`);

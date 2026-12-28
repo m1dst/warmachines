@@ -1,9 +1,9 @@
 /**
  * Daily cron (`5 0 * * *`, C-22): ensure the current game exists, finalise games whose
  * submission window closed, and apply bounded housekeeping (expired sessions, old rate-limit
- * buckets, QSO retention). Every step is idempotent and small enough for the CPU budget.
+ * buckets, QSO and audit retention). Every step is idempotent and small enough for the CPU budget.
  */
-import { SECONDS_PER_DAY, addMonths, monthIdOf, monthWindow } from '@war-machines/shared';
+import { AUDIT_RETENTION_DAYS, SECONDS_PER_DAY, addMonths, monthIdOf, monthWindow } from '@war-machines/shared';
 import type { Env } from './env.js';
 import type { RequestContext } from './http/router.js';
 import { currentGameRow, maybeFinalise, type GameRow } from './services/games.js';
@@ -43,9 +43,15 @@ export async function runScheduled(env: Env, now: number): Promise<Record<string
       env.DB.prepare("UPDATE credentials SET revoked_at = ?1 WHERE kind = 'recovery_code' AND revoked_at IS NULL AND used_at IS NULL AND expires_at < ?1").bind(
         now,
       ),
+      // Audit retention (ADR-0031): the two rule-change actions stay, they are a month's public rule history.
+      env.DB.prepare(
+        `DELETE FROM audit_log WHERE id IN (
+           SELECT id FROM audit_log WHERE at < ?1 AND action NOT IN ('game.set_modes', 'game.set_locator_rule') ORDER BY at LIMIT 2000)`,
+      ).bind(now - AUDIT_RETENTION_DAYS * SECONDS_PER_DAY),
     ]);
     summary.sessionsDeleted = housekeeping[0]?.meta.changes ?? 0;
     summary.qsosExpired = housekeeping[2]?.meta.changes ?? 0;
+    summary.auditDeleted = housekeeping[4]?.meta.changes ?? 0;
     log('info', 'scheduled_complete', summary);
   } catch (e) {
     log('error', 'scheduled_failed', { error: e instanceof Error ? e.message.slice(0, 300) : 'unknown' });
