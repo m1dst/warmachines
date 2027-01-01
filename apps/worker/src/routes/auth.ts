@@ -2,10 +2,11 @@
 import type { FogHandicap } from '@war-machines/shared';
 import { isoUtc } from '@war-machines/shared';
 import { auth } from '../auth/auth.js';
+import { register } from '../auth/claim.js';
 import type { RequestContext, Router } from '../http/router.js';
 
 export function registerAuthRoutes(router: Router): void {
-  router.post('/auth/register', auth.register);
+  router.post('/auth/register', register);
   router.post('/auth/login', auth.login);
   router.post('/auth/recover', auth.recover);
   router.post('/auth/rotate-key', auth.rotateKey);

@@ -1525,7 +1525,7 @@ interface LoadOperator {
  * `game load`: the organiser uploads a club log export (CSV with one row per contact and the
  * operator in PartitionKey, or ADIF) into an open month on members' behalf. Each operator's contacts
  * go through the same validation, attribution, deduplication and counting rules as a browser upload;
- * missing players are created without credentials (members sign in later with a recovery code).
+ * missing players are created without credentials (members get a key by registering on the site, or with a recovery code).
  */
 async function loadLog(ctx: Ctx, id: string, file: string | undefined): Promise<unknown> {
   if (!file) return usage('game load <YYYY-MM> <club.csv|log.adi|dir> [--merge FROM=TO,...] [--dry-run]');
@@ -1751,7 +1751,10 @@ async function loadLog(ctx: Ctx, id: string, file: string | undefined): Promise<
       })),
     ),
   );
-  if (created.length) ctx.print('New players have no access key; issue one with "recovery issue <CALL>" when a member wants to sign in.');
+  if (created.length)
+    ctx.print(
+      'New players have no access key. The first person to register the callsign on the site gets it; to choose who, send the member a code from "recovery issue <CALL>".',
+    );
   return { ...summary, players: recomputed, standings };
 }
 

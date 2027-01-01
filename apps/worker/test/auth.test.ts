@@ -80,6 +80,78 @@ describe('registration', () => {
   });
 });
 
+describe('claiming a player the organiser loaded (ADR-0032)', () => {
+  /** A player as `game load` creates them: active, with no credentials. */
+  async function loaded(callsign: string, status = 'active'): Promise<number> {
+    const row = await env.DB.prepare('INSERT INTO players (callsign, status, created_at, updated_at) VALUES (?1, ?2, 0, 0) RETURNING id')
+      .bind(callsign, status)
+      .first<{ id: number }>();
+    return row!.id;
+  }
+  const count = async (table: string, id: number) =>
+    (await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE player_id = ?1`).bind(id).first<{ n: number }>())!.n;
+
+  it('gives the existing player a key and a session, keeping the player row', async () => {
+    const id = await loaded('M0LDA');
+    const c = new Client();
+    const res = await c.post('/auth/register', { callsign: 'm0lda' });
+    expect(res.status).toBe(201);
+    const body = await c.json(res);
+    expect(body.accessKey).toMatch(KEY_RE);
+    expect(body.principal).toMatchObject({ playerId: id, callsign: 'M0LDA', aliases: [], status: 'active' });
+    expect(await c.json(await c.get('/auth/me'))).toMatchObject({ authenticated: true, principal: { playerId: id } });
+    expect((await c.post('/imports', importBody([qso()]))).status).toBe(200);
+    const device = new Client();
+    expect((await device.post('/auth/login', { callsign: 'M0LDA', accessKey: body.accessKey })).status).toBe(200);
+    const log = await env.DB.prepare("SELECT actor, subject FROM audit_log WHERE action = 'player.claimed'").all();
+    expect(log.results).toEqual([{ actor: `player:${id}`, subject: 'M0LDA' }]);
+  });
+
+  it('lets exactly one of several concurrent claims win', async () => {
+    const id = await loaded('M0LDB');
+    const results = await Promise.all(Array.from({ length: 5 }, () => new Client().post('/auth/register', { callsign: 'M0LDB' })));
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409, 409, 409, 409]);
+    expect(await count('credentials', id)).toBe(1);
+    expect(await count('sessions', id)).toBe(1);
+  });
+
+  it('refuses once the player has had any credential, even a revoked key or an expired code', async () => {
+    for (const [callsign, kind, expires, revoked] of [
+      ['M0LDC', 'access_key', null, 1],
+      ['M0LDD', 'recovery_code', 1, null],
+    ] as const) {
+      const id = await loaded(callsign);
+      await env.DB.prepare('INSERT INTO credentials (player_id, kind, verifier, created_at, expires_at, revoked_at) VALUES (?1, ?2, ?3, 0, ?4, ?5)')
+        .bind(id, kind, `sha256:${callsign}`, expires, revoked)
+        .run();
+      const c = new Client();
+      const res = await c.post('/auth/register', { callsign });
+      expect((await c.json(res)).error.code, callsign).toBe('CALLSIGN_TAKEN');
+      expect(res.headers.get('Set-Cookie')).toBeNull();
+      expect(await count('credentials', id)).toBe(1);
+    }
+  });
+
+  it('refuses a suspended player', async () => {
+    const id = await loaded('M0LDE', 'suspended');
+    expect((await new Client().post('/auth/register', { callsign: 'M0LDE' })).status).toBe(409);
+    expect(await count('credentials', id)).toBe(0);
+  });
+
+  it('follows the registration mode, the origin check and the rate limit', async () => {
+    const id = await loaded('M0LDF');
+    const c = new Client();
+    expect((await c.request('POST', '/auth/register', { callsign: 'M0LDF' }, { Origin: 'https://evil.example' })).status).toBe(403);
+    await setSetting('registration.mode', 'closed');
+    for (let i = 0; i < 10; i++) expect((await c.json(await c.post('/auth/register', { callsign: 'M0LDF' }))).error.code).toBe('REGISTRATION_CLOSED');
+    expect((await c.post('/auth/register', { callsign: 'M0LDF' })).status).toBe(429);
+    await setSetting('registration.mode', 'allowlist');
+    const d = new Client();
+    expect((await d.json(await d.post('/auth/register', { callsign: 'M0LDF' }))).error.code).toBe('NOT_ALLOWLISTED');
+    expect(await count('credentials', id)).toBe(0);
+  });
+});
+
 describe('CSRF and request hygiene', () => {
   it('rejects state-changing requests without a same-origin Origin header', async () => {
     const c = new Client();

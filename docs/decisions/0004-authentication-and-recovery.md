@@ -26,7 +26,8 @@ callsigns. The Worker has 10 ms CPU per request.
   never deleted, so a callsign is never reopened. Organiser authority = access to the club's
   Cloudflare account; there are no admin endpoints.
 - Registration is open first-claim by default, with allowlist and closed modes and optional
-  Turnstile.
+  Turnstile. Players the organiser loaded, who have never had a credential, can be claimed the same
+  way ([ADR-0032](0032-claim-loaded-players.md)).
 
 ## Alternatives
 - **Email magic links**: needs an email provider (cost, deliverability, personal data).

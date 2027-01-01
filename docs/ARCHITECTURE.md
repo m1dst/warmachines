@@ -283,7 +283,8 @@ the 100-bound-parameter limit; each import batch is one `db.batch()` transaction
   verifier = `sha256:` + SHA-256(`war-machines/access-key/v1\0` + normalised key) (ADR-0004:
   high-entropy keys do not need a slow KDF, which would also break the 10 ms CPU budget).
   Atomic claim via `players.callsign` UNIQUE inside a batch. Registration modes:
-  `open` | `allowlist` | `closed`.
+  `open` | `allowlist` | `closed`. Registering a callsign the organiser loaded (`game load`) that
+  has never had a credential attaches the key to that player (`apps/worker/src/auth/claim.ts`, ADR-0032).
 * **Sessions:** 256-bit random token in cookie `__Host-wm_session` (`Secure; HttpOnly;
   SameSite=Lax; Path=/`), stored as SHA-256 hash; 30-day absolute expiry; `last_seen_at`
   updated at most hourly; logout, logout-all, revocation on key rotation/recovery/suspension.

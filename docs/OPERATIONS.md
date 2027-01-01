@@ -116,7 +116,7 @@ npm run admin -- --env remote player show DL1ABC
 
 | Mode | Effect |
 |---|---|
-| `open` (default) | anyone may claim an unregistered callsign |
+| `open` (default) | anyone may claim an unregistered callsign, or one you loaded that has never had a key (§4.10) |
 | `allowlist` | only callsigns on the allowlist may register |
 | `closed` | nobody may register; existing members are unaffected |
 
@@ -226,7 +226,7 @@ npm run admin -- --env remote audit list --action credential
 npm run admin -- --env remote audit list --actor organiser
 ```
 
-Useful audit actions: `player.register`, `credential.rotated` / `credential.recovered` (key
+Useful audit actions: `player.register`, `player.claimed`, `credential.rotated` / `credential.recovered` (key
 rotation and recovery redemption by the player), `player.deletion_requested`, `import.completed`,
 `recovery.issued`, `sessions.revoked`, `player.suspended`, `player.deleted`, `settings.changed`,
 `game.*`, `retention.applied`, `restore.completed`. Signs of trouble: recovery redemptions the
@@ -624,9 +624,14 @@ npm run admin -- --env remote game load 2026-11 Qso.csv --merge MOIEP=M0IEP     
   a browser upload (valid callsign, date, band; the month's modes and bands), so loading the same
   file twice, or loading contacts a member already uploaded, never counts anything twice.
 * `--merge FROM=TO` loads a mistyped operator name (e.g. letter O for zero) as another callsign.
-* Operators who are not players yet are created **without an access key**. The site will not let
-  anyone register an existing callsign, so when such a member wants to sign in, issue a recovery
-  code (`recovery issue <CALL>`, §3.5).
+* Operators who are not players yet are created **without an access key**. The member gets one by
+  registering their callsign on the site as usual, and keeps the loaded contacts (ADR-0032). The
+  registration mode applies: in `allowlist` mode add their callsign first, in `closed` mode they
+  cannot claim. **The first person to register the callsign gets it.** To make sure it is the
+  member, issue a recovery code instead (`recovery issue <CALL>`, §3.5): from then on the callsign
+  cannot be claimed by registering. Claims are in the audit log as `player.claimed`. If the wrong
+  person claimed a callsign, `player suspend` it at once, then `player unsuspend` and
+  `recovery issue` when the member is ready to redeem the code: that replaces the key.
 * Each operator gets an upload entry ("organiser load: <file>") on their profile, the load is in the
   audit log (`game.load`), and results are recomputed straight away. `game verify` checks them.
 * Undo for one operator with `player delete <CALL>` (it removes the player and their contacts),
