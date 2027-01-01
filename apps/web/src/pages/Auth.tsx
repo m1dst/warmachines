@@ -96,7 +96,8 @@ export function Join() {
               required
             />
             <p id="callsign-help" className="small muted">
-              Your base callsign (e.g. G4ABC). Portable variants like G4ABC/P in your log are matched automatically.
+              Your base callsign (e.g. G4ABC). Portable variants like G4ABC/P in your log are matched automatically. If your organiser has already loaded
+              contacts for you, register here to get your key; you keep those contacts.
               {config?.registrationMode === 'allowlist' ? ' Registration is limited to the club list.' : ''}
             </p>
             {config?.turnstileSiteKey ? <Turnstile siteKey={config.turnstileSiteKey} onToken={setTurnstileToken} /> : null}

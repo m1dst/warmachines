@@ -470,7 +470,7 @@ Spec: [specs/004-player-identity-credentials-and-sessions/spec.md](../specs/004-
 |---|---|---|
 | FR-401 | Register with a callsign, normalised to a valid base callsign | `apps/worker/test/auth.test.ts` (rejects portable designators and invalid callsigns; issues a one-time key: callsign upper-cased); `packages/shared/test/shared.test.ts` (callsigns) |
 | FR-402 | Registration modes open, allowlist and closed | `apps/worker/test/auth.test.ts` (supports closed and allowlist registration modes); `scripts/test/integration.test.ts` (enforces alias uniqueness and settings validation: registration mode) |
-| FR-403 | Atomic callsign claims; aliases also taken | `apps/worker/test/auth.test.ts` (makes concurrent first claims atomic; never issues a second key; rejects callsigns already used as another player's alias) |
+| FR-403 | Atomic callsign claims; aliases also taken | `apps/worker/test/auth.test.ts` (makes concurrent first claims atomic; never issues a second key; rejects callsigns already used as another player's alias; claiming a player the organiser loaded) |
 | FR-404 | Optional human verification, failing closed | No automated test; checked by hand with Turnstile configured (missing or failed challenge refused) |
 | FR-405 | One-time 130-bit access key in `WM-` format | `apps/worker/test/auth.test.ts` (issues a one-time 130-bit key; never issues a second key for an existing callsign); `packages/shared/test/shared.test.ts` (access keys: formats and normalises) |
 | FR-406 | Only one-way verifiers of keys and codes are stored | `apps/worker/test/auth.test.ts` (stores only a verifier); `scripts/test/integration.test.ts` (issues a recovery code: verifier stored, code never stored in plaintext) |

@@ -38,6 +38,7 @@ the old ADR's status line to `Superseded by ADR-MMMM` (the only permitted edit t
 | [0029](0029-mode-groups.md) | Mode groups (phone, digital): expanded into the month's rules when written | Accepted |
 | [0030](0030-web-analytics.md) | Optional Cloudflare Web Analytics by site token, and a privacy page built from settings | Accepted |
 | [0031](0031-audit-retention.md) | Audit entries deleted after 180 days, except a month's rule changes | Accepted |
+| [0032](0032-claim-loaded-players.md) | Registering claims a player the organiser loaded | Accepted |
 
 Template for new ADRs: copy any ADR, keep the headings
 (Status, Date, Features, Context, Decision, Alternatives, Consequences).
