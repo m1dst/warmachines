@@ -6,18 +6,8 @@ import { createApiHandler } from '@sdarc/radio-kit/http';
 import { API_PREFIX } from '@war-machines/shared';
 import type { Env } from './env.js';
 import { json } from './http/response.js';
-import { Router } from './http/router.js';
-import { registerAuthRoutes } from './routes/auth.js';
-import { registerGameRoutes } from './routes/games.js';
-import { registerImportRoutes } from './routes/imports.js';
-import { registerMeRoutes } from './routes/me.js';
+import { router } from './routes/index.js';
 import { runScheduled } from './scheduled.js';
-
-const router = new Router();
-registerGameRoutes(router);
-registerAuthRoutes(router);
-registerImportRoutes(router);
-registerMeRoutes(router);
 
 /** Request ids, the test clock (X-WM-Test-Now, honoured only in tests), error envelopes and one log line per request. */
 export const handleApi = createApiHandler<Env>({ prefix: API_PREFIX, router, testClockHeader: 'X-WM-Test-Now' });

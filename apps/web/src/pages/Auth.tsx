@@ -36,7 +36,7 @@ function Turnstile({ siteKey, onToken }: { siteKey: string; onToken: (t: string 
 }
 
 export function Join() {
-  const { config, principal, setPrincipal } = useApp();
+  const { config, principal, signedIn } = useApp();
   const [callsign, setCallsign] = useState('');
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [issued, setIssued] = useState<KeyIssuedResponse | null>(null);
@@ -125,7 +125,7 @@ export function Join() {
           callsign={issued.principal.callsign}
           accessKey={issued.accessKey}
           onConfirm={() => {
-            setPrincipal(issued.principal);
+            void signedIn(issued.principal);
             confirmRef.current?.(true);
           }}
         />
@@ -135,7 +135,7 @@ export function Join() {
 }
 
 export function SignIn() {
-  const { setPrincipal } = useApp();
+  const { signedIn } = useApp();
   const { navigate, search } = useRouter();
   const [callsign, setCallsign] = useState('');
   const [key, setKey] = useState('');
@@ -150,7 +150,7 @@ export function SignIn() {
       const me = await post<MeResponse>('/auth/login', { callsign: normalizeCallsign(callsign), accessKey: key });
       if (remember) rememberKey(me.principal!.callsign, key);
       else forgetKey();
-      setPrincipal(me.principal);
+      await signedIn(me.principal);
       navigate(search.get('next') ?? '/board');
     } catch (err) {
       setError(errorText(err));
@@ -204,7 +204,7 @@ export function SignIn() {
 }
 
 export function Recover() {
-  const { setPrincipal } = useApp();
+  const { signedIn } = useApp();
   const { navigate } = useRouter();
   const [callsign, setCallsign] = useState('');
   const [code, setCode] = useState('');
@@ -246,7 +246,7 @@ export function Recover() {
           callsign={issued.principal.callsign}
           accessKey={issued.accessKey}
           onConfirm={() => {
-            setPrincipal(issued.principal);
+            void signedIn(issued.principal);
             navigate('/board');
           }}
         />

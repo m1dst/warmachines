@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { isGameId, type VersionResponse } from '@war-machines/shared';
 import { utc } from './lib/format.js';
 import { AppStateProvider, useApp } from './lib/app-state.js';
@@ -17,9 +17,17 @@ import { HandicapBanner } from './components/HandicapBanner.js';
 
 // The certificate page brings its own fonts, QR and PDF code, so it loads only when opened (spec 016).
 const CertificatePage = lazy(() => import('./pages/Certificate.js'));
+// Only organisers ever load this (spec 020).
+const OrganiserArea = lazy(() => import('./pages/organiser/index.js'));
 
 function Routes() {
   const { path } = useRouter();
+  const { principal } = useApp();
+  // An organiser whose session ends while the area is open is asked to sign in; anyone else sees nothing special.
+  const wasOrganiser = useRef(false);
+  useEffect(() => {
+    if (principal) wasOrganiser.current = !!principal.organiser;
+  }, [principal]);
   if (path === '/') return <Welcome />;
   if (path === '/join') return <Join />;
   if (path === '/signin') return <SignIn />;
@@ -49,6 +57,29 @@ function Routes() {
   if (path === '/help') return <Help />;
   if (path === '/options') return <Options />;
   if (path === '/privacy') return <Privacy />;
+  if (path === '/organiser' || path.startsWith('/organiser/')) {
+    if (principal?.organiser)
+      return (
+        <Suspense
+          fallback={
+            <p className="muted" role="status">
+              Loading the organiser area…
+            </p>
+          }
+        >
+          <OrganiserArea />
+        </Suspense>
+      );
+    if (!principal && wasOrganiser.current)
+      return (
+        <section className="narrow">
+          <h1 tabIndex={-1}>Your session has ended</h1>
+          <p>
+            <Link to={`/signin?next=${encodeURIComponent(path)}`}>Sign in again</Link> to go back to the organiser area.
+          </p>
+        </section>
+      );
+  }
   return (
     <section>
       <h1 tabIndex={-1}>Square not found</h1>
@@ -72,7 +103,8 @@ function Shell() {
     { to: '/leaderboard', label: 'Leaderboard' },
     { to: '/history', label: 'History' },
     { to: '/help', label: 'Rules' },
-  ].filter((n) => !n.auth || principal);
+    { to: '/organiser', label: 'Organiser', organiser: true },
+  ].filter((n) => (!n.auth || principal) && (!n.organiser || principal?.organiser));
   return (
     <>
       <a className="skip" href="#main">

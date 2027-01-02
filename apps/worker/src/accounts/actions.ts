@@ -30,6 +30,11 @@ export interface ChangeOptions {
   actor: Actor;
   /** Stored as the audit entry's `note`. Required on the site (the route checks), optional on the command line. */
   reason?: string | undefined;
+  /**
+   * The last check before the change, after every rule has passed: throws to stop it. The site asks for
+   * the organiser's own key here, so a change that would be refused anyway costs no attempt (research R7).
+   */
+  confirm?: (() => Promise<void>) | undefined;
 }
 
 /** SQL that must be true for a change to happen, with its values for anonymous `?` placeholders. */
@@ -103,7 +108,7 @@ interface Plan<Changed, Unchanged> {
   changed: (t: Target) => Changed;
 }
 
-const refused = (reason: Refusal): Refused => ({ result: 'refused', reason });
+export const refused = (reason: Refusal): Refused => ({ result: 'refused', reason });
 
 function readTarget(db: D1Database, playerId: number, now: number): Promise<Target | null> {
   return db
@@ -118,7 +123,8 @@ function readTarget(db: D1Database, playerId: number, now: number): Promise<Targ
     .first<Target>();
 }
 
-async function actorHasRole(db: D1Database, actor: Actor): Promise<boolean> {
+/** Whether the actor may still act: the command line always, an organiser while active and in the role. */
+export async function actorHasRole(db: D1Database, actor: Actor): Promise<boolean> {
   if (actor.kind === 'cli') return true;
   const row = await db
     .prepare("SELECT 1 AS ok FROM organisers o JOIN players p ON p.id = o.player_id WHERE o.player_id = ?1 AND p.status = 'active'")
@@ -149,6 +155,7 @@ async function perform<Changed extends object, Unchanged extends object>(
     if (onSite && protectOrganisers && t.organiser) return refused('target_organiser');
     const stop = plan.check(t);
     if (stop) return stop;
+    if (attempt === 0) await o.confirm?.();
     const rule = plan.condition(t);
     const condition: Condition =
       onSite && protectOrganisers
