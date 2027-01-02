@@ -222,13 +222,54 @@ describe('login, sessions and key rotation', () => {
     const { client, accessKey } = await register('M0ROT');
     const other = new Client();
     await other.post('/auth/login', { callsign: 'M0ROT', accessKey });
-    const rotated = await client.json(await client.post('/auth/rotate-key', {}));
+    const rotated = await client.json(await client.post('/auth/rotate-key', { currentAccessKey: accessKey.toLowerCase() }));
     expect(rotated.accessKey).toMatch(KEY_RE);
     expect(rotated.accessKey).not.toBe(accessKey);
     expect((await client.json(await client.get('/auth/me'))).authenticated).toBe(true);
     expect((await other.json(await other.get('/auth/me'))).authenticated).toBe(false);
     expect((await new Client().post('/auth/login', { callsign: 'M0ROT', accessKey })).status).toBe(401);
     expect((await new Client().post('/auth/login', { callsign: 'M0ROT', accessKey: rotated.accessKey })).status).toBe(200);
+  });
+
+  it('refuses to rotate the key without the current one, and changes nothing', async () => {
+    const { client, accessKey } = await register('M0STL');
+    const { accessKey: someoneElses } = await register('M0ELS');
+    const other = new Client();
+    await other.post('/auth/login', { callsign: 'M0STL', accessKey });
+
+    const missing = await client.post('/auth/rotate-key', {});
+    expect(missing.status).toBe(400);
+    expect((await client.json(missing)).error.code).toBe('VALIDATION_FAILED');
+    for (const currentAccessKey of ['WM-0000-0000-0000-0000-0000-0000-00', 'not a key', someoneElses]) {
+      const res = await client.post('/auth/rotate-key', { currentAccessKey });
+      expect(res.status, currentAccessKey).toBe(401);
+      const body = await client.json(res);
+      expect(body.error.code).toBe('INVALID_CREDENTIALS');
+      expect(body.accessKey).toBeUndefined();
+    }
+    // Still signed in everywhere, and the key still works.
+    expect((await client.json(await client.get('/auth/me'))).authenticated).toBe(true);
+    expect((await other.json(await other.get('/auth/me'))).authenticated).toBe(true);
+    expect((await new Client().post('/auth/login', { callsign: 'M0STL', accessKey })).status).toBe(200);
+    const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'credential.rotated' AND subject = 'M0STL'").first<{ n: number }>();
+    expect(n!.n).toBe(0);
+  });
+
+  it('refuses a key that was already replaced, and a correct key without a session', async () => {
+    const { client, accessKey } = await register('M0OLD');
+    expect((await client.post('/auth/rotate-key', { currentAccessKey: accessKey })).status).toBe(200);
+    expect((await client.post('/auth/rotate-key', { currentAccessKey: accessKey })).status).toBe(401);
+    const res = await new Client().post('/auth/rotate-key', { currentAccessKey: accessKey });
+    expect(res.status).toBe(401);
+    expect((await res.json<{ error: { code: string } }>()).error.code).toBe('UNAUTHENTICATED');
+  });
+
+  it('limits key change attempts to 5 per hour per player', async () => {
+    const { client, accessKey } = await register('M0LIM');
+    for (let i = 0; i < 5; i++) expect((await client.post('/auth/rotate-key', { currentAccessKey: 'wrong' })).status).toBe(401);
+    const res = await client.post('/auth/rotate-key', { currentAccessKey: accessKey });
+    expect(res.status).toBe(429);
+    expect((await client.json(res)).error.code).toBe('RATE_LIMITED');
   });
 
   it('blocks suspended accounts', async () => {

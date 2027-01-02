@@ -103,6 +103,29 @@ test.describe('member journey', () => {
     await device.close();
   });
 
+  test('a new access key needs the current one', async ({ page }) => {
+    const callsign = uniqueCallsign();
+    const key = await joinWithLog(page, callsign);
+    await page.goto('/profile');
+    const open = page.getByRole('button', { name: 'Issue a new access key' });
+    await open.click();
+    const current = page.getByLabel('Current access key');
+    await expect(current).toBeFocused();
+    await current.fill('WM-0000-0000-0000-0000-0000-0000-00');
+    await page.getByRole('button', { name: 'Replace my key' }).click();
+    await expect(page.getByRole('alert')).toContainText('That is not your current access key');
+    await expect(page.getByTestId('access-key')).toHaveCount(0);
+
+    await current.fill(key);
+    await page.getByRole('button', { name: 'Replace my key' }).click();
+    const next = (await page.getByTestId('access-key').textContent())!.trim();
+    expect(next).not.toBe(key);
+    await page.getByLabel('I have saved my access key somewhere safe').check();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expect(current).toHaveCount(0);
+    await expect(open).toBeFocused();
+  });
+
   test('leaderboard, history, profile and sign-out', async ({ page }) => {
     const callsign = uniqueCallsign();
     await joinWithLog(page, callsign);
