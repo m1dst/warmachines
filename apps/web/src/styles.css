@@ -1652,6 +1652,14 @@ progress {
 .actions > .action {
   width: 100%;
 }
+/* A long choice must not make the page wider than a phone. */
+.action-form {
+  grid-template-columns: minmax(0, 1fr);
+}
+.action-form select {
+  width: 100%;
+  min-width: 0;
+}
 /* What cannot be undone: set apart by its own heading and border, never by colour alone. */
 .danger-zone {
   display: grid;
@@ -1662,8 +1670,8 @@ progress {
   border-radius: var(--radius);
 }
 /* Tables that are not a ranking: the first row is not a leader. */
-.table--plain tbody tr:first-child td,
-.table--plain tbody tr:first-child th {
+.table.table--plain tbody tr:first-child td,
+.table.table--plain tbody tr:first-child th {
   color: inherit;
 }
 

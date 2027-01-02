@@ -69,6 +69,7 @@ const pairs: [string, string[], number][] = [
   ['c-accent-hover', [...solid, ...page], 4.5],
   ['c-amber', [...solid, ...page], 4.5], // eyebrows, badges, dialog
   ['c-red', solid, 4.5], // destroyed machines, errors
+  ['c-red', page, 3], // border of the organiser area's delete group (non-text, spec 020)
   ['c-focus', all, 3], // focus ring (non-text)
 ];
 
@@ -82,6 +83,11 @@ describe('theme contrast (WCAG 2.2 AA)', () => {
   it('primary button text on the accent (and its hover) ≥ 4.5:1', () => {
     expect(contrast(token('c-accent-ink'), token('c-accent'))).toBeGreaterThanOrEqual(4.5);
     expect(contrast(token('c-accent-ink'), token('c-accent-hover'))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("badges, such as an account's labels: text on its own background ≥ 4.5:1 (spec 020)", () => {
+    const background = /\n\.badge \{[^}]*background: (#[0-9a-f]{6})/.exec(css)![1]!;
+    expect(contrast(token('c-amber'), hex(background))).toBeGreaterThanOrEqual(4.5);
   });
 
   it('board frame and grid stand out from the sea and land (non-text ≥ 3:1)', () => {

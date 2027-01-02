@@ -41,11 +41,12 @@
 | `IMPORT_CONFLICT` | 409 | Same `importToken` with different `batchCount`/`mode`/`gameIds`, or same batch index with different payload | `importId`, `field` |
 | `GAME_NOT_OPEN` | 409 | Game not accepting submissions (scheduled, past deadline or completed) | `gameId`, `state`, `submissionClosesAt` |
 | `GAME_COMPLETED` | 409 | Operation not allowed on a completed game (rebuild) | `gameId` |
+| `ORGANISER_REFUSED` | 409 | An organiser action that the account's state or the role does not allow (spec 020) | `reason` |
 | `PAYLOAD_TOO_LARGE` | 413 | Body over route limit or batch > 500 records | `limitBytes` or `limitRecords` |
 | `RATE_LIMITED` | 429 | Rate limit exceeded (`Retry-After` header set) | `retryAfterSeconds`, `scope` |
 | `INTERNAL_ERROR` | 500 | Unexpected failure | — |
 | `QUOTA_EXCEEDED` | 503 | Platform daily quota (D1/Workers) exhausted | `retryAfter: "next UTC day"` |
-The list has 19 codes and is closed for v1: adding a code is an additive contract change recorded in the change log. Per-record import rejections (§7.2) are not API errors.
+The list has 20 codes and is closed for v1: adding a code is an additive contract change recorded in the change log. Per-record import rejections (§7.2) are not API errors.
 
 ## 4. Shared shapes
 
@@ -269,3 +270,4 @@ Breaking changes require `/api/v2` alongside v1; additive optional fields are al
 - 2026-12-12: spec 018 (fog handicaps): `/me/games/:id`, its rebuild and `/me/export` follow the player's effective fog (the stronger of the month's fog and their handicap, until finalisation), and `/me/games/:id` gains `handicap`; `/auth/me` `principal` gains `fogHandicap` (optional in the shared type, since radio-kit builds the principal); leaderboard `entries[].handicap`, and in a live month thick-handicapped players' entries have `rank` and every result null, after the ranked entries, which are ranked without them; `/games/:id/players/:callsign` and `/games/:id/certificates/:callsign` gain `handicap` (the snapshot at finalisation). No new error code. See specs/018-player-fog-handicap/contracts/api-changes.md.
 - 2026-12-12: spec 018 follow-up: `/auth/me` `principal` gains `fogHandicapSince` (ISO UTC or null), when the current handicap was set.
 - 2026-12-14: spec 019 (mode groups): rules may carry `modeChoice` (the mode groups `phone` and `digital` and named modes); `modes` lists may hold up to 200 modes; in `rulesChanges`, a modes entry's `from`/`to` may contain group tokens and, when a group is involved, `fromModes`/`toModes` give the exact modes before and after. Rules version 1.7.0. No new error code. See specs/019-mode-groups/contracts/api-changes.md.
+- 2027-01-02: spec 020 (organiser area): routes under `/organiser`, which answer 404 to everyone but active organisers; `ORGANISER_REFUSED` (409); `/auth/me` `principal.organiser` and `/me/export` `player.organiser`, both for organisers only. See specs/020-organiser-area/contracts/api.md.

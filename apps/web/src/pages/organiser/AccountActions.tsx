@@ -63,8 +63,8 @@ export function AccountActions({ a, onChanged }: { a: OrganiserAccount; onChange
                 <label htmlFor="handicap">Fog handicap</label>
                 <select id="handicap" value={handicap} onChange={(e) => setHandicap(e.target.value as FogHandicap | '')}>
                   <option value="">None</option>
-                  <option value="fog">Fog - the map is hidden from them</option>
-                  <option value="thick">Thick fog - their results are hidden too</option>
+                  <option value="fog">Fog - map hidden</option>
+                  <option value="thick">Thick fog - results hidden too</option>
                 </select>
                 {a.handicapRemovalReveals && handicap !== 'thick' ? (
                   <p className="notice notice--warn" role="status">
@@ -120,8 +120,8 @@ export function AccountActions({ a, onChanged }: { a: OrganiserAccount; onChange
               <li>{plural(a.stored.unfinishedResults, 'result')} in months that are not final, and their certificates</li>
             </ul>
             <p>
-              {plural(a.stored.finalStandings, 'final standing')} will stay, shown as &quot;Deleted player&quot;. Anyone can register the callsign again. Leave
-              the callsign out of the reason: the reason is kept.
+              {a.stored.finalStandings ? `${plural(a.stored.finalStandings, 'final standing')} will stay, shown as "Deleted player". ` : ''}
+              Anyone can register the callsign again. Leave the callsign out of the reason: the reason is kept.
             </p>
           </Action>
         </section>

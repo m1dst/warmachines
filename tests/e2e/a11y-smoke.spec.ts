@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-import { joinWithLog, uniqueCallsign } from './helpers.js';
+import { adminTool, joinOnly, joinWithLog, uniqueCallsign } from './helpers.js';
 
 test.describe('smoke and accessibility', () => {
   test('smoke: every public page renders without horizontal overflow', async ({ page }) => {
@@ -46,6 +46,58 @@ test.describe('smoke and accessibility', () => {
             .join(', ')}`,
       ),
     ).toEqual([]);
+  });
+
+  test('a11y: the organiser area passes axe, fits a narrow phone and works by keyboard (spec 020)', async ({ page }) => {
+    const [me, them] = [uniqueCallsign(), uniqueCallsign()];
+    await joinOnly(page, them);
+    await page.context().clearCookies();
+    await joinOnly(page, me);
+    adminTool('organiser', 'add', me);
+    await page.setViewportSize({ width: 360, height: 740 });
+    const check = async (what: string) => {
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(overflow, what).toBeLessThanOrEqual(1);
+      const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+      const serious = results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
+      expect(serious.map((v) => `${what}: ${v.id} ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
+    };
+    for (const [path, loaded] of [
+      ['/organiser', 'Needs attention'],
+      ['/organiser/organisers', 'Add an organiser'],
+      ['/organiser/accounts', 'Accounts'],
+    ] as const) {
+      await page.goto(path);
+      await expect(page.getByRole('heading', { name: loaded })).toBeVisible();
+      await expect(page.getByText('Loading…')).toHaveCount(0);
+      await check(path);
+    }
+
+    // From the list to a finished change without a mouse.
+    await page.getByLabel('Callsign or alias').focus();
+    await page.keyboard.type(them);
+    await page.getByRole('link', { name: them }).focus();
+    await page.keyboard.press('Enter');
+    const open = page.getByRole('button', { name: 'Change the fog handicap' });
+    await expect(open).toBeVisible();
+    await check('account');
+    for (const name of ['Delete the account', 'Change the fog handicap']) {
+      const button = page.getByRole('button', { name, exact: true });
+      await button.focus();
+      await page.keyboard.press('Enter');
+      await expect(page.getByLabel('Reason')).toBeVisible();
+      await check(name);
+      await page.getByRole('button', { name: 'Cancel' }).focus();
+      await page.keyboard.press('Enter');
+      await expect(button).toBeFocused();
+    }
+    await page.keyboard.press('Enter');
+    await expect(page.getByLabel('Fog handicap', { exact: true })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await page.keyboard.type('won twice');
+    await page.keyboard.press('Enter');
+    await expect(page.getByText(`${them} now plays with a fog handicap.`)).toBeFocused();
+    adminTool('organiser', 'remove', me, '--confirm', me);
   });
 
   test("CSP: no page breaks the policy (style-src 'self', no 'unsafe-inline')", async ({ page }) => {

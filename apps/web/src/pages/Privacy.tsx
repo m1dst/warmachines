@@ -67,9 +67,15 @@ export function Privacy() {
       <h2>Who can see it</h2>
       <p>
         Callsigns, scores and ranks on the leaderboard are {membersOnly ? 'visible to signed-in members only' : 'public'}. Once a month is final and its fleet
-        revealed, the squares each player hit and missed, and their certificate, have the same visibility. Your contacts are never shown to other players. The
-        organisers can see everything stored.
+        revealed, the squares each player hit and missed, and their certificate, have the same visibility. Your contacts are never shown to other players.
       </p>
+      <p>
+        The club&apos;s organisers are members who look after accounts. On this site they can see when you joined and were last signed in, whether you have an
+        access key, your other callsigns, any fog handicap, when you uploaded and how many contacts, and your results in finished months. They cannot see your
+        access key or your individual contacts. They can suspend, restore or delete an account, sign it out, set a fog handicap and issue a recovery code. Each
+        change is recorded with the organiser&apos;s name and a reason that the other organisers can read.
+      </p>
+      <p>Whoever runs this installation for the club can see everything stored.</p>
 
       <h2>How long it is kept</h2>
       <ul>

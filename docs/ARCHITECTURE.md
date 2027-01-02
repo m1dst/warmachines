@@ -41,8 +41,9 @@ flowchart LR
 * Static asset requests are served by Workers Static Assets **without invoking the Worker**
   (free, unlimited). Only `/api/*` runs the Worker (`run_worker_first: ["/api/*"]`); unknown
   paths fall back to `index.html` (`not_found_handling: "single-page-application"`).
-* There is no admin web UI. Organiser authority = control of the club's Cloudflare account
-  (Wrangler). This avoids any public bootstrap backdoor (ADR-0004).
+* Organisers look after accounts at `/organiser` on the website (spec 020, ADR-0034). The first one is
+  made from the command line by whoever controls the club's Cloudflare account, so there is no public
+  way in. Games, fleets, settings and data stay on the command line (`npm run admin`).
 
 ## 2. Repository layout
 
@@ -261,6 +262,7 @@ See `migrations/0001_initial.sql` (authoritative) and
 | `player_aliases` | `callsign` UNIQUE; approved/revoked; organiser-managed |
 | `credentials` | `kind` access_key/recovery_code; `verifier`; `revoked_at`, `used_at`, `expires_at`; partial unique index: one live access key per player |
 | `sessions` | `token_hash` UNIQUE; `expires_at`, `revoked_at`, `last_seen_at` |
+| `organisers` | who holds the organiser role: `player_id`, `granted_at`, `granted_by` (spec 020, migration 0008) |
 | `registration_allowlist` | callsigns permitted when registration mode = allowlist |
 | `games` | id `YYYY-MM`; times; `rules_json`, `rules_hash`, `engine_version`, `fleet_seed` (secret), `fleet_commitment`, `finalised_at`, `fleet_revealed` |
 | `machines` | `game_id`, `ordinal`, type, name, length, `cells_json` (secret until reveal) |
@@ -291,10 +293,16 @@ the 100-bound-parameter limit; each import batch is one `db.batch()` transaction
 * **CSRF:** state-changing requests require `Content-Type: application/json` **and** an `Origin`
   equal to the Worker origin (or an explicitly configured dev origin). Combined with
   `SameSite=Lax` cookies.
-* **Recovery:** organiser runs `npm run admin -- recovery issue <CALL>` → one-time 130-bit
+* **Recovery:** organiser issues a code on the website or with `npm run admin -- recovery issue <CALL>` → one-time 130-bit
   recovery code (72 h, hashed in D1), all sessions revoked; member redeems at `/recover` →
   new access key shown once, old key revoked. QSOs and scores untouched. Deleting a credential
   never deletes the player row, so the callsign is never reopened.
+* **Organiser area** (spec 020, ADR-0034): `routes/organiser.ts` holds only the guard, input checks and
+  answers. To anyone but an active organiser, everything below `/api/v1/organiser` answers as an unknown
+  address. The rules are in `accounts/` and shared with `scripts/admin.ts`: `actions.ts` (changes, each
+  one batch with its audit entry first), `organisers.ts` (the role), `queries.ts` and `history.ts` (what
+  organisers may read). Adding an organiser, recovery codes and deletion need the organiser's own key.
+  These handlers never read the fleet, a seed, shots or contacts, nor results of unfinished months.
 * **Rate limits:** D1 fixed windows on hashed IP (salt secret `IP_HASH_SALT`) and callsign:
   login failures, registration, recovery, import batches, rebuilds (10 an hour per player).
 * **Headers:** CSP `default-src 'self'` (no inline script), `frame-ancestors 'none'`,

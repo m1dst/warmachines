@@ -1,5 +1,5 @@
 /** The account rules the command line and the organiser area share (spec 020, FR-2015, FR-2016, FR-2024). */
-import { env } from 'cloudflare:test';
+import { createExecutionContext, env, waitOnExecutionContext } from 'cloudflare:test';
 import { describe, expect, it, vi } from 'vitest';
 import type { OrganiserAccount, OrganiserAccountList, OrganiserDashboard, RecoveryCodeResponse } from '@war-machines/shared';
 import {
@@ -13,10 +13,11 @@ import {
   type Actor,
 } from '../src/accounts/actions.js';
 import { accountHistory, recentActions } from '../src/accounts/history.js';
+import { handleApi } from '../src/index.js';
 import { requireOwnKey } from '../src/auth/current-key.js';
 import { LIMITS } from '../src/auth/guards.js';
 import type { RequestContext } from '../src/http/router.js';
-import { Client, NOV_15, expectUnknownAddress, importBody, loadedPlayer, makeOrganiser, qso, register, setHandicap } from './helpers.js';
+import { Client, NOV_15, ORIGIN, expectUnknownAddress, importBody, loadedPlayer, makeOrganiser, qso, register, setHandicap } from './helpers.js';
 
 const CLI: Actor = { kind: 'cli' };
 const site = (playerId: number): Actor => ({ kind: 'site', playerId });
@@ -749,4 +750,87 @@ describe('fog handicap (US7)', () => {
     await env.DB.prepare("UPDATE games SET rules_json = json_remove(rules_json, '$.fog'), finalised_at = 1").run();
     expect(await reveals()).toBe(false);
   });
+});
+
+describe('cost (SC-2008, research R9)', () => {
+  /** Counts the queries one request makes and the rows they read. */
+  function counting(db: D1Database) {
+    const cost = { queries: 0, rows: 0 };
+    const inner = new Map<object, D1PreparedStatement>();
+    const note = <T extends { meta: object }>(r: T) => {
+      cost.queries++;
+      cost.rows += (r.meta as { rows_read?: number }).rows_read ?? 0;
+      return r;
+    };
+    const wrap = (s: D1PreparedStatement): D1PreparedStatement => {
+      const w = {
+        bind: (...v: unknown[]) => wrap(s.bind(...v)),
+        all: async () => note(await s.all()),
+        run: async () => note(await s.run()),
+        first: async (column?: string) => {
+          const row = note(await s.all<Record<string, unknown>>()).results[0] ?? null;
+          return column && row ? row[column] : row;
+        },
+      } as unknown as D1PreparedStatement;
+      inner.set(w, s);
+      return w;
+    };
+    const counted = {
+      prepare: (text: string) => wrap(db.prepare(text)),
+      batch: async (list: D1PreparedStatement[]) => (await db.batch(list.map((s) => inner.get(s)!))).map(note),
+    } as unknown as D1Database;
+    return { cost, counted };
+  }
+
+  it('every page stays within 20 queries and 7,000 rows for 250 accounts', async () => {
+    const me = await organiser();
+    await me.client.get('/games/current');
+    const run = (text: string) => env.DB.prepare(text).run();
+    const upTo = (n: number) => `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ${n})`;
+    await run(
+      `${upTo(249)} INSERT INTO players (id, callsign, status, created_at, updated_at) SELECT 1000 + i, 'M' || (i % 10) || 'X' || (100 + i), 'active', 1, 1 FROM n`,
+    );
+    await run("INSERT INTO credentials (player_id, kind, verifier, created_at) SELECT id, 'access_key', 'v' || id, 1 FROM players WHERE id > 1060");
+    await run(
+      `${upTo(3)} INSERT INTO sessions (player_id, token_hash, created_at, expires_at, last_seen_at) SELECT p.id, p.id || '-' || i, 1, 9999999999, 1 FROM players p, n`,
+    );
+    // A year of finished months with everyone in them, and the running one.
+    await run(
+      `${upTo(12)} INSERT INTO games (id, starts_at, ends_at, submission_closes_at, rules_json, rules_hash, engine_version, fleet_seed, fleet_commitment, created_at, created_by, finalised_at)
+         SELECT '2025-' || substr('0' || i, -2), i, i + 1, i + 2, g.rules_json, 'h', '1', 's', 'c', 1, 'system', 2 FROM n, games g WHERE g.id = '2026-11'`,
+    );
+    await run(
+      'INSERT INTO game_results (game_id, player_id, eligible_qsos, score, final_rank, recalculated_at) SELECT g.id, p.id, 100, 5, 1, 1 FROM games g, players p',
+    );
+    // Every member has 20 uploads, each with its audit entry; the member looked at has 1,000 contacts.
+    await run(
+      `${upTo(20)} INSERT INTO imports (id, player_id, client_token, mode, batch_count, created_at, updated_at) SELECT p.id || '-' || i, p.id, i, 'merge', 1, i, i FROM players p, n`,
+    );
+    await run(
+      `${upTo(20)} INSERT INTO audit_log (at, actor, action, subject, details_json) SELECT ${NOV_15} - i, 'player:' || p.id, 'import.completed', p.callsign, '{}' FROM players p, n`,
+    );
+    await run(
+      `${upTo(60)} INSERT INTO audit_log (at, actor, action, subject, details_json) SELECT ${NOV_15} - i, 'organiser', 'player.suspended', 'M0X200', '{"playerId":1100,"note":"x"}' FROM n`,
+    );
+    await run(
+      `${upTo(1000)} INSERT INTO qsos (player_id, game_id, fingerprint, station_callsign, station_source, worked_callsign, qso_at, band, mode, locator, first_import_id, last_import_id, created_at)
+         SELECT 1100, '2026-11', 'f' || i, 'M0X200', 'assumed', 'DL1ABC', i, '20m', 'FT8', 'JO31', 'x', 'x', 1 FROM n`,
+    );
+    const measured: Record<string, { queries: number; rows: number }> = {};
+    for (const path of ['/dashboard', '/accounts', '/accounts?q=X2', '/accounts?label=no-key', '/accounts/1100', '/organisers']) {
+      const { cost, counted } = counting(env.DB);
+      const request = new Request(`${ORIGIN}/api/v1/organiser${path}`, { headers: { Cookie: me.client.cookie!, 'X-WM-Test-Now': String(NOV_15) } });
+      const ctx = createExecutionContext();
+      const res = await handleApi(request, { ...env, DB: counted }, ctx);
+      await waitOnExecutionContext(ctx);
+      expect(res.status, path).toBe(200);
+      expect(cost.rows, path).toBeGreaterThan(0);
+      measured[path] = cost;
+    }
+    console.info('organiser page cost', JSON.stringify(measured));
+    for (const [path, cost] of Object.entries(measured)) {
+      expect(cost.queries, path).toBeLessThanOrEqual(20);
+      expect(cost.rows, path).toBeLessThanOrEqual(7_000);
+    }
+  }, 60_000);
 });

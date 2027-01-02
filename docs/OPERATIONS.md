@@ -53,7 +53,9 @@ they refuse unless `--confirm` is given.
 ### 1.4 Audit trail
 
 Every command that changes data writes an `audit_log` row with actor `organiser` (the Worker
-writes `system` and `player:<id>` rows). Audit entries never contain access keys, recovery codes,
+writes `system` and `player:<id>` rows, and `organiser:<id>` for organisers on the website, §3.8).
+Organisers can read the `--note` of every command on the website, so never put a machine's position or
+a private matter in one. Audit entries never contain access keys, recovery codes,
 session tokens or verifiers.
 
 ## 2. Command reference
@@ -67,6 +69,8 @@ session tokens or verifiers.
 | `player unsuspend <CALL>` (alias `reinstate`) | Lifts a suspension |
 | `player delete <CALL>` | Processes a deletion request (C-14, §6). Typed confirmation of the callsign |
 | `player handicap <CALL> fog\|thick\|none` | Gives one player a fog or thick fog handicap, or removes it (§3.4a). Audited |
+| `organiser list` / `add <CALL>` / `remove <CALL>` | Who can use the organiser area on the website (§3.8). Removing the last active one asks for the callsign |
+| `player list --organisers` | Only the players with the organiser role |
 | `alias add <CALL> <ALIAS>` | Lets QSOs logged as `<ALIAS>` count for `<CALL>` |
 | `alias revoke <ALIAS>` / `alias list` | Revoke / list aliases |
 | `allowlist add <CALL>... [--note TEXT]` / `remove <CALL>...` / `list` | Manage who may register in `allowlist` mode |
@@ -236,6 +240,57 @@ the Cloudflare dashboard first, then take a backup.
 
 The Worker's structured logs (Workers Logs in the Cloudflare dashboard, or `npx wrangler tail`)
 show request ids, routes and error codes; they never contain keys, cookies or raw ADIF.
+
+### 3.8 The organiser area on the website
+
+Members with the organiser role can do the daily account work on the website, at `/organiser`
+(spec 020, ADR-0034). Nobody else can see that the area exists.
+
+**Make the first organiser.** The member must be registered and have an access key:
+
+```text
+npm run admin -- --env remote organiser add DL1ABC --note "First organiser"
+npm run admin -- --env remote organiser list
+```
+
+They see an Organiser link in the menu the next time they load the site. They can then add others
+themselves. Only the command line can remove the last active organiser.
+
+| Page | What it is for |
+|---|---|
+| Dashboard | Deletion requests, accounts with no access key yet, callsigns claimed in the last 14 days, this month in short, and the newest 20 organiser actions |
+| Accounts | Find an account by callsign or alias, or by status or label |
+| One account | Its details and history. Issue a recovery code (§3.5), set a fog handicap (§3.4a), sign out everywhere (§3.7), suspend or restore (§3.3), delete (§5.2) |
+| Organisers | Who has the role, adding and removing organisers, giving up your own role |
+
+Each action does exactly what its command does, needs a reason, and is written to the audit log with
+the organiser's id. `audit list --actor organiser` shows only the command line's entries; for one
+organiser use `--actor organiser:<id>`. The dashboard shows both.
+
+**What stays on the command line:** everything about months and fleets, club settings, registration
+mode and allowlist, aliases, loading logs, removing contacts, retention, backup and restore, and the
+full audit log. The website never shows an organiser the hidden fleet, results hidden by fog, members'
+contacts or results of unfinished months, because organisers play too.
+
+**Who should have the role.** Only people you would trust with every member's account. An organiser can
+issue a recovery code for another player and use it to see that player's board. The member is signed out
+and every organiser can see it was done, but the site cannot prevent it. Two or three organisers are
+enough for most clubs, and with two the club never depends on one person.
+
+**If an organiser's key is lost or stolen**, from the command line, in this order:
+
+```text
+npm run admin -- --env remote organiser remove DL1ABC --note "key stolen"
+npm run admin -- --env remote recovery issue DL1ABC --note "key stolen"
+npm run admin -- --env remote audit list --actor organiser:<id> --limit 100
+```
+
+Removing the role closes the area at once. The code signs them out everywhere, but the old key works
+until the code is used, so do this while they are at hand to use it. If they are not, run
+`player suspend` instead of issuing the code, and `player unsuspend` and the code when they are.
+Check what was done in their name, and remove any organiser they did not add. Then give
+the role back. Another organiser can do the same on the website: remove the role first, then issue the
+code.
 
 ## 4. Running a competition
 

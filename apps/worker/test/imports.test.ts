@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_RULES } from '@war-machines/game-engine';
 import { expandModeChoice, isModeAllowed, modeGroupMembers, normalizeMode, type QsoInput } from '@war-machines/shared';
 import { clearSettingsCache } from '../src/services/settings.js';
-import { Client, NOV_15, emptyCells, importBody, qso, register, secretFleet, squareOf } from './helpers.js';
+import { Client, NOV_15, emptyCells, importBody, qso, register, secretFleet, squareOf, makeOrganiser } from './helpers.js';
 
 async function setup(callsign = 'M0IMP') {
   const { client } = await register(callsign);
@@ -254,6 +254,16 @@ describe('import batches', () => {
     expect(del.status).toBe(200);
     const row = await env.DB.prepare("SELECT deletion_requested_at FROM players WHERE callsign = 'M0GDPR'").first<{ deletion_requested_at: number }>();
     expect(row!.deletion_requested_at).toBe(NOV_15);
+  });
+
+  it('exports the organiser role to organisers only, without naming who gave it (spec 020)', async () => {
+    const { client } = await setup('M0GDP');
+    const exported = async () => (await client.json(await client.get('/me/export'))).player;
+    expect(await exported()).not.toHaveProperty('organiser');
+    const id = await makeOrganiser('M0GDP');
+    expect((await exported()).organiser).toEqual({ grantedAt: '2026-11-15T12:00:00Z', grantedBy: 'command line' });
+    await env.DB.prepare("UPDATE organisers SET granted_by = 'organiser:77' WHERE player_id = ?1").bind(id).run();
+    expect((await exported()).organiser.grantedBy).toBe('another organiser');
   });
 
   it('rebuilds a player result deterministically on request', async () => {

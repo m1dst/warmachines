@@ -40,6 +40,7 @@ the old ADR's status line to `Superseded by ADR-MMMM` (the only permitted edit t
 | [0031](0031-audit-retention.md) | Audit entries deleted after 180 days, except a month's rule changes | Accepted |
 | [0032](0032-claim-loaded-players.md) | Registering claims a player the organiser loaded | Accepted |
 | [0033](0033-noncommercial-licence.md) | Non-commercial licence (PolyForm Noncommercial 1.0.0) | Accepted |
+| [0034](0034-organiser-area.md) | An organiser area on the website | Accepted |
 
 Template for new ADRs: copy any ADR, keep the headings
 (Status, Date, Features, Context, Decision, Alternatives, Consequences).

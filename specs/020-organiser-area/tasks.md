@@ -221,15 +221,15 @@ description: "Task list for 020 organiser area (stage 1)"
 
 **Purpose**: what must be true before anyone is granted the role on a live site.
 
-- [ ] T056 [P] Add the role to the member's export in `apps/worker/src/routes/me.ts` (`grantedAt`, and `grantedBy` as "command line" or "another organiser"), for organisers only, with tests in `apps/worker/test/imports.test.ts` (FR-2026)
-- [ ] T057 [P] Update "Who can see it" in `apps/web/src/pages/Privacy.tsx` per contracts/ui.md and extend `Privacy.test.tsx` (FR-2027)
-- [ ] T058 [P] Styles in `apps/web/src/styles.css` for labels and the dangerous actions group, with their colour pairs added to `apps/web/src/contrast.test.ts` (FR-2028)
-- [ ] T059 [P] Extend `tests/e2e/a11y-smoke.spec.ts` with the four organiser pages and an open action form: axe, keyboard only, and no sideways page scrolling at 360 px (FR-2028)
-- [ ] T060 [P] Write the cost test in `apps/worker/test/organiser-accounts.test.ts`, block "cost": 250 accounts with typical history; at most 20 queries and 7,000 rows read (`meta.rows_read`) per organiser page. Record the results in `docs/FREE_TIER_BUDGET.md` (SC-2008)
-- [ ] T061 [P] Write `docs/decisions/0034-organiser-area.md`, including the recovery code risk in research R8; add it to `docs/decisions/README.md`; mark the "no admin endpoints" part of `docs/decisions/0004-authentication-and-recovery.md` as superseded; point FR-702 in `specs/007-organiser-operations-and-data-recovery/spec.md` to spec 020 (FR-2031)
-- [ ] T062 [P] Update `docs/OPERATIONS.md` (FR-2030): making the first organiser, what each page does, what stays on the command line, a lost or stolen organiser key (remove the role, revoke sessions, issue a code), who should get the role, and that notes are visible to organisers, so never put a machine's position in one
-- [ ] T063 [P] Update `docs/ARCHITECTURE.md` (the "no admin web UI" line, routes, table, shared rules) and the change log in `specs/006-leaderboards-history-and-game-lifecycle/contracts/api-v1.md`
-- [ ] T064 Add section 020 to `docs/TRACEABILITY.md` with a row for FR-2001 to FR-2031 and SC-2001 to SC-2009, and update the FR-702 row. Record SC-2001 and SC-2002 as timed by hand. `npm run traceability` passes
+- [X] T056 [P] Add the role to the member's export in `apps/worker/src/routes/me.ts` (`grantedAt`, and `grantedBy` as "command line" or "another organiser"), for organisers only, with tests in `apps/worker/test/imports.test.ts` (FR-2026)
+- [X] T057 [P] Update "Who can see it" in `apps/web/src/pages/Privacy.tsx` per contracts/ui.md and extend `Privacy.test.tsx` (FR-2027)
+- [X] T058 [P] Styles in `apps/web/src/styles.css` for labels and the dangerous actions group, with their colour pairs added to `apps/web/src/contrast.test.ts` (FR-2028)
+- [X] T059 [P] Extend `tests/e2e/a11y-smoke.spec.ts` with the four organiser pages and an open action form: axe, keyboard only, and no sideways page scrolling at 360 px (FR-2028)
+- [X] T060 [P] Write the cost test in `apps/worker/test/organiser-accounts.test.ts`, block "cost": 250 accounts with typical history; at most 20 queries and 7,000 rows read (`meta.rows_read`) per organiser page. Record the results in `docs/FREE_TIER_BUDGET.md` (SC-2008)
+- [X] T061 [P] Write `docs/decisions/0034-organiser-area.md`, including the recovery code risk in research R8; add it to `docs/decisions/README.md`; mark the "no admin endpoints" part of `docs/decisions/0004-authentication-and-recovery.md` as superseded; point FR-702 in `specs/007-organiser-operations-and-data-recovery/spec.md` to spec 020 (FR-2031)
+- [X] T062 [P] Update `docs/OPERATIONS.md` (FR-2030): making the first organiser, what each page does, what stays on the command line, a lost or stolen organiser key (remove the role, revoke sessions, issue a code), who should get the role, and that notes are visible to organisers, so never put a machine's position in one
+- [X] T063 [P] Update `docs/ARCHITECTURE.md` (the "no admin web UI" line, routes, table, shared rules) and the change log in `specs/006-leaderboards-history-and-game-lifecycle/contracts/api-v1.md`
+- [X] T064 Add section 020 to `docs/TRACEABILITY.md` with a row for FR-2001 to FR-2031 and SC-2001 to SC-2009, and update the FR-702 row. Record SC-2001 and SC-2002 as timed by hand. `npm run traceability` passes
 - [ ] T065 Run everything in `package.json` that CI runs, in parallel where independent: the vitest projects, the full Playwright suite, typecheck, lint, `format:check`, `migrations:check`, `check:portability`, `check:no-duplicates`, `check:rollback-note` and the audit gate. Search all changed files for the em dash and find none (FR-2029)
 - [ ] T066 Go through the ten steps in `specs/020-organiser-area/quickstart.md` by hand on `npm run dev`, timing SC-2001 and SC-2002 on a phone-sized screen, and set the status in `specs/020-organiser-area/spec.md` to Implemented
 
