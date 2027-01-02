@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { ImportStatus, KeyIssuedResponse, Medal, MyCertificatesResponse } from '@war-machines/shared';
 import { ordinal } from '@war-machines/shared';
 import { errorText, get, post } from '../lib/api.js';
@@ -57,12 +57,70 @@ function MyCertificates({ list }: { list: MyCertificatesResponse['certificates']
   );
 }
 
+/** Changing the access key needs the current one (spec 004 FR-417), so an open browser alone is not enough. */
+function ChangeKeyForm({ callsign, onIssued, onCancel }: { callsign: string; onIssued: (issued: KeyIssuedResponse) => void; onCancel: () => void }) {
+  const [key, setKey] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => input.current?.focus(), []);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      onIssued(await post<KeyIssuedResponse>('/auth/rotate-key', { currentAccessKey: key }));
+    } catch (err) {
+      setError(errorText(err));
+      setBusy(false);
+    }
+  };
+  return (
+    <form id="change-key" className="form" aria-label="Issue a new access key" onSubmit={(e) => void submit(e)}>
+      {/* Tells password managers whose key this is. */}
+      <input type="text" name="username" autoComplete="username" value={callsign} readOnly hidden />
+      <label htmlFor="ck-key">Current access key</label>
+      <input
+        ref={input}
+        id="ck-key"
+        type="password"
+        autoComplete="current-password"
+        spellCheck={false}
+        value={key}
+        onChange={(e) => setKey(e.target.value)}
+        aria-describedby="ck-help"
+        required
+        placeholder="WM-XXXX-XXXX-…"
+        maxLength={64}
+      />
+      <p id="ck-help" className="small muted">
+        Lost it? Ask your club organiser for a one-time recovery code instead.
+      </p>
+      {error ? (
+        <p className="notice notice--error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      <div className="row">
+        <button type="submit" className="btn btn--primary" disabled={busy}>
+          {busy ? 'Checking…' : 'Replace my key'}
+        </button>
+        <button type="button" className="btn" onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
 export function Profile() {
   const { principal, setPrincipal } = useApp();
   const { navigate } = useRouter();
   const [imports, setImports] = useState<ImportStatus[] | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [changingKey, setChangingKey] = useState(false);
+  const changeKeyButton = useRef<HTMLButtonElement>(null);
   const [rotated, setRotated] = useState<KeyIssuedResponse | null>(null);
   const [certificates, setCertificates] = useState<MyCertificatesResponse['certificates'] | 'error' | null>(null);
 
@@ -99,6 +157,12 @@ export function Profile() {
   };
 
   const [keyRemembered, setKeyRemembered] = useState(() => isRemembered());
+
+  const closeChangeKey = () => {
+    // Focus first, so it is not lost with the form, and the key dialog hands it back here.
+    changeKeyButton.current?.focus();
+    setChangingKey(false);
+  };
 
   const logout = (all: boolean) =>
     act(async () => {
@@ -194,13 +258,20 @@ export function Profile() {
       <h2 className="h3">
         Security
         <InfoTip label="the security options" floating>
-          Issue a new access key if yours may have been seen by someone else: the old key stops working at once and your other devices are signed out. Sign out
-          ends this browser&apos;s session and forgets a remembered key here; Sign out on all devices ends every session, everywhere. Your access key itself
-          stays valid.
+          Issue a new access key if yours may have been seen by someone else. You need your current key to do it; the old key stops working at once and your
+          other devices are signed out. Sign out ends this browser&apos;s session and forgets a remembered key here; Sign out on all devices ends every session,
+          everywhere. Your access key itself stays valid.
         </InfoTip>
       </h2>
       <div className="row">
-        <button type="button" className="btn" onClick={() => void act(async () => setRotated(await post<KeyIssuedResponse>('/auth/rotate-key', {})))}>
+        <button
+          ref={changeKeyButton}
+          type="button"
+          className="btn"
+          aria-expanded={changingKey}
+          aria-controls={changingKey ? 'change-key' : undefined}
+          onClick={() => setChangingKey((open) => !open)}
+        >
           Issue a new access key
         </button>
         <button type="button" className="btn" onClick={() => void logout(false)}>
@@ -210,6 +281,16 @@ export function Profile() {
           Sign out on all devices
         </button>
       </div>
+      {changingKey ? (
+        <ChangeKeyForm
+          callsign={principal.callsign}
+          onCancel={closeChangeKey}
+          onIssued={(issued) => {
+            closeChangeKey();
+            setRotated(issued);
+          }}
+        />
+      ) : null}
       <p className="small muted">A new key immediately replaces the old one and signs out your other devices.</p>
       {keyRemembered ? (
         <p className="notice">

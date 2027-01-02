@@ -334,7 +334,8 @@ Errors: `{ "error": { "code": "UPPER_SNAKE", "message": "...", "details"?: {} },
 | GET | `/games/:id/players/:callsign` | a ranked player's board (squares hit and missed, no contact details); completed + revealed games only, same visibility as the leaderboard |
 | GET | `/games/:id/certificates/:callsign` | a ranked player's certificate; finalised games only, same visibility as the leaderboard |
 | POST | `/auth/register`, `/auth/login`, `/auth/recover` | public, rate-limited |
-| POST | `/auth/logout` (`{all?: boolean}`), `/auth/rotate-key` | session |
+| POST | `/auth/logout` (`{all?: boolean}`) | session |
+| POST | `/auth/rotate-key` (`{currentAccessKey}`) | session and the current key, rate-limited |
 | GET | `/auth/me` | optional session |
 | POST/GET | `/imports`, `/imports/:id`, `/me/imports` | session |
 | GET | `/me/games/:id`, `/me/qsos`, `/me/certificates` | session |

@@ -9,6 +9,8 @@ export const LIMITS = {
   loginFailPerCallsign: { name: 'login-fail-call', max: 10, windowSeconds: 900 },
   loginFailPerIp: { name: 'login-fail-ip', max: 30, windowSeconds: 900 },
   recoverPerIp: { name: 'recover-ip', max: 10, windowSeconds: 3600 },
+  /** Every attempt to change the key, right or wrong (FR-424). */
+  rotatePerPlayer: { name: 'rotate-player', max: 5, windowSeconds: 3600 },
   importPerPlayer: { name: 'import-player', max: 300, windowSeconds: 3600 },
   /** Rebuild recomputes (and in shared-hits and team months rewrites) the whole month: kept rare. */
   rebuildPerPlayer: { name: 'rebuild-player', max: 10, windowSeconds: 3600 },
