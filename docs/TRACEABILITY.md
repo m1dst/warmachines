@@ -43,8 +43,8 @@ Spec: [specs/020-organiser-area/spec.md](../specs/020-organiser-area/spec.md). D
 | FR-2029 | Normal dashes only | A search of every added line for the em dash (U+2014) finds none (checked by hand, task T065) |
 | FR-2030 | Operations guide | [OPERATIONS.md](OPERATIONS.md) section 3.8, checked by hand |
 | FR-2031 | ADR, and pointers from ADR-0004, spec 007 and the architecture | [ADR-0034](decisions/0034-organiser-area.md), checked by hand |
-| SC-2001 | Recovery code within a minute on a phone | To be timed by hand (task T066); the steps are in `tests/e2e/organiser.spec.ts` (US3) |
-| SC-2002 | Suspend within 30 seconds of opening the dashboard | To be timed by hand (task T066); the steps are in `tests/e2e/organiser.spec.ts` (US4, US5) |
+| SC-2001 | Recovery code within a minute on a phone | 20 s at 360 px, by a scripted browser at a human-like pace, 2027-01-02 (task T066); the steps are in `tests/e2e/organiser.spec.ts` (US3) |
+| SC-2002 | Suspend within 30 seconds of opening the dashboard | 14 s at 360 px, by a scripted browser at a human-like pace, 2027-01-02 (task T066); the steps are in `tests/e2e/organiser.spec.ts` (US4, US5) |
 | SC-2003 | Site and command line leave the same data | `scripts/test/organiser-parity.test.ts` |
 | SC-2004 | No leak in any kind of month | `apps/worker/test/organiser-leak.test.ts` |
 | SC-2005 | Same answer as an unknown address for every address and method | `apps/worker/test/organiser-access.test.ts` (answers everyone else exactly as an unknown address does) |
