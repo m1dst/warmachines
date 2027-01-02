@@ -2486,6 +2486,27 @@ details summary {
     font-size: 0.7rem;
   }
 }
+/* Beside the full navigation the name and logo keep their size, and the links wrap instead. */
+@media (min-width: 721px) {
+  .brandbar {
+    flex-shrink: 0;
+  }
+}
+/* Phones: the name takes two lines, so that the whole club logo fits beside the Menu button. */
+@media (max-width: 480px) {
+  .brandbar:has(.brand__plate) .brand__text {
+    width: min-content;
+  }
+  .brandbar:has(.brand__plate) .brand__name {
+    white-space: normal;
+  }
+  .brand__plate {
+    min-width: 0;
+  }
+  .brand__plate img {
+    max-width: min(110px, 100%);
+  }
+}
 
 /* Certificates (spec 016): the certificate is one SVG that scales to the column, never wider than
    the screen, with every fact repeated below it as text. */

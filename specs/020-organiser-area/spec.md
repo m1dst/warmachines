@@ -4,7 +4,7 @@
 
 **Created**: 2027-01-01
 
-**Status**: Built, not released. Waiting for the walk-through and timings in task T066
+**Status**: Implemented
 
 **Input**: Product owner: "What admin features could we add to the website similar to Worked All?" Offered an organiser role, a dashboard, accounts and recovery codes as a first stage, with the hidden fleet and high-impact jobs kept on the command line, the owner said yes to writing this spec (2027-01-01).
 

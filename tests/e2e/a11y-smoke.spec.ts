@@ -55,6 +55,17 @@ test.describe('smoke and accessibility', () => {
     await joinOnly(page, me);
     adminTool('organiser', 'add', me);
     await page.setViewportSize({ width: 360, height: 740 });
+    // This site has no club logo of its own: answer as one that has.
+    await page.route('**/api/v1/club/logo*', (r) =>
+      r.fulfill({
+        contentType: 'image/svg+xml',
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="100"><rect width="320" height="100"/></svg>',
+      }),
+    );
+    await page.route('**/api/v1/config', async (r) => {
+      const res = await r.fetch();
+      await r.fulfill({ response: res, json: { ...(await res.json()), clubLogoUrl: '/api/v1/club/logo?v=1' } });
+    });
     const check = async (what: string) => {
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       expect(overflow, what).toBeLessThanOrEqual(1);
@@ -71,6 +82,16 @@ test.describe('smoke and accessibility', () => {
       await expect(page.getByRole('heading', { name: loaded })).toBeVisible();
       await expect(page.getByText('Loading…')).toHaveCount(0);
       await check(path);
+      // The Menu button covers no part of the club logo.
+      const logo = (await page.locator('.brand__plate').boundingBox())!;
+      const menu = (await page.getByRole('button', { name: 'Menu' }).boundingBox())!;
+      expect(logo.x + logo.width, 'club logo').toBeLessThanOrEqual(menu.x);
+      // What can be changed is on the screen without scrolling the table sideways.
+      if (path === '/organiser/organisers')
+        for (const button of await page.getByRole('button', { name: /^(Remove|Give up)/ }).all()) {
+          const box = (await button.boundingBox())!;
+          expect(box.x + box.width, 'organiser button').toBeLessThanOrEqual(360);
+        }
     }
 
     // From the list to a finished change without a mouse.

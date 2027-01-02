@@ -51,10 +51,10 @@ export function Organisers() {
               <thead>
                 <tr>
                   <th scope="col">Callsign</th>
+                  <th scope="col">Change</th>
                   <th scope="col">Status</th>
                   <th scope="col">Since</th>
                   <th scope="col">Added by</th>
-                  <th scope="col">Change</th>
                 </tr>
               </thead>
               <tbody>
@@ -64,12 +64,9 @@ export function Organisers() {
                       {o.callsign}
                       {o.isSelf ? ' (you)' : ''}
                     </th>
-                    <td>{o.status === 'active' ? 'Active' : 'Suspended - cannot use the area'}</td>
-                    <td>{utc(o.grantedAt, false)}</td>
-                    <td>{o.grantedBy}</td>
                     <td>
                       {o.isSelf && !data.canStepDown ? (
-                        <span className="small">You are the only active organiser. Add another before giving up your role, or use the command line.</span>
+                        <span className="small">See below</span>
                       ) : (
                         <button
                           type="button"
@@ -84,11 +81,17 @@ export function Organisers() {
                         </button>
                       )}
                     </td>
+                    <td>{o.status === 'active' ? 'Active' : 'Suspended - cannot use the area'}</td>
+                    <td>{utc(o.grantedAt, false)}</td>
+                    <td>{o.grantedBy}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+          {data.canStepDown ? null : (
+            <p className="small">You are the only active organiser. Add another before giving up your role, or use the command line.</p>
+          )}
           {removing ? (
             <ActionForm
               key={removing.id}
