@@ -3,9 +3,17 @@
  * live here; the rules are in `accounts/`. These handlers never read the fleet, a seed, shots or a
  * member's contacts, and read results of finalised months only (research R8).
  */
-import { normalizeCallsign, type OrganiserList, type OrganiserRefusal } from '@war-machines/shared';
+import {
+  normalizeCallsign,
+  type AccountStatus,
+  type OrganiserAccount,
+  type OrganiserAccountList,
+  type OrganiserList,
+  type OrganiserRefusal,
+} from '@war-machines/shared';
 import type { ChangeOptions, Refused } from '../accounts/actions.js';
 import { grantOrganiser, isActiveOrganiser, listOrganisers, removeOrganiser } from '../accounts/organisers.js';
+import { ACCOUNT_LABELS, PAGE_SIZE, getAccount, listAccounts, type AccountLabel } from '../accounts/queries.js';
 import { auth } from '../auth/auth.js';
 import { requireOwnKey } from '../auth/current-key.js';
 import { LIMITS, assertSameOrigin, consumeLimit } from '../auth/guards.js';
@@ -112,9 +120,43 @@ async function dropOrganiser(c: RequestContext): Promise<Response> {
   return json(id === me.playerId ? { organisers: null } : await organiserList(c.env.DB, me));
 }
 
+const STATUSES: readonly AccountStatus[] = ['active', 'suspended', 'deleted'];
+
+/** One of a fixed list from the query string, or undefined when absent or empty. */
+function choice<T extends string>(c: RequestContext, name: string, allowed: readonly T[]): T | undefined {
+  const v = c.url.searchParams.get(name) || undefined;
+  if (v !== undefined && !allowed.includes(v as T)) throw new ApiError('VALIDATION_FAILED', `${name} must be one of: ${allowed.join(', ')}`, { field: name });
+  return v as T | undefined;
+}
+
+async function accounts(c: RequestContext): Promise<Response> {
+  await requireOrganiser(c);
+  const q = (c.url.searchParams.get('q') ?? '').trim().toUpperCase();
+  if (!/^[A-Z0-9/]{0,12}$/.test(q)) throw new ApiError('VALIDATION_FAILED', 'Search for up to 12 letters, digits and /.', { field: 'q' });
+  const pageText = c.url.searchParams.get('page') || '1';
+  if (!/^[1-9]\d{0,4}$/.test(pageText)) throw new ApiError('VALIDATION_FAILED', 'page must be a whole number from 1', { field: 'page' });
+  const page = Number(pageText);
+  const filter = { q, status: choice(c, 'status', STATUSES), label: choice<AccountLabel>(c, 'label', ACCOUNT_LABELS), page };
+  const body: OrganiserAccountList = { page, pageSize: PAGE_SIZE, ...(await listAccounts(c.env.DB, filter)) };
+  return json(body);
+}
+
+async function readAccount(c: RequestContext, me: Organiser, id: number): Promise<OrganiserAccount> {
+  const found = await getAccount(c.env.DB, id, me.playerId, c.now);
+  if (!found) throw new ApiError('NOT_FOUND', 'No such account');
+  return found;
+}
+
+async function account(c: RequestContext): Promise<Response> {
+  const me = await requireOrganiser(c);
+  return json(await readAccount(c, me, accountId(c)));
+}
+
 export function registerOrganiserRoutes(router: Router): void {
   const get = (path: string, handler: Handler) => router.get(`/organiser${path}`, handler);
   const post = (path: string, handler: Handler) => router.post(`/organiser${path}`, handler);
+  get('/accounts', accounts);
+  get('/accounts/:id', account);
   get('/organisers', organisers);
   post('/organisers', addOrganiser);
   post('/organisers/:id/remove', dropOrganiser);

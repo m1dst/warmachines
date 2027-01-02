@@ -1,5 +1,9 @@
 /** Small pieces the organiser pages share (spec 020). */
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { gameDisplayName } from '@war-machines/shared';
+
+/** "January 2027", or "January 2027 (game 2)" for a replacement. */
+export const monthLabel = (gameId: string) => gameDisplayName(gameId);
 
 /** What was just done, announced and focused, because the button that did it may be gone. */
 export function useDone(): { message: string | null; box: RefObject<HTMLParagraphElement | null>; say: (text: string) => void } {

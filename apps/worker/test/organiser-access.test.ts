@@ -37,7 +37,13 @@ const reasonOf = async (res: Response) => {
 
 describe('the organiser area exists only for active organisers (FR-2005, SC-2005)', () => {
   it('offers only the addresses in the contract, so no command-line job has one (FR-2023)', () => {
-    const contract = ['GET /organiser/organisers', 'POST /organiser/organisers', 'POST /organiser/organisers/:id/remove'];
+    const contract = [
+      'GET /organiser/accounts',
+      'GET /organiser/accounts/:id',
+      'GET /organiser/organisers',
+      'POST /organiser/organisers',
+      'POST /organiser/organisers/:id/remove',
+    ];
     expect([...ROUTES].sort()).toEqual([...contract].sort());
   });
 

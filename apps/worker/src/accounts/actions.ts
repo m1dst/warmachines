@@ -291,8 +291,8 @@ export async function storedCounts(db: D1Database, playerId: number): Promise<St
     .prepare(
       `SELECT (SELECT COUNT(*) FROM qsos WHERE player_id = ?1) AS qsos,
               (SELECT COUNT(*) FROM imports WHERE player_id = ?1) AS imports,
-              (SELECT COUNT(*) FROM game_results r JOIN games g ON g.id = r.game_id WHERE r.player_id = ?1 AND g.finalised_at IS NOT NULL) AS finalised,
-              (SELECT COUNT(*) FROM game_results r JOIN games g ON g.id = r.game_id WHERE r.player_id = ?1 AND g.finalised_at IS NULL) AS open`,
+              (SELECT COUNT(*) FROM games g CROSS JOIN game_results r ON r.game_id = g.id AND r.player_id = ?1 WHERE g.finalised_at IS NOT NULL) AS finalised,
+              (SELECT COUNT(*) FROM games g CROSS JOIN game_results r ON r.game_id = g.id AND r.player_id = ?1 WHERE g.finalised_at IS NULL) AS open`,
     )
     .bind(playerId)
     .first<StoredCounts>();

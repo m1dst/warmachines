@@ -1,6 +1,6 @@
 /** A stand-in for the API in the organiser pages' tests: answers by method and path, and records what was asked. */
 import { vi } from 'vitest';
-import type { Principal } from '@war-machines/shared';
+import type { OrganiserAccount, Principal } from '@war-machines/shared';
 
 export interface Asked {
   method: string;
@@ -26,6 +26,55 @@ export const player = (callsign: string, extra: Partial<Principal> = {}): Princi
   sessionExpiresAt: '2027-02-01T00:00:00Z',
   ...extra,
 });
+
+/** M0MEM, an ordinary member an organiser may do everything to. */
+export const account = (extra: Partial<OrganiserAccount> = {}): OrganiserAccount => ({
+  id: 7,
+  callsign: 'M0MEM',
+  status: 'active',
+  createdAt: '2026-11-01T10:00:00Z',
+  lastSeenAt: '2027-01-01T09:30:00Z',
+  contactsCounted: 38,
+  organiser: false,
+  noKey: false,
+  deletionRequestedAt: null,
+  handicap: null,
+  isSelf: false,
+  aliases: ['GB0MEM'],
+  accessKeySince: '2026-11-01T10:00:00Z',
+  recoveryCodeExpiresAt: null,
+  signedInDevices: 2,
+  handicapSetAt: null,
+  stored: { contacts: 40, uploads: 1, finalStandings: 1, unfinishedResults: 1 },
+  uploads: [{ at: '2026-12-01T10:00:00Z', received: 41, accepted: 40, duplicate: 1, rejected: 0 }],
+  results: [{ gameId: '2026-11', rank: 3, operators: 11, score: 14 }],
+  history: [
+    { at: '2026-12-20T10:00:00Z', by: 'M0TWO', action: 'sessions.revoked', account: { id: 7, callsign: 'M0MEM' }, gameId: null, reason: 'shared computer' },
+  ],
+  allowed: {
+    suspend: true,
+    restore: false,
+    signOut: true,
+    handicap: true,
+    recoveryCode: true,
+    delete: true,
+    makeOrganiser: true,
+    removeOrganiser: false,
+  },
+  handicapRemovalReveals: false,
+  ...extra,
+});
+/** What an organiser may do to an account that is theirs, deleted or an organiser's. */
+export const NOTHING_ALLOWED: OrganiserAccount['allowed'] = {
+  suspend: false,
+  restore: false,
+  signOut: false,
+  handicap: false,
+  recoveryCode: false,
+  delete: false,
+  makeOrganiser: false,
+  removeOrganiser: false,
+};
 
 export function serve(answers: Record<string, Answer>): { asked: Asked[]; answers: Record<string, Answer> } {
   const state = {

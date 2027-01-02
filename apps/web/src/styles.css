@@ -1626,6 +1626,15 @@ progress {
   border-radius: var(--radius);
   padding: 12px 16px;
 }
+/* Filters side by side where there is room. */
+.filters {
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+}
+.filters > div {
+  display: grid;
+  gap: 6px;
+}
 /* Tables that are not a ranking: the first row is not a leader. */
 .table--plain tbody tr:first-child td,
 .table--plain tbody tr:first-child th {
