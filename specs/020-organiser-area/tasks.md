@@ -230,7 +230,7 @@ description: "Task list for 020 organiser area (stage 1)"
 - [X] T062 [P] Update `docs/OPERATIONS.md` (FR-2030): making the first organiser, what each page does, what stays on the command line, a lost or stolen organiser key (remove the role, revoke sessions, issue a code), who should get the role, and that notes are visible to organisers, so never put a machine's position in one
 - [X] T063 [P] Update `docs/ARCHITECTURE.md` (the "no admin web UI" line, routes, table, shared rules) and the change log in `specs/006-leaderboards-history-and-game-lifecycle/contracts/api-v1.md`
 - [X] T064 Add section 020 to `docs/TRACEABILITY.md` with a row for FR-2001 to FR-2031 and SC-2001 to SC-2009, and update the FR-702 row. Record SC-2001 and SC-2002 as timed by hand. `npm run traceability` passes
-- [ ] T065 Run everything in `package.json` that CI runs, in parallel where independent: the vitest projects, the full Playwright suite, typecheck, lint, `format:check`, `migrations:check`, `check:portability`, `check:no-duplicates`, `check:rollback-note` and the audit gate. Search all changed files for the em dash and find none (FR-2029)
+- [X] T065 Run everything in `package.json` that CI runs, in parallel where independent: the vitest projects, the full Playwright suite, typecheck, lint, `format:check`, `migrations:check`, `check:portability`, `check:no-duplicates`, `check:rollback-note` and the audit gate. Search all changed files for the em dash and find none (FR-2029)
 - [ ] T066 Go through the ten steps in `specs/020-organiser-area/quickstart.md` by hand on `npm run dev`, timing SC-2001 and SC-2002 on a phone-sized screen, and set the status in `specs/020-organiser-area/spec.md` to Implemented
 
 ---
