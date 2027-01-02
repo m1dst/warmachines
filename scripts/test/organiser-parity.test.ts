@@ -10,6 +10,7 @@ import {
   deleteAccount,
   issueRecoveryCode,
   restoreAccount,
+  setFogHandicap,
   signOutEverywhere,
   suspendAccount,
   type ChangeOptions,
@@ -150,6 +151,15 @@ describe('the site does what the command line does', () => {
     expect(JSON.parse(entry(r.site).details_json)).toEqual({ ...JSON.parse(entry(r.cli).details_json), note: 'a reason' });
     expect({ ...r.site, audit_log: null }).toEqual({ ...r.cli, audit_log: null });
     expect(Object.keys(r.site).sort()).toEqual(['audit_log', 'game_results', 'players']); // everything else is gone
+  }, 60_000);
+
+  it('setting, changing and removing a fog handicap', async () => {
+    const command = (value: string) => (call: string) => ['player', 'handicap', call, value];
+    const steps = (['thick', 'fog', null] as const).map((v) => (d: D1Database, id: number, o: ChangeOptions) => setFogHandicap(d, id, v, o));
+    for (const n of [1, 2, 3]) {
+      const r = await same((call) => ['thick', 'fog', 'none'].slice(0, n).map((v) => command(v)(call)), steps.slice(0, n));
+      expect(r.site).toEqual(r.cli);
+    }
   }, 60_000);
 
   it('signing out everywhere', async () => {

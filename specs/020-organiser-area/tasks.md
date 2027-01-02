@@ -206,12 +206,12 @@ description: "Task list for 020 organiser area (stage 1)"
 
 ### Tests for User Story 7
 
-- [ ] T053 [P] [US7] Write failing tests in `apps/worker/test/organiser-accounts.test.ts`, block "handicap": set, change and remove; `unchanged`; invalid values are a 400; `self` refused; allowed on another organiser; `handicapRemovalReveals` true only for a thick handicap hiding results in an open month. Extend `scripts/test/organiser-parity.test.ts` with the same three changes
+- [X] T053 [P] [US7] Write failing tests in `apps/worker/test/organiser-accounts.test.ts`, block "handicap": set, change and remove; `unchanged`; invalid values are a 400; `self` refused; allowed on another organiser; `handicapRemovalReveals` true only for a thick handicap hiding results in an open month. Extend `scripts/test/organiser-parity.test.ts` with the same three changes
 
 ### Implementation for User Story 7
 
-- [ ] T054 [US7] Add `POST /organiser/accounts/:id/handicap` to `apps/worker/src/routes/organiser.ts`. Pass T053
-- [ ] T055 [US7] Add the handicap action to `apps/web/src/pages/organiser/Account.tsx`, with the warning before removal when results will be revealed, and extend `Account.test.tsx`
+- [X] T054 [US7] Add `POST /organiser/accounts/:id/handicap` to `apps/worker/src/routes/organiser.ts`. Pass T053
+- [X] T055 [US7] Add the handicap action to `apps/web/src/pages/organiser/Account.tsx`, with the warning before removal when results will be revealed, and extend `Account.test.tsx`
 
 **Checkpoint**: every story works.
 

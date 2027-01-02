@@ -697,3 +697,56 @@ describe('deletion (US6)', () => {
     expect((await read<OrganiserAccount>(me.client, `/organiser/accounts/${await idOf('M0MEM')}`)).history).toEqual([]);
   });
 });
+
+describe('fog handicap (US7)', () => {
+  const set = (client: Client, id: number, handicap: unknown) => client.post(`/organiser/accounts/${id}/handicap`, { reason: 'won twice', handicap });
+  const account = async (res: Response) => ((await res.json()) as { account: OrganiserAccount }).account;
+
+  it('sets, changes and removes one, and the member plays under it', async () => {
+    const me = await organiser();
+    const { client } = await register('M0MEM');
+    const id = await idOf('M0MEM');
+    const fogged = async () => (await client.json(await client.get('/auth/me'))).principal.fogHandicap as unknown;
+    expect(await account(await set(me.client, id, 'thick'))).toMatchObject({ handicap: 'thick', handicapSetAt: '2026-11-15T12:00:00Z' });
+    expect(await fogged()).toBe('thick');
+    expect(await account(await set(me.client, id, 'fog'))).toMatchObject({ handicap: 'fog' });
+    expect(await refusalOf(await set(me.client, id, 'fog'))).toBe('409 ORGANISER_REFUSED unchanged');
+    expect(await account(await set(me.client, id, null))).toMatchObject({ handicap: null, handicapSetAt: null });
+    expect(await fogged()).toBeNull();
+    expect((await auditLog()).map((a) => [a.action, a.details.from, a.details.to])).toEqual([
+      ['player.handicap_set', null, 'thick'],
+      ['player.handicap_set', 'thick', 'fog'],
+      ['player.handicap_removed', 'fog', undefined],
+    ]);
+  });
+
+  it('refuses other values, yourself and deleted accounts, but not another organiser', async () => {
+    const me = await organiser();
+    await register('M0TWO');
+    const other = await makeOrganiser('M0TWO');
+    const gone = await loadedPlayer('M0GON');
+    await deleteAccount(env.DB, gone, { now: NOV_15, actor: CLI });
+    for (const bad of [undefined, 'none', '', 1, {}]) expect(await refusalOf(await set(me.client, other, bad))).toBe('400 VALIDATION_FAILED');
+    expect(await refusalOf(await set(me.client, me.id, 'fog'))).toBe('409 ORGANISER_REFUSED self');
+    expect(await refusalOf(await set(me.client, gone, 'fog'))).toBe('409 ORGANISER_REFUSED deleted');
+    expect(await account(await set(me.client, other, 'thick'))).toMatchObject({ handicap: 'thick', organiser: true });
+  });
+
+  it('says when removal would show results: only thick fog, in a month that is not final, with results', async () => {
+    const me = await organiser();
+    const { client } = await register('M0MEM');
+    const id = await idOf('M0MEM');
+    const reveals = async () => (await read<OrganiserAccount>(me.client, `/organiser/accounts/${id}`)).handicapRemovalReveals;
+    await set(me.client, id, 'thick');
+    expect(await reveals()).toBe(false); // nothing to show yet
+    await client.post('/imports', importBody([qso({ grid: 'JO31' })]));
+    expect(await reveals()).toBe(true);
+    await set(me.client, id, 'fog');
+    expect(await reveals()).toBe(false);
+    await set(me.client, id, 'thick');
+    await env.DB.prepare("UPDATE games SET rules_json = json_set(rules_json, '$.fog', 'thick') WHERE id = '2026-11'").run();
+    expect(await reveals()).toBe(false); // the whole month is in thick fog anyway
+    await env.DB.prepare("UPDATE games SET rules_json = json_remove(rules_json, '$.fog'), finalised_at = 1").run();
+    expect(await reveals()).toBe(false);
+  });
+});

@@ -1,11 +1,11 @@
 /** What an organiser can do to an account, or why not (spec 020). The server checks every rule again. */
 import { useState } from 'react';
-import type { OrganiserAccount, OrganiserChangeResponse, RecoveryCodeResponse } from '@war-machines/shared';
+import type { FogHandicap, OrganiserAccount, OrganiserChangeResponse, RecoveryCodeResponse } from '@war-machines/shared';
 import { Action, type ActionValues } from './ActionForm.js';
 import { RecoveryCodeDialog, type NewCode } from './RecoveryCodeDialog.js';
 import { useOrganiserApi } from './use-organiser-api.js';
 import { plural, utc } from '../../lib/format.js';
-import { nameOf } from './words.js';
+import { HANDICAP_WORDS, nameOf } from './words.js';
 
 /** Why some or all actions are missing, or null. */
 function whyNot(a: OrganiserAccount): string | null {
@@ -19,12 +19,18 @@ function whyNot(a: OrganiserAccount): string | null {
 export function AccountActions({ a, onChanged }: { a: OrganiserAccount; onChanged: (after: OrganiserAccount, message: string) => void }) {
   const send = useOrganiserApi();
   const [code, setCode] = useState<NewCode | null>(null);
+  const [handicap, setHandicap] = useState<FogHandicap | ''>(a.handicap ?? 'fog');
   const name = nameOf(a);
   const why = whyNot(a);
   const post = <T extends OrganiserChangeResponse>(action: string, values: ActionValues) => send<T>('POST', `/accounts/${a.id}/${action}`, values);
 
   /** Sends a change that needs only what its form asks for, and announces it. */
   const simple = (action: string, message: string) => async (values: ActionValues) => onChanged((await post(action, values)).account, message);
+
+  const changeHandicap = async (values: ActionValues) => {
+    const res = await send<OrganiserChangeResponse>('POST', `/accounts/${a.id}/handicap`, { ...values, handicap: handicap || null });
+    onChanged(res.account, handicap ? `${name} now plays with a ${HANDICAP_WORDS[handicap].toLowerCase()}.` : `${name} has no fog handicap any more.`);
+  };
 
   const issueCode = async (values: ActionValues) => {
     const res = await post<RecoveryCodeResponse>('recovery-code', values);
@@ -44,6 +50,31 @@ export function AccountActions({ a, onChanged }: { a: OrganiserAccount; onChange
               {a.noKey ? 'Nobody else can register the callsign afterwards.' : 'Their present key works until the code is used.'} The code works once, for 72
               hours.
             </p>
+          </Action>
+        ) : null}
+        {a.allowed.handicap ? (
+          <Action
+            label="Change the fog handicap"
+            title={`Change the fog handicap of ${name}`}
+            submitLabel="Save the handicap"
+            onSubmit={changeHandicap}
+            fields={
+              <>
+                <label htmlFor="handicap">Fog handicap</label>
+                <select id="handicap" value={handicap} onChange={(e) => setHandicap(e.target.value as FogHandicap | '')}>
+                  <option value="">None</option>
+                  <option value="fog">Fog - the map is hidden from them</option>
+                  <option value="thick">Thick fog - their results are hidden too</option>
+                </select>
+                {a.handicapRemovalReveals && handicap !== 'thick' ? (
+                  <p className="notice notice--warn" role="status">
+                    This shows {name}&apos;s results for this month to everyone straight away.
+                  </p>
+                ) : null}
+              </>
+            }
+          >
+            <p>Makes the game harder for {name} while everyone else plays as usual. Their score is not changed. It stays until an organiser removes it.</p>
           </Action>
         ) : null}
         {a.allowed.signOut ? (

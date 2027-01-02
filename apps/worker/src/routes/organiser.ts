@@ -19,6 +19,7 @@ import {
   deleteAccount,
   issueRecoveryCode,
   restoreAccount,
+  setFogHandicap,
   signOutEverywhere,
   suspendAccount,
   type ChangeOptions,
@@ -213,6 +214,16 @@ async function recoveryCode(c: RequestContext): Promise<Response> {
   return json(answer);
 }
 
+async function handicap(c: RequestContext): Promise<Response> {
+  const { me, body, change } = await organiserChange(c);
+  const id = accountId(c);
+  const to = body.handicap;
+  if (to !== 'fog' && to !== 'thick' && to !== null) throw new ApiError('VALIDATION_FAILED', 'handicap must be fog, thick or null', { field: 'handicap' });
+  made(await setFogHandicap(c.env.DB, id, to, change));
+  const answer: OrganiserChangeResponse = { account: await readAccount(c, me, id) };
+  return json(answer);
+}
+
 async function removeAccount(c: RequestContext): Promise<Response> {
   const { me, body, change } = await organiserChange(c);
   const id = accountId(c);
@@ -234,6 +245,7 @@ export function registerOrganiserRoutes(router: Router): void {
   post('/accounts/:id/suspend', simpleChange(suspendAccount));
   post('/accounts/:id/restore', simpleChange(restoreAccount));
   post('/accounts/:id/sign-out', simpleChange(signOutEverywhere));
+  post('/accounts/:id/handicap', handicap);
   post('/accounts/:id/recovery-code', recoveryCode);
   post('/accounts/:id/delete', removeAccount);
   get('/organisers', organisers);

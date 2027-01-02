@@ -157,4 +157,26 @@ describe('actions', () => {
     await page({ deletionRequestedAt: '2027-01-01T08:00:00Z' });
     expect(screen.getByText('M0MEM asked for this on 2027-01-01 08:00 UTC.')).toBeTruthy();
   });
+
+  it('changes the fog handicap, warning first when that shows hidden results', async () => {
+    const site = await page({
+      handicap: 'thick',
+      handicapSetAt: '2027-01-01T00:00:00Z',
+      handicapRemovalReveals: true,
+      organiser: true,
+      allowed: { ...NOTHING_ALLOWED, handicap: true },
+    });
+    const warning = /shows M0MEM.s results for this month to everyone straight away/;
+    fireEvent.click(screen.getByRole('button', { name: 'Change the fog handicap' }));
+    const select = screen.getByLabelText<HTMLSelectElement>('Fog handicap');
+    expect(select.value).toBe('thick');
+    expect(screen.queryByText(warning)).toBeNull();
+    fireEvent.change(select, { target: { value: '' } });
+    expect(screen.getByText(warning)).toBeTruthy();
+    site.answers['POST /organiser/accounts/7/handicap'] = { account: account() };
+    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'season over' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save the handicap' }));
+    await announced(/M0MEM has no fog handicap any more/);
+    expect(site.asked.at(-1)!.body).toEqual({ reason: 'season over', handicap: null });
+  });
 });

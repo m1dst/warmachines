@@ -43,6 +43,7 @@ describe('the organiser area exists only for active organisers (FR-2005, SC-2005
       'GET /organiser/accounts/:id',
       'POST /organiser/accounts/:id/recovery-code',
       'POST /organiser/accounts/:id/suspend',
+      'POST /organiser/accounts/:id/handicap',
       'POST /organiser/accounts/:id/delete',
       'POST /organiser/accounts/:id/restore',
       'POST /organiser/accounts/:id/sign-out',
