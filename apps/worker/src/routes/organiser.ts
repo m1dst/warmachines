@@ -8,6 +8,7 @@ import {
   type AccountStatus,
   type OrganiserAccount,
   type OrganiserAccountList,
+  type OrganiserDashboard,
   type OrganiserList,
   type OrganiserChangeResponse,
   type OrganiserRefusal,
@@ -16,7 +17,8 @@ import {
 } from '@war-machines/shared';
 import { issueRecoveryCode, restoreAccount, signOutEverywhere, suspendAccount, type ChangeOptions, type Outcome, type Refused } from '../accounts/actions.js';
 import { grantOrganiser, isActiveOrganiser, listOrganisers, removeOrganiser } from '../accounts/organisers.js';
-import { ACCOUNT_LABELS, PAGE_SIZE, getAccount, listAccounts, type AccountLabel } from '../accounts/queries.js';
+import { recentActions } from '../accounts/history.js';
+import { ACCOUNT_LABELS, PAGE_SIZE, attention, getAccount, listAccounts, monthContacts, type AccountLabel } from '../accounts/queries.js';
 import { auth } from '../auth/auth.js';
 import { requireOwnKey } from '../auth/current-key.js';
 import { LIMITS, assertSameOrigin, consumeLimit } from '../auth/guards.js';
@@ -24,8 +26,11 @@ import { readJson, requireObject, requireString } from '../http/body.js';
 import { ApiError } from '../http/errors.js';
 import { json } from '../http/response.js';
 import { unknownAddress, type Handler, type RequestContext, type Router } from '../http/router.js';
+import { loadRulesChanges, toDetail } from '../services/games.js';
+import { currentGame } from './games.js';
 
 const REASON_MAX = 300;
+const DASHBOARD_ACTIONS = 20;
 
 interface Organiser {
   playerId: number;
@@ -123,6 +128,22 @@ async function dropOrganiser(c: RequestContext): Promise<Response> {
   return json(id === me.playerId ? { organisers: null } : await organiserList(c.env.DB, me));
 }
 
+/** The month is exactly what everyone may see of it (`toDetail`), plus how many contacts counted. */
+async function dashboard(c: RequestContext): Promise<Response> {
+  await requireOrganiser(c);
+  const db = c.env.DB;
+  const g = await currentGame(c);
+  const [waiting, rulesChanges, contacts, actions] = await Promise.all([
+    attention(db, c.now),
+    loadRulesChanges(db, g),
+    monthContacts(db, g.id),
+    recentActions(db, DASHBOARD_ACTIONS),
+  ]);
+  const game = toDetail(g, c.now, rulesChanges);
+  const body: OrganiserDashboard = { attention: waiting, currentGame: { game, players: game.playerCount, contacts }, actions };
+  return json(body);
+}
+
 const STATUSES: readonly AccountStatus[] = ['active', 'suspended', 'deleted'];
 
 /** One of a fixed list from the query string, or undefined when absent or empty. */
@@ -184,6 +205,7 @@ async function recoveryCode(c: RequestContext): Promise<Response> {
 export function registerOrganiserRoutes(router: Router): void {
   const get = (path: string, handler: Handler) => router.get(`/organiser${path}`, handler);
   const post = (path: string, handler: Handler) => router.post(`/organiser${path}`, handler);
+  get('/dashboard', dashboard);
   get('/accounts', accounts);
   get('/accounts/:id', account);
   post('/accounts/:id/suspend', simpleChange(suspendAccount));

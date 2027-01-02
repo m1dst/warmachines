@@ -38,6 +38,7 @@ const reasonOf = async (res: Response) => {
 describe('the organiser area exists only for active organisers (FR-2005, SC-2005)', () => {
   it('offers only the addresses in the contract, so no command-line job has one (FR-2023)', () => {
     const contract = [
+      'GET /organiser/dashboard',
       'GET /organiser/accounts',
       'GET /organiser/accounts/:id',
       'POST /organiser/accounts/:id/recovery-code',

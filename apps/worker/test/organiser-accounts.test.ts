@@ -1,7 +1,7 @@
 /** The account rules the command line and the organiser area share (spec 020, FR-2015, FR-2016, FR-2024). */
 import { env } from 'cloudflare:test';
 import { describe, expect, it, vi } from 'vitest';
-import type { OrganiserAccount, OrganiserAccountList, RecoveryCodeResponse } from '@war-machines/shared';
+import type { OrganiserAccount, OrganiserAccountList, OrganiserDashboard, RecoveryCodeResponse } from '@war-machines/shared';
 import {
   deleteAccount,
   guardedBatch,
@@ -406,7 +406,7 @@ describe('history of organiser actions (research R5)', () => {
 
 /** Everything an organiser can read now, as one text. */
 async function everythingRead(client: Client, id: number): Promise<string> {
-  const paths = ['/organiser/accounts', `/organiser/accounts/${id}`, '/organiser/organisers'];
+  const paths = ['/organiser/dashboard', '/organiser/accounts', `/organiser/accounts/${id}`, '/organiser/organisers'];
   return (await Promise.all(paths.map(async (p) => (await client.get(p)).text()))).join('\n');
 }
 
@@ -553,5 +553,67 @@ describe('suspending, restoring and signing out (US4)', () => {
     expect((await player(id))!.status).toBe('active');
     expect(await auditLog()).toEqual([]);
     await expectUnknownAddress(await act(me.client, id, 'suspend'), 'POST');
+  });
+});
+
+describe('dashboard (US5)', () => {
+  const dashboard = (client: Client) => read<OrganiserDashboard>(client, '/organiser/dashboard');
+  const names = (g: { accounts: { callsign: string }[] }) => g.accounts.map((a) => a.callsign);
+
+  it('lists what is waiting, and drops it once it is dealt with', async () => {
+    const me = await organiser();
+    const empty = { count: 0, accounts: [] };
+    expect((await dashboard(me.client)).attention).toEqual({ deletionRequests: empty, noKey: empty, claims: empty });
+
+    const loaded = await loadedPlayer('M0LDD');
+    await register('M0MEM');
+    await register('M0TWO');
+    const [member, other] = [await idOf('M0MEM'), await makeOrganiser('M0TWO')];
+    await env.DB.prepare('UPDATE players SET deletion_requested_at = id WHERE id IN (?1, ?2)').bind(member, other).run();
+    // A loaded callsign claimed by registering it (ADR-0032), and one claimed 15 days ago.
+    await loadedPlayer('M0CLM');
+    await register('M0CLM');
+    await register('M0OLD');
+    await entry(`player:${await idOf('M0OLD')}`, 'player.claimed', 'M0OLD', {}, NOV_15 - 15 * 86_400);
+    const { attention } = await dashboard(me.client);
+    expect(attention.deletionRequests).toEqual({
+      count: 2,
+      accounts: [
+        { id: member, callsign: 'M0MEM', at: new Date(member * 1000).toISOString().replace('.000', ''), organiser: false },
+        { id: other, callsign: 'M0TWO', at: new Date(other * 1000).toISOString().replace('.000', ''), organiser: true },
+      ],
+    });
+    expect(attention.noKey).toEqual({ count: 1, accounts: [{ id: loaded, callsign: 'M0LDD', at: '2026-11-15T12:00:00Z' }] });
+    expect(names(attention.claims)).toEqual(['M0CLM']);
+
+    await suspendAccount(env.DB, await idOf('M0CLM'), { now: NOV_15, actor: CLI });
+    await deleteAccount(env.DB, member, { now: NOV_15, actor: CLI });
+    await issueRecoveryCode(env.DB, loaded, { now: NOV_15, actor: CLI });
+    const after = (await dashboard(me.client)).attention;
+    expect([names(after.deletionRequests), names(after.noKey), names(after.claims)]).toEqual([['M0TWO'], [], []]);
+  });
+
+  it('lists at most 50 accounts in a group but counts them all', async () => {
+    const me = await organiser();
+    await env.DB.batch(
+      Array.from({ length: 53 }, (_, i) =>
+        env.DB.prepare("INSERT INTO players (callsign, status, created_at, updated_at) VALUES (?1, 'active', 1, 1)").bind(`M${i % 10}L${10 + i}`),
+      ),
+    );
+    const { noKey } = (await dashboard(me.client)).attention;
+    expect([noKey.count, noKey.accounts.length]).toEqual([53, 50]);
+  });
+
+  it('shows of the month only what is public, with the number of contacts, and the newest 20 actions', async () => {
+    const me = await organiser();
+    const { client } = await register('M0MEM');
+    await client.post('/imports', importBody([qso({ grid: 'JO31' }), qso({ grid: 'IO91' })]));
+    const actor = `organiser:${me.id}`;
+    for (let i = 0; i < 22; i++) await entry(i % 2 ? 'organiser' : actor, 'settings.changed', 'club.name', { note: `change ${i}` }, NOV_15 + i);
+    const d = await dashboard(me.client);
+    const open = await read<object>(new Client(), '/games/current');
+    expect(d.currentGame).toEqual({ game: open, players: 1, contacts: 2 });
+    expect(d.actions.map((a) => a.reason)).toEqual(Array.from({ length: 20 }, (_, i) => `change ${21 - i}`));
+    expect(d.actions.slice(0, 2).map((a) => a.by)).toEqual(['Command line', 'M0ORG']);
   });
 });

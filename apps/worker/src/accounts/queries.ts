@@ -225,11 +225,8 @@ export async function attention(db: D1Database, now: number): Promise<{ deletion
   return { deletionRequests: group(deletions, true), noKey: group(noKey), claims: group(claims) };
 }
 
-/** How many players have a result in a month, and how many of their contacts counted. */
-export async function monthCounts(db: D1Database, gameId: string): Promise<{ players: number; contacts: number }> {
-  const row = await db
-    .prepare('SELECT COUNT(*) AS players, COALESCE(SUM(eligible_qsos), 0) AS contacts FROM game_results WHERE game_id = ?1')
-    .bind(gameId)
-    .first<{ players: number; contacts: number }>();
-  return row ?? { players: 0, contacts: 0 };
+/** How many contacts counted in a month, over every player. */
+export async function monthContacts(db: D1Database, gameId: string): Promise<number> {
+  const row = await db.prepare('SELECT COALESCE(SUM(eligible_qsos), 0) AS n FROM game_results WHERE game_id = ?1').bind(gameId).first<{ n: number }>();
+  return row?.n ?? 0;
 }

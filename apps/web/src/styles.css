@@ -1635,6 +1635,14 @@ progress {
   display: grid;
   gap: 6px;
 }
+/* Accounts waiting for an organiser, side by side. */
+.attention {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  padding: 0;
+  list-style: none;
+}
 /* What an organiser can do to an account, one under another so an open form has room. */
 .actions {
   display: grid;

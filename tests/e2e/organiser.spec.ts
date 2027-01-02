@@ -105,3 +105,16 @@ test('US4: suspending signs the member out at once, and restoring lets their key
   await expect(them.page.getByRole('link', { name: them.callsign }).first()).toBeVisible();
   adminTool('organiser', 'remove', me.callsign, '--confirm', me.callsign);
 });
+
+test('US5: the dashboard is the first page and leads to an account that is waiting', async ({ browser }) => {
+  const them = await joined(browser);
+  const me = await joined(browser);
+  adminTool('organiser', 'add', me.callsign);
+  await them.page.evaluate(() => fetch('/api/v1/me/deletion-request', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }));
+  await me.page.goto('/');
+  await link(me.page).click();
+  await expect(me.page.getByRole('heading', { name: 'Organiser dashboard' })).toBeVisible();
+  await me.page.getByRole('region', { name: 'Deletion requests' }).getByRole('link', { name: them.callsign }).click();
+  await expect(me.page.getByText(`${them.callsign} asked for their account to be deleted`)).toBeVisible();
+  adminTool('organiser', 'remove', me.callsign, '--confirm', me.callsign);
+});

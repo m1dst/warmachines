@@ -166,13 +166,13 @@ description: "Task list for 020 organiser area (stage 1)"
 
 ### Tests for User Story 5
 
-- [ ] T045 [P] [US5] Write failing tests in `apps/worker/test/organiser-accounts.test.ts`, block "dashboard": each group's count, accounts and limit of 50; a claim drops off after 14 days or when the account is suspended; a request from an organiser carries `organiser: true`; the current month equals the public `GameDetail` plus two counts; the newest 20 actions from the site and the command line, newest first
-- [ ] T046 [P] [US5] Write failing tests in `apps/web/src/pages/organiser/Dashboard.test.tsx`: groups and links, "Nothing needs your attention.", "No reason recorded", and the warning with its "Forget it on this device" button when this browser remembers the organiser's key
+- [X] T045 [P] [US5] Write failing tests in `apps/worker/test/organiser-accounts.test.ts`, block "dashboard": each group's count, accounts and limit of 50; a claim drops off after 14 days or when the account is suspended; a request from an organiser carries `organiser: true`; the current month equals the public `GameDetail` plus two counts; the newest 20 actions from the site and the command line, newest first
+- [X] T046 [P] [US5] Write failing tests in `apps/web/src/pages/organiser/Dashboard.test.tsx`: groups and links, "Nothing needs your attention.", "No reason recorded", and the warning with its "Forget it on this device" button when this browser remembers the organiser's key
 
 ### Implementation for User Story 5
 
-- [ ] T047 [US5] Add `attention(db, now)` to `apps/worker/src/accounts/queries.ts` using the rules in data-model.md "Worked out, never stored", with `action = 'player.claimed'` as literal SQL text, and add `GET /organiser/dashboard` to `apps/worker/src/routes/organiser.ts`, taking the month from `toDetail`. Pass T045
-- [ ] T048 [US5] Create `apps/web/src/pages/organiser/Dashboard.tsx` per contracts/ui.md as the area's first page. Pass T046
+- [X] T047 [US5] Add `attention(db, now)` to `apps/worker/src/accounts/queries.ts` using the rules in data-model.md "Worked out, never stored", with `action = 'player.claimed'` as literal SQL text, and add `GET /organiser/dashboard` to `apps/worker/src/routes/organiser.ts`, taking the month from `toDetail`. Pass T045
+- [X] T048 [US5] Create `apps/web/src/pages/organiser/Dashboard.tsx` per contracts/ui.md as the area's first page. Pass T046
 
 **Checkpoint**: organisers have a starting point for their routine.
 
