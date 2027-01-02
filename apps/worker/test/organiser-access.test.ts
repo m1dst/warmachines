@@ -40,6 +40,7 @@ describe('the organiser area exists only for active organisers (FR-2005, SC-2005
     const contract = [
       'GET /organiser/accounts',
       'GET /organiser/accounts/:id',
+      'POST /organiser/accounts/:id/recovery-code',
       'GET /organiser/organisers',
       'POST /organiser/organisers',
       'POST /organiser/organisers/:id/remove',

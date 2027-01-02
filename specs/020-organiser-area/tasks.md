@@ -124,15 +124,15 @@ description: "Task list for 020 organiser area (stage 1)"
 
 ### Tests for User Story 3
 
-- [ ] T035 [P] [US3] Write failing tests in `apps/worker/test/organiser-accounts.test.ts`, block "recovery": the code is redeemable at `/auth/recover` for an account with a key and a loaded one; it lasts 72 hours; earlier unused codes stop working; the member is signed out; a loaded callsign can no longer be claimed; refused for `self`, `target_organiser`, `not_active` and `deleted`; no key or a wrong key changes nothing; neither the code nor its verifier is in the audit log, log lines or any later response
-- [ ] T036 [P] [US3] Create `scripts/test/organiser-parity.test.ts` (SC-2003) with a helper that runs one action as a site actor through `accounts/actions.ts` and as the command line on identical accounts, then compares every table, ignoring ids, secrets and who did it. Cover recovery codes
-- [ ] T037 [P] [US3] Write failing tests in `apps/web/src/pages/organiser/RecoveryCodeDialog.test.tsx`: code, expiry and advice shown; Close disabled until the box is ticked; nothing written to `localStorage` or `sessionStorage`; gone after closing
+- [X] T035 [P] [US3] Write failing tests in `apps/worker/test/organiser-accounts.test.ts`, block "recovery": the code is redeemable at `/auth/recover` for an account with a key and a loaded one; it lasts 72 hours; earlier unused codes stop working; the member is signed out; a loaded callsign can no longer be claimed; refused for `self`, `target_organiser`, `not_active` and `deleted`; no key or a wrong key changes nothing; neither the code nor its verifier is in the audit log, log lines or any later response
+- [X] T036 [P] [US3] Create `scripts/test/organiser-parity.test.ts` (SC-2003) with a helper that runs one action as a site actor through `accounts/actions.ts` and as the command line on identical accounts, then compares every table, ignoring ids, secrets and who did it. Cover recovery codes
+- [X] T037 [P] [US3] Write failing tests in `apps/web/src/pages/organiser/RecoveryCodeDialog.test.tsx`: code, expiry and advice shown; Close disabled until the box is ticked; nothing written to `localStorage` or `sessionStorage`; gone after closing
 
 ### Implementation for User Story 3
 
-- [ ] T038 [US3] In `apps/worker/src/routes/organiser.ts` add `POST /organiser/accounts/:id/recovery-code`, with the site-only conditions and `requireOwnKey` last. Pass T035
-- [ ] T039 [P] [US3] Create `apps/web/src/pages/organiser/RecoveryCodeDialog.tsx` per contracts/ui.md. Pass T037
-- [ ] T040 [US3] Add the action to `apps/web/src/pages/organiser/Account.tsx` using `ActionForm`, and extend `tests/e2e/organiser.spec.ts`: issue a code, reload, see it is gone, redeem a new one as the member
+- [X] T038 [US3] In `apps/worker/src/routes/organiser.ts` add `POST /organiser/accounts/:id/recovery-code`, with the site-only conditions and `requireOwnKey` last. Pass T035
+- [X] T039 [P] [US3] Create `apps/web/src/pages/organiser/RecoveryCodeDialog.tsx` per contracts/ui.md. Pass T037
+- [X] T040 [US3] Add the action to `apps/web/src/pages/organiser/Account.tsx` using `ActionForm`, and extend `tests/e2e/organiser.spec.ts`: issue a code, reload, see it is gone, redeem a new one as the member
 
 **Checkpoint**: the most common reason for needing an organiser is covered.
 

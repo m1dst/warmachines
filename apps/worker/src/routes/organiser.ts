@@ -10,8 +10,10 @@ import {
   type OrganiserAccountList,
   type OrganiserList,
   type OrganiserRefusal,
+  type RecoveryCodeResponse,
+  isoUtc,
 } from '@war-machines/shared';
-import type { ChangeOptions, Refused } from '../accounts/actions.js';
+import { issueRecoveryCode, type ChangeOptions, type Outcome, type Refused } from '../accounts/actions.js';
 import { grantOrganiser, isActiveOrganiser, listOrganisers, removeOrganiser } from '../accounts/organisers.js';
 import { ACCOUNT_LABELS, PAGE_SIZE, getAccount, listAccounts, type AccountLabel } from '../accounts/queries.js';
 import { auth } from '../auth/auth.js';
@@ -152,11 +154,27 @@ async function account(c: RequestContext): Promise<Response> {
   return json(await readAccount(c, me, accountId(c)));
 }
 
+/** The result of a change that was made; anything else becomes its refusal. */
+function made<T extends object>(done: Outcome<T>): { result: 'changed' } & T {
+  if (done.result === 'changed') return done;
+  throw refusal(done.result === 'unchanged' ? { result: 'refused', reason: 'unchanged' } : done);
+}
+
+async function recoveryCode(c: RequestContext): Promise<Response> {
+  const { me, body, change } = await organiserChange(c);
+  const id = accountId(c);
+  const done = made(await issueRecoveryCode(c.env.DB, id, withOwnKey(c, me, body, change)));
+  // The only time the code exists outside this organiser's screen. Never log it (FR-2018).
+  const answer: RecoveryCodeResponse = { account: await readAccount(c, me, id), recoveryCode: done.recoveryCode, expiresAt: isoUtc(done.expiresAt) };
+  return json(answer);
+}
+
 export function registerOrganiserRoutes(router: Router): void {
   const get = (path: string, handler: Handler) => router.get(`/organiser${path}`, handler);
   const post = (path: string, handler: Handler) => router.post(`/organiser${path}`, handler);
   get('/accounts', accounts);
   get('/accounts/:id', account);
+  post('/accounts/:id/recovery-code', recoveryCode);
   get('/organisers', organisers);
   post('/organisers', addOrganiser);
   post('/organisers/:id/remove', dropOrganiser);

@@ -1,7 +1,7 @@
 /** The account rules the command line and the organiser area share (spec 020, FR-2015, FR-2016, FR-2024). */
 import { env } from 'cloudflare:test';
-import { describe, expect, it } from 'vitest';
-import type { OrganiserAccount, OrganiserAccountList } from '@war-machines/shared';
+import { describe, expect, it, vi } from 'vitest';
+import type { OrganiserAccount, OrganiserAccountList, RecoveryCodeResponse } from '@war-machines/shared';
 import {
   deleteAccount,
   guardedBatch,
@@ -401,5 +401,71 @@ describe('history of organiser actions (research R5)', () => {
     expect(all.filter((a) => a.account?.id === id)).toMatchObject(expected);
     expect(JSON.stringify(all)).not.toContain('M0MEM');
     expect(JSON.stringify(all)).not.toContain('M0GON');
+  });
+});
+
+/** Everything an organiser can read now, as one text. */
+async function everythingRead(client: Client, id: number): Promise<string> {
+  const paths = ['/organiser/accounts', `/organiser/accounts/${id}`, '/organiser/organisers'];
+  return (await Promise.all(paths.map(async (p) => (await client.get(p)).text()))).join('\n');
+}
+
+describe('recovery codes (US3)', () => {
+  const issue = (me: { client: Client; accessKey: string }, id: number, body: object = {}) =>
+    me.client.post(`/organiser/accounts/${id}/recovery-code`, { reason: 'lost the key', currentAccessKey: me.accessKey, ...body });
+  const redeem = (callsign: string, recoveryCode: string, now = NOV_15) => new Client(now).post('/auth/recover', { callsign, recoveryCode });
+
+  it('gives a code once; it replaces earlier ones, signs the member out and lasts 72 hours', async () => {
+    const me = await organiser();
+    const { client, accessKey } = await register('M0MEM');
+    const id = await idOf('M0MEM');
+    const first = (await (await issue(me, id)).json()) as RecoveryCodeResponse;
+    expect(first).toMatchObject({ expiresAt: '2026-11-18T12:00:00Z', account: { id, signedInDevices: 0, recoveryCodeExpiresAt: '2026-11-18T12:00:00Z' } });
+    expect((await client.json(await client.get('/auth/me'))).authenticated).toBe(false);
+    expect((await new Client().post('/auth/login', { callsign: 'M0MEM', accessKey })).status).toBe(200); // until the code is used
+    const logged = vi.spyOn(console, 'log');
+    const second = (await (await issue(me, id)).json()) as RecoveryCodeResponse;
+    expect((await redeem('M0MEM', first.recoveryCode)).status).toBe(401);
+    expect((await redeem('M0MEM', second.recoveryCode, NOV_15 + 72 * 3600 + 1)).status).toBe(401);
+    expect((await redeem('M0MEM', second.recoveryCode)).status).toBe(200);
+    expect((await new Client().post('/auth/login', { callsign: 'M0MEM', accessKey })).status).toBe(401);
+    // It is nowhere else: not in the audit log, the server's log or anything an organiser can read.
+    const { results } = await env.DB.prepare("SELECT verifier FROM credentials WHERE kind = 'recovery_code'").all<{ verifier: string }>();
+    const everywhere = [JSON.stringify(await auditLog()), JSON.stringify(logged.mock.calls), await everythingRead(me.client, id)].join('\n');
+    logged.mockRestore();
+    for (const secret of [first.recoveryCode, second.recoveryCode, me.accessKey, ...results.map((r) => r.verifier)])
+      for (const form of [secret, secret.replace(/^WM-|-/g, '')]) expect(everywhere).not.toContain(form);
+    expect((await auditLog()).map((a) => [a.action, a.details.note])).toEqual(Array(2).fill(['recovery.issued', 'lost the key']));
+  });
+
+  it('works for a loaded member without a key, whose callsign can then no longer be claimed', async () => {
+    const me = await organiser();
+    const id = await loadedPlayer('M0LDD');
+    const { recoveryCode, account } = (await (await issue(me, id)).json()) as RecoveryCodeResponse;
+    expect(account.noKey).toBe(false);
+    expect((await new Client().post('/auth/register', { callsign: 'M0LDD' })).status).toBe(409);
+    expect((await redeem('M0LDD', recoveryCode)).status).toBe(200);
+  });
+
+  it('refuses without changing anything, and asks for the key last', async () => {
+    const me = await organiser();
+    const { client, accessKey: theirs } = await register('M0MEM');
+    const id = await idOf('M0MEM');
+    await register('M0TWO');
+    const other = await makeOrganiser('M0TWO');
+    const gone = await loadedPlayer('M0GON');
+    await deleteAccount(env.DB, gone, { now: NOV_15, actor: CLI });
+    const suspended = await loadedPlayer('M0SUS');
+    await suspendAccount(env.DB, suspended, { now: NOV_15, actor: CLI });
+    const before = (await auditLog()).length;
+    const refusals = { [me.id]: 'self', [other]: 'target_organiser', [gone]: 'deleted', [suspended]: 'not_active' };
+    for (const [target, reason] of Object.entries(refusals))
+      expect(await refusalOf(await issue(me, Number(target), { currentAccessKey: 'wrong' }))).toBe(`409 ORGANISER_REFUSED ${reason}`);
+    expect(await refusalOf(await issue(me, 999_999))).toBe('404 NOT_FOUND');
+    expect(await refusalOf(await issue(me, id, { currentAccessKey: undefined }))).toBe('400 VALIDATION_FAILED');
+    expect(await refusalOf(await issue(me, id, { currentAccessKey: theirs }))).toBe('401 INVALID_CREDENTIALS');
+    expect(await auditLog()).toHaveLength(before);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM credentials WHERE kind = 'recovery_code'").first<{ n: number }>())!.n).toBe(0);
+    expect((await client.json(await client.get('/auth/me'))).authenticated).toBe(true);
   });
 });

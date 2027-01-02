@@ -4,7 +4,7 @@ import type { OrganiserAccount } from '@war-machines/shared';
 import { ordinal } from '@war-machines/shared';
 import { plural, utc } from '../../lib/format.js';
 import { AccountActions } from './AccountActions.js';
-import { LoadState, monthLabel } from './common.js';
+import { Done, LoadState, monthLabel, useDone } from './common.js';
 import { History } from './History.js';
 import { useOrganiserData } from './use-organiser-api.js';
 import { HANDICAP_WORDS, STATUS_WORDS, labelsOf, nameOf } from './words.js';
@@ -35,7 +35,8 @@ function Details({ a }: { a: OrganiserAccount }) {
 }
 
 export function Account({ id }: { id: string }) {
-  const { data: a, error } = useOrganiserData<OrganiserAccount>(`/accounts/${id}`);
+  const done = useDone();
+  const { data: a, error, setData } = useOrganiserData<OrganiserAccount>(`/accounts/${id}`);
   if (!a)
     return (
       <section>
@@ -55,6 +56,7 @@ export function Account({ id }: { id: string }) {
           ))}
         </ul>
       ) : null}
+      <Done {...done} />
       {a.noKey ? (
         <p className="notice notice--warn">
           The next person to register this callsign gets this account and its contacts. To make sure it reaches the right person, issue a recovery code and give
@@ -70,7 +72,13 @@ export function Account({ id }: { id: string }) {
       <LoadState data={a} error={error} />
       <Details a={a} />
 
-      <AccountActions a={a} />
+      <AccountActions
+        a={a}
+        onChanged={(after, message) => {
+          setData(after);
+          done.say(message);
+        }}
+      />
 
       <h2 className="h3">Uploads</h2>
       {a.uploads.length ? (

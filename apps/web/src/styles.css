@@ -1635,6 +1635,15 @@ progress {
   display: grid;
   gap: 6px;
 }
+/* What an organiser can do to an account, one under another so an open form has room. */
+.actions {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+.actions > .action {
+  width: 100%;
+}
 /* Tables that are not a ranking: the first row is not a leader. */
 .table--plain tbody tr:first-child td,
 .table--plain tbody tr:first-child th {

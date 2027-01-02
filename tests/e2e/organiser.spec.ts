@@ -5,13 +5,13 @@ import { adminTool, joinOnly, uniqueCallsign } from './helpers.js';
 const link = (page: Page) => page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Organiser' });
 
 /** A member in a browser of their own. */
-async function member(browser: Browser, callsign = uniqueCallsign()) {
+async function joined(browser: Browser, callsign = uniqueCallsign()) {
   const page = await (await browser.newContext()).newPage();
   return { page, callsign, key: await joinOnly(page, callsign) };
 }
 
 test('US1: the command line makes the first organiser, who adds another and is then removed', async ({ browser }) => {
-  const [first, second] = [await member(browser), await member(browser)];
+  const [first, second] = [await joined(browser), await joined(browser)];
   await first.page.goto('/organiser');
   await expect(first.page.getByRole('heading', { name: 'Square not found' })).toBeVisible();
   await expect(link(first.page)).toHaveCount(0);
@@ -40,4 +40,43 @@ test('US1: the command line makes the first organiser, who adds another and is t
   await expect(link(first.page)).toHaveCount(0);
   await expect(first.page.getByRole('link', { name: first.callsign })).toBeVisible();
   adminTool('organiser', 'remove', second.callsign, '--confirm', second.callsign);
+});
+
+/** An organiser, and the page of a member's account opened from the list. */
+async function organiserAt(browser: Browser, member: string) {
+  const me = await joined(browser);
+  adminTool('organiser', 'add', me.callsign);
+  await me.page.goto('/organiser/accounts');
+  await me.page.getByLabel('Callsign or alias').fill(member.toLowerCase());
+  await me.page.getByRole('link', { name: member }).click();
+  await expect(me.page.getByRole('heading', { level: 1, name: member })).toBeVisible();
+  return me;
+}
+
+test('US3: an organiser issues a recovery code, which is gone after a reload, and the member uses a new one', async ({ browser }) => {
+  const them = await joined(browser);
+  const me = await organiserAt(browser, them.callsign);
+  const issue = async () => {
+    await me.page.getByRole('button', { name: 'Issue a recovery code' }).click();
+    await me.page.getByLabel('Reason').fill('lost the key');
+    await me.page.getByLabel('Your own access key').fill(me.key);
+    await me.page.getByRole('button', { name: 'Issue the code' }).click();
+    return (await me.page.getByTestId('recovery-code').textContent())!.trim();
+  };
+  const first = await issue();
+  await me.page.keyboard.press('Escape');
+  await expect(me.page.getByTestId('recovery-code')).toBeVisible();
+  await me.page.reload();
+  await expect(me.page.getByText('Recovery code issued')).toBeVisible(); // in the history
+  expect(await me.page.content()).not.toContain(first);
+
+  const second = await issue();
+  await me.page.getByLabel('I have passed it on or saved it').check();
+  await me.page.getByRole('button', { name: 'Close' }).click();
+  await them.page.goto('/recover');
+  await them.page.getByLabel('Callsign').fill(them.callsign);
+  await them.page.getByLabel('Recovery code').fill(second);
+  await them.page.getByRole('button', { name: /new access key|recover/i }).click();
+  await expect(them.page.getByTestId('access-key')).toBeVisible();
+  adminTool('organiser', 'remove', me.callsign, '--confirm', me.callsign);
 });

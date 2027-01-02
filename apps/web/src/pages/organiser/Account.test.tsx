@@ -1,5 +1,5 @@
 /** One account as an organiser sees it, and what can be done to it (spec 020, US2 to US7). */
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { OrganiserAccount } from '@war-machines/shared';
 import { App } from '../../App.js';
@@ -64,5 +64,38 @@ describe('account page', () => {
     open('/organiser/accounts/8');
     render(<App />);
     expect((await screen.findByRole('alert')).textContent).toContain('No such account');
+  });
+});
+
+/** Opens an action's form, fills it in and sends it. */
+async function act(button: string, submit: string, fields: Record<string, string> = {}) {
+  fireEvent.click(screen.getByRole('button', { name: button }));
+  const form = within(screen.getByRole('form'));
+  for (const [label, value] of Object.entries({ Reason: 'a reason', ...fields })) fireEvent.change(form.getByLabelText(label), { target: { value } });
+  const text = screen.getByRole('form').textContent;
+  fireEvent.click(form.getByRole('button', { name: submit }));
+  return text;
+}
+/** Waits until the message about what was done has the focus. */
+async function announced(text: RegExp) {
+  const message = await screen.findByText(text);
+  await waitFor(() => expect(document.activeElement).toBe(message));
+}
+
+describe('actions', () => {
+  it('issues a recovery code, shown once', async () => {
+    const site = await page();
+    const after = account({ recoveryCodeExpiresAt: '2027-01-05T10:00:00Z', signedInDevices: 0 });
+    site.answers['POST /organiser/accounts/7/recovery-code'] = { account: after, recoveryCode: 'WM-CODE', expiresAt: '2027-01-05T10:00:00Z' };
+    const said = await act('Issue a recovery code', 'Issue the code', { 'Your own access key': 'WM-MINE' });
+    expect(said).toContain('signs M0MEM out everywhere');
+    const dialog = await screen.findByRole('dialog');
+    expect(site.asked.at(-1)!.body).toEqual({ reason: 'a reason', currentAccessKey: 'WM-MINE' });
+    expect(detail('Signed-in devices')).toBe('0');
+    fireEvent.click(within(dialog).getByLabelText('I have passed it on or saved it'));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.body.textContent).not.toContain('WM-CODE');
+    expect(screen.getByText(/Recovery code issued for M0MEM/)).toBeTruthy();
   });
 });
