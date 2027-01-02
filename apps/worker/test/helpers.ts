@@ -1,4 +1,5 @@
 import { SELF, env } from 'cloudflare:test';
+import { expect } from 'vitest';
 import type { GameRules, QsoInput } from '@war-machines/shared';
 import { cellSquare } from '@war-machines/game-engine';
 
@@ -25,7 +26,7 @@ export class Client {
     const res = await SELF.fetch(`${ORIGIN}/api/v1${path}`, {
       method,
       headers,
-      body: body === undefined ? (method === 'GET' ? undefined : '{}') : typeof body === 'string' ? body : JSON.stringify(body),
+      body: body === undefined ? (method === 'GET' || method === 'HEAD' ? undefined : '{}') : typeof body === 'string' ? body : JSON.stringify(body),
     });
     const set = res.headers.get('Set-Cookie');
     if (set) {
@@ -125,4 +126,36 @@ export function squareOf(cell: number, rules: GameRules): string {
 export function emptyCells(rules: GameRules, machines: { cells: number[] }[]): number[] {
   const used = new Set(machines.flatMap((m) => m.cells));
   return Array.from({ length: rules.region.cols * rules.region.rows }, (_, i) => i).filter((i) => !used.has(i));
+}
+
+/** Makes a registered player an organiser straight in D1 (spec 020), and returns the player's id. */
+export async function makeOrganiser(callsign: string, now = NOV_15): Promise<number> {
+  const row = await env.DB.prepare(
+    "INSERT INTO organisers (player_id, granted_at, granted_by) SELECT id, ?2, 'organiser' FROM players WHERE callsign = ?1 RETURNING player_id",
+  )
+    .bind(callsign.toUpperCase(), now)
+    .first<{ player_id: number }>();
+  if (!row) throw new Error(`no player ${callsign}`);
+  return row.player_id;
+}
+
+/** A player as `game load` creates them: active, with no credentials (ADR-0032). Returns the id. */
+export async function loadedPlayer(callsign: string, now = NOV_15): Promise<number> {
+  const row = await env.DB.prepare("INSERT INTO players (callsign, status, created_at, updated_at) VALUES (?1, 'active', ?2, ?2) RETURNING id")
+    .bind(callsign.toUpperCase(), now)
+    .first<{ id: number }>();
+  return row!.id;
+}
+
+/** Status, headers and body of a response, without what differs on every request. */
+async function answer(res: Response) {
+  const headers = Object.fromEntries([...res.headers].filter(([k]) => k !== 'x-request-id'));
+  const text = await res.text();
+  return { status: res.status, headers, body: text ? { ...(JSON.parse(text) as object), requestId: undefined } : null };
+}
+
+/** The response must not differ from the one an address that does not exist gives (spec 020, FR-2005). */
+export async function expectUnknownAddress(res: Response, method = 'GET'): Promise<void> {
+  const unknown = await new Client().request(method, '/no-such-address');
+  expect(await answer(res)).toEqual(await answer(unknown));
 }

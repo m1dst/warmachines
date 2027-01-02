@@ -343,6 +343,8 @@ describe('organiser workflow on isolated local D1', () => {
   it('backs up (encrypted) and restores into a fresh database with identical data', async () => {
     process.env.WM_BACKUP_PASSPHRASE = 'integration-test-passphrase';
     try {
+      // Spec 020: the organiser role is part of a backup.
+      await dbA.exec([sql`INSERT INTO organisers (player_id, granted_at, granted_by) VALUES (${ids.keep}, ${now}, 'organiser')`]);
       expect(await backup([...A, '--out', backupDir, '--encrypt'])).toBe(0);
       const files = readdirSync(backupDir);
       const wmbak = files.find((f) => f.endsWith('.wmbak'));
@@ -357,6 +359,7 @@ describe('organiser workflow on isolated local D1', () => {
       expect(await verifiers(dbB)).toEqual(await verifiers(dbA));
       const games = async (db: D1) => db.query('SELECT * FROM games ORDER BY id');
       expect(await games(dbB)).toEqual(await games(dbA));
+      expect(await dbB.query('SELECT * FROM organisers')).toEqual([{ player_id: ids.keep, granted_at: now, granted_by: 'organiser' }]);
 
       // A populated target is refused without --force-overwrite.
       expect(await restore(['--file', join(backupDir, wmbak!), '--persist-to', stateB])).toBe(3);

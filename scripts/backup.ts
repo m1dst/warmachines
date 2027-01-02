@@ -21,6 +21,7 @@ export { manifestPathFor, type BackupManifest } from '@sdarc/radio-kit/ops';
 export const COUNTED_TABLES = [
   'players',
   'player_aliases',
+  'organisers',
   'credentials',
   'sessions',
   'registration_allowlist',

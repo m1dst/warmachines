@@ -16,7 +16,6 @@ import {
   PRIVACY_LEGAL_BASIS_MAX,
   SECONDS_PER_DAY,
   addMonths,
-  formatAccessKey,
   isMonthId,
   monthIdOf,
   monthWindow,
@@ -68,7 +67,17 @@ import {
   type FleetMachine,
   type PlayerResult,
 } from '@war-machines/game-engine';
-import { generateSecretRaw, recoveryCodeVerifier } from '../apps/worker/src/auth/crypto.js';
+import {
+  deleteAccount,
+  issueRecoveryCode,
+  restoreAccount,
+  setFogHandicap,
+  signOutEverywhere,
+  storedCounts,
+  suspendAccount,
+  type ChangeOptions,
+  type Refusal,
+} from '../apps/worker/src/accounts/actions.js';
 import { parseArgs, type ParsedArgs } from './lib/args.js';
 import {
   CliError,
@@ -90,7 +99,6 @@ import { sql, type D1, type Statement } from './lib/d1.js';
 import { loadHistorical } from './lib/qso-sources.js';
 
 export const ACTOR = 'organiser';
-export const RECOVERY_TTL_SECONDS = 72 * 3600;
 
 // ---------------------------------------------------------------------------------------------
 // Context and helpers
@@ -229,6 +237,19 @@ function note(ctx: Ctx): Record<string, unknown> {
   if (typeof n !== 'string') return {};
   if (n.length > 200) usage('--note must be at most 200 characters.');
   return { note: n };
+}
+
+/** An account change made from the command line, for the rules shared with the site (spec 020). */
+function change(ctx: Ctx): ChangeOptions {
+  return { now: ctx.now, actor: { kind: 'cli' }, reason: note(ctx).note as string | undefined };
+}
+
+/** The command line's wording for a change the shared account rules refuse. */
+function refuseChange(reason: Refusal, call: string): never {
+  if (reason === 'deleted') refuse('PLAYER_DELETED', `${call} has been deleted.`);
+  if (reason === 'not_active') refuse('PLAYER_SUSPENDED', `${call} is suspended; reinstate them first.`);
+  if (reason === 'not_found') refuse('PLAYER_NOT_FOUND', `No player with callsign ${call}.`);
+  return refuse('PLAYER_CHANGED', `${call} could not be changed (${reason}).`);
 }
 
 function intFlag(ctx: Ctx, key: string, fallback: number, min: number, max: number): number {
@@ -812,29 +833,24 @@ async function cmdPlayer(ctx: Ctx, sub: string | undefined, rest: string[]): Pro
     case 'suspend': {
       const call = parseCallsignArg(rest[0]);
       const p = await findPlayer(ctx, call);
-      if (p.status === 'deleted') refuse('PLAYER_DELETED', `${call} has been deleted.`);
-      if (p.status === 'suspended') {
+      const done = await suspendAccount(await ctx.db.binding(), p.id, change(ctx));
+      if (done.result === 'refused') refuseChange(done.reason, call);
+      if (done.result === 'unchanged') {
         ctx.print(`${call} is already suspended.`);
         return { changed: false };
       }
-      const live = (await ctx.db.first<{ n: number }>(sql`SELECT COUNT(*) AS n FROM sessions WHERE player_id = ${p.id} AND revoked_at IS NULL`))?.n ?? 0;
-      await ctx.db.exec([
-        sql`UPDATE players SET status = 'suspended', updated_at = ${ctx.now} WHERE id = ${p.id} AND status = 'active'`,
-        sql`UPDATE sessions SET revoked_at = ${ctx.now} WHERE player_id = ${p.id} AND revoked_at IS NULL`,
-        audit(ctx.now, 'player.suspended', call, { playerId: p.id, sessionsRevoked: live, ...note(ctx) }),
-      ]);
-      ctx.print(`✔ ${call} suspended; ${live} session(s) revoked. Their results are hidden from live leaderboards and they cannot sign in.`);
-      return { changed: true, sessionsRevoked: live };
+      ctx.print(`✔ ${call} suspended; ${done.sessionsRevoked} session(s) revoked. Their results are hidden from live leaderboards and they cannot sign in.`);
+      return { changed: true, sessionsRevoked: done.sessionsRevoked };
     }
     case 'unsuspend':
     case 'reinstate': {
       const call = parseCallsignArg(rest[0]);
       const p = await findPlayer(ctx, call);
-      if (p.status !== 'suspended') refuse('PLAYER_NOT_SUSPENDED', `${call} is ${p.status}, not suspended.`);
-      await ctx.db.exec([
-        sql`UPDATE players SET status = 'active', updated_at = ${ctx.now} WHERE id = ${p.id} AND status = 'suspended'`,
-        audit(ctx.now, 'player.reinstated', call, { playerId: p.id, ...note(ctx) }),
-      ]);
+      const done = await restoreAccount(await ctx.db.binding(), p.id, change(ctx));
+      if (done.result === 'refused') {
+        const status = done.reason === 'deleted' ? 'deleted' : 'active';
+        refuse('PLAYER_NOT_SUSPENDED', `${call} is ${status}, not suspended.`);
+      }
       ctx.print(`✔ ${call} reinstated.`);
       return { changed: true };
     }
@@ -856,20 +872,14 @@ const HANDICAP_NAME = { fog: 'fog handicap', thick: 'thick fog handicap' } as co
 async function setHandicap(ctx: Ctx, call: string, value: string | undefined): Promise<unknown> {
   if (value !== 'fog' && value !== 'thick' && value !== 'none') usage(`A handicap is "fog", "thick" or "none", e.g. player handicap ${call} thick.`);
   const p = await findPlayer(ctx, call);
-  if (p.status === 'deleted') refuse('PLAYER_DELETED', `${call} has been deleted.`);
-  const from = p.fog_handicap ?? null;
-  const to = value === 'none' ? null : value;
+  const done = await setFogHandicap(await ctx.db.binding(), p.id, value === 'none' ? null : value, change(ctx));
+  if (done.result === 'refused') return refuseChange(done.reason, call);
+  const { from, to } = done;
   const was = from ? HANDICAP_NAME[from] : 'none';
-  if (from === to) {
+  if (done.result === 'unchanged') {
     ctx.print(to ? `${call} already has a ${HANDICAP_NAME[to]}; nothing changed.` : `${call} has no handicap; nothing changed.`);
     return { changed: false, from, to };
   }
-  await ctx.db.exec([
-    sql`UPDATE players SET fog_handicap = ${to}, fog_handicap_set_at = ${to ? ctx.now : null}, updated_at = ${ctx.now} WHERE id = ${p.id}`,
-    to
-      ? audit(ctx.now, 'player.handicap_set', call, { playerId: p.id, from, to, ...note(ctx) })
-      : audit(ctx.now, 'player.handicap_removed', call, { playerId: p.id, from, ...note(ctx) }),
-  ]);
   ctx.print(to ? `✔ ${call}: ${HANDICAP_NAME[to]} set (was ${was}).` : `✔ ${call}: handicap removed (was ${was}).`);
   return { changed: true, from, to };
 }
@@ -878,42 +888,20 @@ async function setHandicap(ctx: Ctx, call: string, value: string | undefined): P
 async function deletePlayer(ctx: Ctx, call: string): Promise<unknown> {
   const p = await findPlayer(ctx, call);
   if (p.status === 'deleted') refuse('PLAYER_DELETED', `${call} has already been deleted.`);
-  const counts = await ctx.db.first<{ qsos: number; imports: number; finalised: number; open: number }>(
-    sql`SELECT (SELECT COUNT(*) FROM qsos WHERE player_id = ${p.id}) AS qsos,
-               (SELECT COUNT(*) FROM imports WHERE player_id = ${p.id}) AS imports,
-               (SELECT COUNT(*) FROM game_results r JOIN games g ON g.id = r.game_id WHERE r.player_id = ${p.id} AND g.finalised_at IS NOT NULL) AS finalised,
-               (SELECT COUNT(*) FROM game_results r JOIN games g ON g.id = r.game_id WHERE r.player_id = ${p.id} AND g.finalised_at IS NULL) AS open`,
-  );
+  const counts = await storedCounts(await ctx.db.binding(), p.id);
   ctx.warn(
-    `${targetLine(ctx.target)}\nDeleting ${call} (id ${p.id}): credentials, sessions, aliases, ${counts?.imports ?? 0} import(s), ${counts?.qsos ?? 0} QSO(s) and ${counts?.open ?? 0} provisional result(s) will be removed.\n` +
-      `${counts?.finalised ?? 0} completed-game standing(s) are kept and shown as "Deleted player". This cannot be undone (except by restoring a backup).` +
+    `${targetLine(ctx.target)}\nDeleting ${call} (id ${p.id}): credentials, sessions, aliases, ${counts.imports} import(s), ${counts.qsos} QSO(s) and ${counts.open} provisional result(s) will be removed.\n` +
+      `${counts.finalised} completed-game standing(s) are kept and shown as "Deleted player". This cannot be undone (except by restoring a backup).` +
       (p.deletion_requested_at ? '' : '\nNOTE: no deletion request is recorded for this player (organiser-initiated deletion).'),
   );
   await confirmTyped(ctx.args, call, `Permanently delete ${call}?`);
-  const anon = `DELETED-${p.id}`;
-  await ctx.db.exec([
-    sql`DELETE FROM credentials WHERE player_id = ${p.id}`,
-    sql`DELETE FROM sessions WHERE player_id = ${p.id}`,
-    sql`DELETE FROM import_batches WHERE import_id IN (SELECT id FROM imports WHERE player_id = ${p.id})`,
-    sql`DELETE FROM imports WHERE player_id = ${p.id}`,
-    sql`DELETE FROM qsos WHERE player_id = ${p.id}`,
-    sql`DELETE FROM player_aliases WHERE player_id = ${p.id}`,
-    sql`DELETE FROM game_results WHERE player_id = ${p.id} AND game_id IN (SELECT id FROM games WHERE finalised_at IS NULL)`,
-    // Certificates go with the account (spec 016); the standings row stays as "Deleted player".
-    sql`UPDATE game_results SET certificate_json = NULL WHERE player_id = ${p.id}`,
-    // A deleted player keeps no fog handicap (spec 018); finalised months keep their own snapshot.
-    sql`UPDATE players SET status = 'deleted', callsign = ${anon}, display_name = NULL, fog_handicap = NULL, fog_handicap_set_at = NULL, updated_at = ${ctx.now} WHERE id = ${p.id}`,
-    // Subject is the anonymous id only: the audit log must not retain the deleted callsign.
-    audit(ctx.now, 'player.deleted', `player:${p.id}`, {
-      requestedAt: p.deletion_requested_at,
-      qsosDeleted: counts?.qsos ?? 0,
-      standingsKept: counts?.finalised ?? 0,
-    }),
-  ]);
+  // The note is not stored: a deletion's audit entry must not keep the callsign.
+  const done = await deleteAccount(await ctx.db.binding(), p.id, { now: ctx.now, actor: { kind: 'cli' } });
+  if (done.result !== 'changed') return refuseChange(done.result === 'refused' ? done.reason : 'deleted', call);
   ctx.print(
-    `✔ Deleted. The player row is now ${anon}; completed standings show "Deleted player". Re-run "game rebuild" is not needed (provisional results were removed).`,
+    `✔ Deleted. The player row is now ${done.anonymisedCallsign}; completed standings show "Deleted player". Re-run "game rebuild" is not needed (provisional results were removed).`,
   );
-  return { playerId: p.id, anonymisedCallsign: anon, qsosDeleted: counts?.qsos ?? 0, standingsKept: counts?.finalised ?? 0 };
+  return { playerId: p.id, anonymisedCallsign: done.anonymisedCallsign, qsosDeleted: done.qsosDeleted, standingsKept: done.standingsKept };
 }
 
 async function cmdAlias(ctx: Ctx, sub: string | undefined, rest: string[]): Promise<unknown> {
@@ -1040,20 +1028,9 @@ async function cmdRecovery(ctx: Ctx, sub: string | undefined, rest: string[]): P
   if (sub !== 'issue') return usage('recovery issue <CALL>');
   const call = parseCallsignArg(rest[0]);
   const p = await findPlayer(ctx, call);
-  if (p.status === 'deleted') refuse('PLAYER_DELETED', `${call} has been deleted.`);
-  if (p.status === 'suspended') refuse('PLAYER_SUSPENDED', `${call} is suspended; reinstate them first.`);
-  const raw = generateSecretRaw();
-  const verifier = await recoveryCodeVerifier(raw);
-  if (!verifier) throw new Error('Failed to derive recovery verifier');
-  const expiresAt = ctx.now + RECOVERY_TTL_SECONDS;
-  const live = (await ctx.db.first<{ n: number }>(sql`SELECT COUNT(*) AS n FROM sessions WHERE player_id = ${p.id} AND revoked_at IS NULL`))?.n ?? 0;
-  await ctx.db.exec([
-    sql`UPDATE credentials SET revoked_at = ${ctx.now} WHERE player_id = ${p.id} AND kind = 'recovery_code' AND used_at IS NULL AND revoked_at IS NULL`,
-    sql`INSERT INTO credentials (player_id, kind, verifier, created_at, created_by, expires_at) VALUES (${p.id}, 'recovery_code', ${verifier}, ${ctx.now}, 'organiser', ${expiresAt})`,
-    sql`UPDATE sessions SET revoked_at = ${ctx.now} WHERE player_id = ${p.id} AND revoked_at IS NULL`,
-    audit(ctx.now, 'recovery.issued', call, { playerId: p.id, expiresAt, sessionsRevoked: live, ...note(ctx) }),
-  ]);
-  const display = formatAccessKey(raw);
+  const done = await issueRecoveryCode(await ctx.db.binding(), p.id, change(ctx));
+  if (done.result !== 'changed') return refuseChange(done.result === 'refused' ? done.reason : 'not_active', call);
+  const { recoveryCode: display, expiresAt, sessionsRevoked: live } = done;
   ctx.print(`Recovery code for ${call} (shown ONCE — it is not stored anywhere in readable form):\n\n    ${display}\n`);
   ctx.print(`Expires: ${iso(expiresAt)} (72 hours). ${live} session(s) were revoked; earlier unused recovery codes were superseded.`);
   ctx.print(`Hand it to ${call} privately (in person or by a channel you trust — not a public group). They open /recover on the club site,`);
@@ -1065,11 +1042,9 @@ async function cmdSessions(ctx: Ctx, sub: string | undefined, rest: string[]): P
   if (sub !== 'revoke') return usage('sessions revoke <CALL>');
   const call = parseCallsignArg(rest[0]);
   const p = await findPlayer(ctx, call);
-  const live = (await ctx.db.first<{ n: number }>(sql`SELECT COUNT(*) AS n FROM sessions WHERE player_id = ${p.id} AND revoked_at IS NULL`))?.n ?? 0;
-  await ctx.db.exec([
-    sql`UPDATE sessions SET revoked_at = ${ctx.now} WHERE player_id = ${p.id} AND revoked_at IS NULL`,
-    audit(ctx.now, 'sessions.revoked', call, { count: live, ...note(ctx) }),
-  ]);
+  const done = await signOutEverywhere(await ctx.db.binding(), p.id, change(ctx));
+  if (done.result === 'refused') return refuseChange(done.reason, call);
+  const live = done.result === 'changed' ? done.sessionsRevoked : 0;
   ctx.print(`✔ ${live} session(s) of ${call} revoked. Their access key still works; issue a recovery code if the key itself may be compromised.`);
   return { revoked: live };
 }

@@ -500,6 +500,8 @@ export interface Principal {
   fogHandicap?: FogHandicap | null;
   /** When the current handicap was set (ISO UTC), or null without one. The web shows its banner again after a change. */
   fogHandicapSince?: string | null;
+  /** Present only for active organisers (spec 020). */
+  organiser?: true;
 }
 
 export interface MeResponse {
@@ -608,4 +610,106 @@ export interface SquareActivity {
   stations: number;
   /** The most recently heard few, newest first. */
   recent: { callsign: string; band: string | null; mode: string | null; lastHeard: string }[];
+}
+
+// ---------------------------------------------------------------------------
+// Organiser area (spec 020; contracts/api.md). Only active organisers ever receive these.
+// ---------------------------------------------------------------------------
+
+export type AccountStatus = 'active' | 'suspended' | 'deleted';
+
+export interface OrganiserAccountSummary {
+  id: number;
+  /** Null for a deleted account. */
+  callsign: string | null;
+  status: AccountStatus;
+  createdAt: string;
+  /** From sessions still stored, so null when the player has not been seen recently. */
+  lastSeenAt: string | null;
+  /** Contacts that counted, over every month with a result. */
+  contactsCounted: number;
+  organiser: boolean;
+  /** Active and never had a credential: the next person to register the callsign gets the account (ADR-0032). */
+  noKey: boolean;
+  deletionRequestedAt: string | null;
+  handicap: FogHandicap | null;
+}
+
+/** GET /api/v1/organiser/accounts */
+export interface OrganiserAccountList {
+  page: number;
+  pageSize: number;
+  total: number;
+  accounts: OrganiserAccountSummary[];
+}
+
+/** One organiser action, from the audit log. Nothing else of an audit entry is ever sent. */
+export interface OrganiserAction {
+  at: string;
+  /** A callsign, "Command line" or "Deleted player". */
+  by: string;
+  /** The audit action, e.g. "player.suspended"; "other" for one the site does not know. */
+  action: string;
+  account: { id: number; callsign: string | null } | null;
+  gameId: string | null;
+  /** Null when none was given, or when it is withheld because the account has been deleted. */
+  reason: string | null;
+}
+
+/** GET /api/v1/organiser/accounts/:id */
+export interface OrganiserAccount extends OrganiserAccountSummary {
+  isSelf: boolean;
+  aliases: string[];
+  accessKeySince: string | null;
+  recoveryCodeExpiresAt: string | null;
+  signedInDevices: number;
+  handicapSetAt: string | null;
+  stored: { contacts: number; uploads: number; finalStandings: number; unfinishedResults: number };
+  uploads: { at: string; received: number; accepted: number; duplicate: number; rejected: number }[];
+  /** Finalised months only. */
+  results: { gameId: string; rank: number | null; operators: number; score: number }[];
+  history: OrganiserAction[];
+  /** For display; the server checks every action again. */
+  allowed: {
+    suspend: boolean;
+    restore: boolean;
+    signOut: boolean;
+    handicap: boolean;
+    recoveryCode: boolean;
+    delete: boolean;
+    makeOrganiser: boolean;
+    removeOrganiser: boolean;
+  };
+  /** Removing the thick fog handicap now would show results that are hidden in an open month. */
+  handicapRemovalReveals: boolean;
+}
+
+export interface AttentionGroup {
+  /** The full number; at most 50 accounts are listed. */
+  count: number;
+  accounts: { id: number; callsign: string; at: string; organiser?: boolean }[];
+}
+
+/** GET /api/v1/organiser/dashboard */
+export interface OrganiserDashboard {
+  attention: { deletionRequests: AttentionGroup; noKey: AttentionGroup; claims: AttentionGroup };
+  currentGame: { game: GameDetail; players: number; contacts: number } | null;
+  actions: OrganiserAction[];
+}
+
+/** GET /api/v1/organiser/organisers */
+export interface OrganiserList {
+  organisers: { id: number; callsign: string; status: AccountStatus; grantedAt: string; grantedBy: string; isSelf: boolean }[];
+  canStepDown: boolean;
+}
+
+/** The account as it is after a change. */
+export interface OrganiserChangeResponse {
+  account: OrganiserAccount;
+}
+
+/** POST /api/v1/organiser/accounts/:id/recovery-code. The code is never sent again. */
+export interface RecoveryCodeResponse extends OrganiserChangeResponse {
+  recoveryCode: string;
+  expiresAt: string;
 }
