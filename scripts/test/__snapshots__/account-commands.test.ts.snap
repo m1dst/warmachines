@@ -1,0 +1,566 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the account commands print, return and store what they always have 1`] = `
+{
+  "steps": [
+    {
+      "command": "player suspend G4BBB --note wrong person",
+      "data": {
+        "changed": true,
+        "sessionsRevoked": 2,
+      },
+      "error": undefined,
+      "exitCode": 0,
+      "output": [
+        "✔ G4BBB suspended; 2 session(s) revoked. Their results are hidden from live leaderboards and they cannot sign in.",
+      ],
+    },
+    {
+      "command": "player suspend G4BBB",
+      "data": {
+        "changed": false,
+      },
+      "error": undefined,
+      "exitCode": 0,
+      "output": [
+        "G4BBB is already suspended.",
+      ],
+    },
+    {
+      "command": "recovery issue G4BBB",
+      "data": undefined,
+      "error": {
+        "code": "PLAYER_SUSPENDED",
+        "message": "G4BBB is suspended; reinstate them first.",
+      },
+      "exitCode": 3,
+      "output": [
+        "✖ PLAYER_SUSPENDED: G4BBB is suspended; reinstate them first.",
+      ],
+    },
+    {
+      "command": "player unsuspend G4BBB --note sorted",
+      "data": {
+        "changed": true,
+      },
+      "error": undefined,
+      "exitCode": 0,
+      "output": [
+        "✔ G4BBB reinstated.",
+      ],
+    },
+    {
+      "command": "player reinstate G4BBB",
+      "data": undefined,
+      "error": {
+        "code": "PLAYER_NOT_SUSPENDED",
+        "message": "G4BBB is active, not suspended.",
+      },
+      "exitCode": 3,
+      "output": [
+        "✖ PLAYER_NOT_SUSPENDED: G4BBB is active, not suspended.",
+      ],
+    },
+    {
+      "command": "player handicap G4BBB thick --note strong",
+      "data": {
+        "changed": true,
+        "from": null,
+        "to": "thick",
+      },
+      "error": undefined,
+      "exitCode": 0,
+      "output": [
+        "✔ G4BBB: thick fog handicap set (was none).",
+      ],
+    },
+    {
+      "command": "player handicap G4BBB thick",
+      "data": {
+        "changed": false,
+        "from": "thick",
+        "to": "thick",
+      },
+      "error": undefined,
+      "exitCode": 0,
+      "output": [
+        "G4BBB already has a thick fog handicap; nothing changed.",
+      ],
+    },
+    {
+      "command": "player handicap G4BBB none",
+      "data": {
+        "changed": true,
+        "from": "thick",
+        "to": null,
+      },
+      "error": undefined,
+      "exitCode": 0,
+      "output": [
+        "✔ G4BBB: handicap removed (was thick fog handicap).",
+      ],
+    },
+    {
+      "command": "player handicap G4BBB none",
+      "data": {
+        "changed": false,
+        "from": null,
+        "to": null,
+      },
+      "error": undefined,
+      "exitCode": 0,
+      "output": [
+        "G4BBB has no handicap; nothing changed.",
+      ],
+    },
+    {
+      "command": "sessions revoke G4AAA --note club PC",
+      "data": {
+        "revoked": 2,
+      },
+      "error": undefined,
+      "exitCode": 0,
+      "output": [
+        "✔ 2 session(s) of G4AAA revoked. Their access key still works; issue a recovery code if the key itself may be compromised.",
+      ],
+    },
+    {
+      "command": "sessions revoke G4AAA",
+      "data": {
+        "revoked": 0,
+      },
+      "error": undefined,
+      "exitCode": 0,
+      "output": [
+        "✔ 0 session(s) of G4AAA revoked. Their access key still works; issue a recovery code if the key itself may be compromised.",
+      ],
+    },
+    {
+      "command": "recovery issue G4BBB --note lost key",
+      "data": {
+        "callsign": "G4BBB",
+        "expiresAt": "<time>",
+        "recoveryCode": "<code>",
+        "sessionsRevoked": 0,
+      },
+      "error": undefined,
+      "exitCode": 0,
+      "output": [
+        "Recovery code for G4BBB (shown ONCE — it is not stored anywhere in readable form):
+
+    <code>
+",
+        "Expires: <time> (72 hours). 0 session(s) were revoked; earlier unused recovery codes were superseded.",
+        "Hand it to G4BBB privately (in person or by a channel you trust — not a public group). They open /recover on the club site,",
+        "enter their callsign and this code, and receive a new access key. Their old access key keeps working until the code is redeemed.",
+      ],
+    },
+    {
+      "command": "recovery issue G4BBB",
+      "data": {
+        "callsign": "G4BBB",
+        "expiresAt": "<time>",
+        "recoveryCode": "<code>",
+        "sessionsRevoked": 0,
+      },
+      "error": undefined,
+      "exitCode": 0,
+      "output": [
+        "Recovery code for G4BBB (shown ONCE — it is not stored anywhere in readable form):
+
+    <code>
+",
+        "Expires: <time> (72 hours). 0 session(s) were revoked; earlier unused recovery codes were superseded.",
+        "Hand it to G4BBB privately (in person or by a channel you trust — not a public group). They open /recover on the club site,",
+        "enter their callsign and this code, and receive a new access key. Their old access key keeps working until the code is redeemed.",
+      ],
+    },
+    {
+      "command": "player suspend G4GON",
+      "data": undefined,
+      "error": {
+        "code": "PLAYER_DELETED",
+        "message": "G4GON has been deleted.",
+      },
+      "exitCode": 3,
+      "output": [
+        "✖ PLAYER_DELETED: G4GON has been deleted.",
+      ],
+    },
+    {
+      "command": "player unsuspend G4GON",
+      "data": undefined,
+      "error": {
+        "code": "PLAYER_NOT_SUSPENDED",
+        "message": "G4GON is deleted, not suspended.",
+      },
+      "exitCode": 3,
+      "output": [
+        "✖ PLAYER_NOT_SUSPENDED: G4GON is deleted, not suspended.",
+      ],
+    },
+    {
+      "command": "player handicap G4GON fog",
+      "data": undefined,
+      "error": {
+        "code": "PLAYER_DELETED",
+        "message": "G4GON has been deleted.",
+      },
+      "exitCode": 3,
+      "output": [
+        "✖ PLAYER_DELETED: G4GON has been deleted.",
+      ],
+    },
+    {
+      "command": "player delete G4GON --confirm G4GON",
+      "data": undefined,
+      "error": {
+        "code": "PLAYER_DELETED",
+        "message": "G4GON has already been deleted.",
+      },
+      "exitCode": 3,
+      "output": [
+        "✖ PLAYER_DELETED: G4GON has already been deleted.",
+      ],
+    },
+    {
+      "command": "recovery issue G4GON",
+      "data": undefined,
+      "error": {
+        "code": "PLAYER_DELETED",
+        "message": "G4GON has been deleted.",
+      },
+      "exitCode": 3,
+      "output": [
+        "✖ PLAYER_DELETED: G4GON has been deleted.",
+      ],
+    },
+    {
+      "command": "player suspend G4NOP",
+      "data": undefined,
+      "error": {
+        "code": "PLAYER_NOT_FOUND",
+        "message": "No player with callsign G4NOP.",
+      },
+      "exitCode": 3,
+      "output": [
+        "✖ PLAYER_NOT_FOUND: No player with callsign G4NOP.",
+      ],
+    },
+    {
+      "command": "sessions revoke G4NOP",
+      "data": undefined,
+      "error": {
+        "code": "PLAYER_NOT_FOUND",
+        "message": "No player with callsign G4NOP.",
+      },
+      "exitCode": 3,
+      "output": [
+        "✖ PLAYER_NOT_FOUND: No player with callsign G4NOP.",
+      ],
+    },
+    {
+      "command": "player delete G4BBB --yes --confirm G4NOP",
+      "data": undefined,
+      "error": {
+        "code": "CONFIRMATION_REQUIRED",
+        "message": "--confirm "G4NOP" does not match "G4BBB".",
+      },
+      "exitCode": 3,
+      "output": [
+        "Deleting G4BBB (id 2): credentials, sessions, aliases, 0 import(s), 1 QSO(s) and 1 provisional result(s) will be removed.
+0 completed-game standing(s) are kept and shown as "Deleted player". This cannot be undone (except by restoring a backup).
+NOTE: no deletion request is recorded for this player (organiser-initiated deletion).",
+        "✖ CONFIRMATION_REQUIRED: --confirm "G4NOP" does not match "G4BBB".",
+      ],
+    },
+    {
+      "command": "player delete G4AAA --confirm G4AAA --note asked at the club",
+      "data": {
+        "anonymisedCallsign": "DELETED-1",
+        "playerId": 1,
+        "qsosDeleted": 2,
+        "standingsKept": 1,
+      },
+      "error": undefined,
+      "exitCode": 0,
+      "output": [
+        "Deleting G4AAA (id 1): credentials, sessions, aliases, 1 import(s), 2 QSO(s) and 1 provisional result(s) will be removed.
+1 completed-game standing(s) are kept and shown as "Deleted player". This cannot be undone (except by restoring a backup).",
+        "✔ Deleted. The player row is now DELETED-1; completed standings show "Deleted player". Re-run "game rebuild" is not needed (provisional results were removed).",
+      ],
+    },
+  ],
+  "stored": {
+    "audit_log": [
+      {
+        "action": "player.suspended",
+        "actor": "organiser",
+        "at": "<now>",
+        "details_json": {
+          "note": "wrong person",
+          "playerId": 2,
+          "sessionsRevoked": 2,
+        },
+        "id": 1,
+        "subject": "G4BBB",
+      },
+      {
+        "action": "player.reinstated",
+        "actor": "organiser",
+        "at": "<now>",
+        "details_json": {
+          "note": "sorted",
+          "playerId": 2,
+        },
+        "id": 2,
+        "subject": "G4BBB",
+      },
+      {
+        "action": "player.handicap_set",
+        "actor": "organiser",
+        "at": "<now>",
+        "details_json": {
+          "from": null,
+          "note": "strong",
+          "playerId": 2,
+          "to": "thick",
+        },
+        "id": 3,
+        "subject": "G4BBB",
+      },
+      {
+        "action": "player.handicap_removed",
+        "actor": "organiser",
+        "at": "<now>",
+        "details_json": {
+          "from": "thick",
+          "playerId": 2,
+        },
+        "id": 4,
+        "subject": "G4BBB",
+      },
+      {
+        "action": "sessions.revoked",
+        "actor": "organiser",
+        "at": "<now>",
+        "details_json": {
+          "count": 2,
+          "note": "club PC",
+          "playerId": 1,
+        },
+        "id": 5,
+        "subject": "G4AAA",
+      },
+      {
+        "action": "sessions.revoked",
+        "actor": "organiser",
+        "at": "<now>",
+        "details_json": {
+          "count": 0,
+          "playerId": 1,
+        },
+        "id": 6,
+        "subject": "G4AAA",
+      },
+      {
+        "action": "recovery.issued",
+        "actor": "organiser",
+        "at": "<now>",
+        "details_json": {
+          "expiresAt": "<now + 72 h>",
+          "note": "lost key",
+          "playerId": 2,
+          "sessionsRevoked": 0,
+        },
+        "id": 7,
+        "subject": "G4BBB",
+      },
+      {
+        "action": "recovery.issued",
+        "actor": "organiser",
+        "at": "<now>",
+        "details_json": {
+          "expiresAt": "<now + 72 h>",
+          "playerId": 2,
+          "sessionsRevoked": 0,
+        },
+        "id": 8,
+        "subject": "G4BBB",
+      },
+      {
+        "action": "player.deleted",
+        "actor": "organiser",
+        "at": "<now>",
+        "details_json": {
+          "qsosDeleted": 2,
+          "requestedAt": 1700000000,
+          "standingsKept": 1,
+        },
+        "id": 9,
+        "subject": "player:1",
+      },
+    ],
+    "credentials": [
+      {
+        "created_at": 1700000000,
+        "created_by": "player",
+        "expires_at": null,
+        "id": 2,
+        "kind": "access_key",
+        "player_id": 2,
+        "revoked_at": null,
+        "used_at": null,
+        "verifier": "<verifier>",
+      },
+      {
+        "created_at": "<now>",
+        "created_by": "organiser",
+        "expires_at": "<now + 72 h>",
+        "id": 3,
+        "kind": "recovery_code",
+        "player_id": 2,
+        "revoked_at": "<now>",
+        "used_at": null,
+        "verifier": "<verifier>",
+      },
+      {
+        "created_at": "<now>",
+        "created_by": "organiser",
+        "expires_at": "<now + 72 h>",
+        "id": 4,
+        "kind": "recovery_code",
+        "player_id": 2,
+        "revoked_at": null,
+        "used_at": null,
+        "verifier": "<verifier>",
+      },
+    ],
+    "game_results": [
+      {
+        "achievements_json": "[]",
+        "certificate_json": null,
+        "consumed_qsos": 0,
+        "display_callsign": null,
+        "duplicate_square_contacts": 0,
+        "eligible_qsos": 0,
+        "final_rank": 1,
+        "fog_handicap": null,
+        "game_id": "2026-01",
+        "hits": 0,
+        "last_scoring_at": null,
+        "machines_destroyed": 0,
+        "missing_locator": 0,
+        "on_board_contacts": 0,
+        "out_of_board": 0,
+        "player_id": 1,
+        "qsos_to_final_score": null,
+        "recalculated_at": 1700000000,
+        "score": 5,
+        "shots_json": null,
+        "unique_shots": 0,
+      },
+      {
+        "achievements_json": "[]",
+        "certificate_json": null,
+        "consumed_qsos": 0,
+        "display_callsign": null,
+        "duplicate_square_contacts": 0,
+        "eligible_qsos": 0,
+        "final_rank": null,
+        "fog_handicap": null,
+        "game_id": "2026-02",
+        "hits": 0,
+        "last_scoring_at": null,
+        "machines_destroyed": 0,
+        "missing_locator": 0,
+        "on_board_contacts": 0,
+        "out_of_board": 0,
+        "player_id": 2,
+        "qsos_to_final_score": null,
+        "recalculated_at": 1700000000,
+        "score": 5,
+        "shots_json": null,
+        "unique_shots": 0,
+      },
+    ],
+    "import_batches": [],
+    "imports": [],
+    "player_aliases": [],
+    "players": [
+      {
+        "callsign": "DELETED-1",
+        "created_at": 1700000000,
+        "deletion_requested_at": 1700000000,
+        "display_name": null,
+        "fog_handicap": null,
+        "fog_handicap_set_at": null,
+        "id": 1,
+        "status": "deleted",
+        "updated_at": "<now>",
+      },
+      {
+        "callsign": "G4BBB",
+        "created_at": 1700000000,
+        "deletion_requested_at": null,
+        "display_name": null,
+        "fog_handicap": null,
+        "fog_handicap_set_at": null,
+        "id": 2,
+        "status": "active",
+        "updated_at": "<now>",
+      },
+      {
+        "callsign": "G4GON",
+        "created_at": 1700000000,
+        "deletion_requested_at": null,
+        "display_name": null,
+        "fog_handicap": null,
+        "fog_handicap_set_at": null,
+        "id": 3,
+        "status": "deleted",
+        "updated_at": 1700000000,
+      },
+    ],
+    "qsos": [
+      {
+        "band": "20m",
+        "created_at": 1700000000,
+        "fingerprint": "f3",
+        "first_import_id": "i1",
+        "game_id": "2026-02",
+        "id": 3,
+        "last_import_id": "i1",
+        "locator": "JO31",
+        "mode": "FT8",
+        "player_id": 2,
+        "qso_at": 1700000000,
+        "received_at": null,
+        "station_callsign": "G4AAA",
+        "station_source": "operator",
+        "worked_callsign": "DL1AA",
+      },
+    ],
+    "sessions": [
+      {
+        "created_at": 1700000000,
+        "expires_at": 4000000000,
+        "id": 3,
+        "last_seen_at": 1700000000,
+        "player_id": 2,
+        "revoked_at": "<now>",
+        "token_hash": "h2",
+      },
+      {
+        "created_at": 1700000000,
+        "expires_at": 4000000000,
+        "id": 4,
+        "last_seen_at": 1700000000,
+        "player_id": 2,
+        "revoked_at": "<now>",
+        "token_hash": "h3",
+      },
+    ],
+  },
+}
+`;

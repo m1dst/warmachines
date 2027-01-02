@@ -29,6 +29,7 @@ const TABLES = [
   'sessions',
   'credentials',
   'player_aliases',
+  'organisers',
   'players',
 ];
 

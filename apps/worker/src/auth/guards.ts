@@ -14,6 +14,8 @@ export const LIMITS = {
   importPerPlayer: { name: 'import-player', max: 300, windowSeconds: 3600 },
   /** Rebuild recomputes (and in shared-hits and team months rewrites) the whole month: kept rare. */
   rebuildPerPlayer: { name: 'rebuild-player', max: 10, windowSeconds: 3600 },
+  /** Changes made in the organiser area, per organiser (spec 020, FR-2011). */
+  organiserChange: { name: 'organiser-change', max: 60, windowSeconds: 3600 },
 } satisfies Record<string, LimitSpec>;
 
 /** Check-and-increment in one round trip; throws RATE_LIMITED when the limit is exceeded. */

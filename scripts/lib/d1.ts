@@ -108,8 +108,11 @@ export class D1 {
     this.persistTo = opts.target === 'local' && opts.persistTo ? resolve(opts.persistTo) : undefined;
   }
 
-  /** The D1 binding, opened on first use (Wrangler's `--persist-to X` keeps state in `X/v3`). */
-  private async binding(): Promise<D1Database> {
+  /**
+   * The D1 binding, opened on first use (Wrangler's `--persist-to X` keeps state in `X/v3`). Public so
+   * that commands can call rules shared with the Worker (`apps/worker/src/accounts`, spec 020).
+   */
+  async binding(): Promise<D1Database> {
     this.conn ??= openD1({
       configPath: this.config,
       binding: 'DB',

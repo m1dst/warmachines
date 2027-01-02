@@ -7,11 +7,27 @@ import { defineErrorCodes, ERROR_HINTS as KIT_ERROR_HINTS, type ApiErrorBody as 
 export const GAME_ERRORS = defineErrorCodes({
   GAME_NOT_OPEN: 409,
   GAME_COMPLETED: 409,
+  /** An organiser action the account's state or the role does not allow (spec 020); `details.reason` names the case. */
+  ORGANISER_REFUSED: 409,
 });
 
 export const ERROR_STATUS = GAME_ERRORS.status;
 
 export type ErrorCode = keyof typeof ERROR_STATUS;
+
+/** `details.reason` of ORGANISER_REFUSED (spec 020, contracts/api.md). */
+export type OrganiserRefusal =
+  | 'self'
+  | 'target_organiser'
+  | 'unchanged'
+  | 'not_active'
+  | 'not_suspended'
+  | 'deleted'
+  | 'not_registered'
+  | 'no_key'
+  | 'already_organiser'
+  | 'not_organiser'
+  | 'last_organiser';
 
 export type ApiErrorBody = KitApiErrorBody<ErrorCode>;
 
