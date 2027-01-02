@@ -1,6 +1,6 @@
 # War Machines Constitution
 
-War Machines is an open-source monthly competition for amateur radio clubs. Every club runs
+War Machines is a monthly competition for amateur radio clubs, free for non-commercial use. Every club runs
 its own independent installation on Cloudflare's Free plan. These principles govern every
 specification, plan, task, and line of code in this repository.
 
@@ -112,7 +112,7 @@ Rationale: clubs adopt the project only if it costs nothing and cannot surprise 
   migrations with documented rollback.
 - **API**: versioned under `/api/v1/` with typed contracts and stable error codes.
 - **Observability**: structured JSON logs with request IDs; no secrets or personal tokens.
-- **Licence**: open source (MIT); bundled third-party data and fonts must carry compatible licences.
+- **Licence**: PolyForm Noncommercial 1.0.0, source public, no commercial use (ADR-0033); bundled third-party data and fonts must carry compatible licences.
 
 ## Development Workflow and Quality Gates
 
@@ -136,9 +136,10 @@ artifacts and ADRs. Every review and every `/speckit-analyze` run checks complia
 conflicts are treated as critical findings. Runtime development guidance for agents lives in
 `AGENTS.md`.
 
-**Version**: 1.2.0 | **Ratified**: 2026-11-27 | **Last Amended**: 2026-11-27
+**Version**: 1.3.0 | **Ratified**: 2026-11-27 | **Last Amended**: 2027-01-02
 
-Amendment log: 1.2.0 (MINOR): Principle IV also allows changing the bands of a game before it
+Amendment log: 1.3.0 (MINOR): the licence is PolyForm Noncommercial 1.0.0
+(ADR-0033). 1.2.0 (MINOR): Principle IV also allows changing the bands of a game before it
 starts (`game set-bands`). 1.1.0 (MINOR): Principle IV allows changing the counting rules (modes, locator rule) of a
 game that is not yet completed through audited admin commands (ADR-0014); the opening line
 no longer says FT8-only. 1.0.1 (PATCH) — clarified Principle IV's replayability guarantee against the

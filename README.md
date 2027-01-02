@@ -150,4 +150,10 @@ Game design and website by **M1DST**. Source code: [github.com/m1dst/warmachines
 
 ## Licence
 
-[MIT](LICENSE). Map data: [Natural Earth](https://www.naturalearthdata.com/) (public domain).
+**War Machines must not be used commercially.** It is free for clubs, hobbyists and other
+non-commercial use under the [PolyForm Noncommercial License 1.0.0](LICENSE). You may copy it, change
+it and share it for any non-commercial purpose. Commercial use needs written permission from M1DST.
+
+Parts made by others keep their own licences: map data from
+[Natural Earth](https://www.naturalearthdata.com/) (public domain), the fonts in
+[`apps/web/public/fonts`](apps/web/public/fonts) (SIL Open Font License) and the npm packages.
