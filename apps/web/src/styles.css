@@ -1652,6 +1652,15 @@ progress {
 .actions > .action {
   width: 100%;
 }
+/* What cannot be undone: set apart by its own heading and border, never by colour alone. */
+.danger-zone {
+  display: grid;
+  gap: 8px;
+  margin-top: 20px;
+  padding: 14px;
+  border: 2px solid var(--c-red);
+  border-radius: var(--radius);
+}
 /* Tables that are not a ranking: the first row is not a leader. */
 .table--plain tbody tr:first-child td,
 .table--plain tbody tr:first-child th {

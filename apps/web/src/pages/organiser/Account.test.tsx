@@ -125,4 +125,36 @@ describe('actions', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('Nothing was changed');
     expect(screen.getByLabelText<HTMLInputElement>('Reason').value).toBe('a reason');
   });
+
+  it('deletes only with the callsign typed in, after saying what goes and what stays', async () => {
+    const site = await page();
+    const zone = within(screen.getByRole('region', { name: 'Delete this account' }));
+    expect(zone.getByText('M0MEM has not asked for their account to be deleted.')).toBeTruthy();
+    site.answers['POST /organiser/accounts/7/delete'] = {
+      account: account({ callsign: null, status: 'deleted', aliases: [], history: [], allowed: NOTHING_ALLOWED }),
+    };
+    const fields = { 'Your own access key': 'WM-MINE', 'Type M0MEM to confirm': 'M0ME' };
+    const said = await act('Delete the account', 'Delete M0MEM for good', fields);
+    for (const text of [
+      '40 contacts and 1 upload',
+      '1 result in months that are not final',
+      '1 final standing will stay',
+      'cannot be undone',
+      'register the callsign again',
+    ])
+      expect(said).toContain(text);
+    expect((await screen.findByRole('alert')).textContent).toContain('Type M0MEM to confirm.');
+    expect(site.asked.every((a) => a.method === 'GET')).toBe(true);
+    fireEvent.change(screen.getByLabelText('Type M0MEM to confirm'), { target: { value: 'm0mem' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Delete M0MEM for good' }));
+    await announced(/The account has been deleted/);
+    expect(site.asked.at(-1)!.body).toEqual({ reason: 'a reason', confirm: 'm0mem', currentAccessKey: 'WM-MINE' });
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Deleted player (account 7)');
+    expect(screen.queryByRole('region', { name: 'Delete this account' })).toBeNull();
+  });
+
+  it('says when the member asked to be deleted', async () => {
+    await page({ deletionRequestedAt: '2027-01-01T08:00:00Z' });
+    expect(screen.getByText('M0MEM asked for this on 2027-01-01 08:00 UTC.')).toBeTruthy();
+  });
 });

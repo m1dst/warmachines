@@ -19,8 +19,11 @@ export function actorName(actor: Actor): string {
   return actor.kind === 'cli' ? 'organiser' : `organiser:${actor.playerId}`;
 }
 
-/** `actor`: the organiser no longer has the role. `not_found`: no such account. */
-export type Refusal = OrganiserRefusal | 'actor' | 'not_found';
+/**
+ * `actor`: the organiser no longer has the role. `not_found`: no such account. `names_member`: the
+ * reason for a deletion contains a callsign of the member.
+ */
+export type Refusal = OrganiserRefusal | 'actor' | 'not_found' | 'names_member';
 export type Refused = { result: 'refused'; reason: Refusal };
 export type Outcome<Changed = object, Unchanged = object> = ({ result: 'changed' } & Changed) | ({ result: 'unchanged' } & Unchanged) | Refused;
 
@@ -301,7 +304,8 @@ export async function storedCounts(db: D1Database, playerId: number): Promise<St
 
 /**
  * C-14 deletion: removes personal data, anonymises the row and keeps completed standings. The
- * audit entry names the account by id only: the log must not keep the deleted callsign.
+ * audit entry names the account by id only: the log must not keep the deleted callsign, so a reason
+ * that contains it or any alias is refused, however it is written (research R5).
  */
 export async function deleteAccount(
   db: D1Database,
@@ -309,10 +313,16 @@ export async function deleteAccount(
   o: ChangeOptions,
 ): Promise<Outcome<{ anonymisedCallsign: string; qsosDeleted: number; standingsKept: number }>> {
   const counts = await storedCounts(db, playerId);
+  const plain = (text: string) => text.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const reason = plain(o.reason ?? '');
+  const { results: aliases } = reason
+    ? await db.prepare('SELECT callsign FROM player_aliases WHERE player_id = ?1').bind(playerId).all<{ callsign: string }>()
+    : { results: [] };
+  const namesMember = (callsign: string) => [callsign, ...aliases.map((a) => a.callsign)].some((name) => reason.includes(plain(name)));
   const anon = `DELETED-${playerId}`;
   const remove = (text: string) => db.prepare(text).bind(playerId);
   return perform(db, playerId, o, true, {
-    check: (t) => (t.status === 'deleted' ? refused('deleted') : null),
+    check: (t) => (t.status === 'deleted' ? refused('deleted') : namesMember(t.callsign) ? refused('names_member') : null),
     condition: () => notDeleted(playerId),
     action: () => 'player.deleted',
     subject: () => `player:${playerId}`,

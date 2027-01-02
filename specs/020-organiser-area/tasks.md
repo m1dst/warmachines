@@ -186,13 +186,13 @@ description: "Task list for 020 organiser area (stage 1)"
 
 ### Tests for User Story 6
 
-- [ ] T049 [P] [US6] Write failing tests in `apps/worker/test/organiser-accounts.test.ts`, block "deletion": wrong or missing `confirm`, missing reason and wrong key change nothing; a reason containing the callsign or any alias is refused, whatever its case, spaces or punctuation (`m0 abc`, `M0-ABC`); `self`, `target_organiser` and `deleted` refusals; final standings show "Deleted player"; the callsign can register again; after deletion the callsign is in no new audit entry and nowhere in the dashboard, list or account responses, including reasons of earlier actions
-- [ ] T050 [P] [US6] Extend `scripts/test/organiser-parity.test.ts` with deletion of accounts that have contacts in a finalised and an unfinished month
+- [X] T049 [P] [US6] Write failing tests in `apps/worker/test/organiser-accounts.test.ts`, block "deletion": wrong or missing `confirm`, missing reason and wrong key change nothing; a reason containing the callsign or any alias is refused, whatever its case, spaces or punctuation (`m0 abc`, `M0-ABC`); `self`, `target_organiser` and `deleted` refusals; final standings show "Deleted player"; the callsign can register again; after deletion the callsign is in no new audit entry and nowhere in the dashboard, list or account responses, including reasons of earlier actions
+- [X] T050 [P] [US6] Extend `scripts/test/organiser-parity.test.ts` with deletion of accounts that have contacts in a finalised and an unfinished month
 
 ### Implementation for User Story 6
 
-- [ ] T051 [US6] Add the reason check to `deleteAccount` in `apps/worker/src/accounts/actions.ts` and `POST /organiser/accounts/:id/delete` to `apps/worker/src/routes/organiser.ts`. Pass T049
-- [ ] T052 [US6] Add Delete to `apps/web/src/pages/organiser/Account.tsx` in its own labelled group: what goes with counts, what stays, that the callsign can be registered again, and the sentence when there was no request. Extend `Account.test.tsx` and `tests/e2e/organiser.spec.ts`
+- [X] T051 [US6] Add the reason check to `deleteAccount` in `apps/worker/src/accounts/actions.ts` and `POST /organiser/accounts/:id/delete` to `apps/worker/src/routes/organiser.ts`. Pass T049
+- [X] T052 [US6] Add Delete to `apps/web/src/pages/organiser/Account.tsx` in its own labelled group: what goes with counts, what stays, that the callsign can be registered again, and the sentence when there was no request. Extend `Account.test.tsx` and `tests/e2e/organiser.spec.ts`
 
 **Checkpoint**: privacy requests no longer wait for one person.
 

@@ -617,3 +617,83 @@ describe('dashboard (US5)', () => {
     expect(d.actions.slice(0, 2).map((a) => a.by)).toEqual(['Command line', 'M0ORG']);
   });
 });
+
+describe('deletion (US6)', () => {
+  const remove = (me: { client: Client; accessKey: string }, id: number, body: object = {}) =>
+    me.client.post(`/organiser/accounts/${id}/delete`, { reason: 'asked to go', confirm: 'M0MEM', currentAccessKey: me.accessKey, ...body });
+
+  async function member() {
+    const { client, accessKey } = await register('M0MEM');
+    const id = await idOf('M0MEM');
+    await env.DB.prepare(
+      "INSERT INTO player_aliases (player_id, callsign, status, created_at) VALUES (?1, 'GB0MEM', 'approved', 0), (?1, 'G7OLD/P', 'revoked', 0)",
+    )
+      .bind(id)
+      .run();
+    await client.post('/imports', importBody([qso({ grid: 'JO31' })]));
+    return { client, accessKey, id };
+  }
+
+  it('changes nothing without the callsign typed in, a reason that leaves the member out, and the right key', async () => {
+    const me = await organiser();
+    const { client, accessKey, id } = await member();
+    const before = await player(id);
+    for (const body of [{ confirm: undefined }, { confirm: 'M0ME' }, { confirm: 'GB0MEM' }, { reason: '' }, { currentAccessKey: undefined }])
+      expect(await refusalOf(await remove(me, id, body)), JSON.stringify(body)).toBe('400 VALIDATION_FAILED');
+    for (const reason of ['M0MEM asked', 'for m0 mem', 'M0-MEM', '(m0.mem)', 'was gb0mem', 'G7OLD P', 'g7old/p'])
+      expect(await refusalOf(await remove(me, id, { reason, currentAccessKey: 'wrong' })), reason).toBe('400 VALIDATION_FAILED');
+    expect(await refusalOf(await remove(me, id, { currentAccessKey: accessKey }))).toBe('401 INVALID_CREDENTIALS');
+    expect(await player(id)).toEqual(before);
+    expect(await auditLog()).toEqual([]);
+    expect((await client.json(await client.get('/auth/me'))).authenticated).toBe(true);
+  });
+
+  it('refuses for yourself, an organiser, and an account already deleted', async () => {
+    const me = await organiser();
+    await register('M0TWO');
+    const other = await makeOrganiser('M0TWO');
+    const gone = await loadedPlayer('M0GON');
+    await deleteAccount(env.DB, gone, { now: NOV_15, actor: CLI });
+    expect(await refusalOf(await remove(me, me.id, { confirm: 'M0ORG' }))).toBe('409 ORGANISER_REFUSED self');
+    expect(await refusalOf(await remove(me, other, { confirm: 'M0TWO' }))).toBe('409 ORGANISER_REFUSED target_organiser');
+    expect(await refusalOf(await remove(me, gone, { confirm: 'M0GON' }))).toBe('409 ORGANISER_REFUSED deleted');
+    expect(await refusalOf(await remove(me, 999_999))).toBe('404 NOT_FOUND');
+  });
+
+  it('removes the account, keeps final standings without a name, and leaves the callsign nowhere new', async () => {
+    const me = await organiser();
+    const { client, id } = await member();
+    await env.DB.prepare(
+      `INSERT INTO games (id, starts_at, ends_at, submission_closes_at, rules_json, rules_hash, engine_version, fleet_seed, fleet_commitment, created_at, created_by, finalised_at)
+       SELECT '2026-10', starts_at - 2678400, starts_at, starts_at, rules_json, 'h', '1', 's', 'c', 1, 'system', 2 FROM games WHERE id = '2026-11'`,
+    ).run();
+    await env.DB.prepare(
+      "INSERT INTO game_results (game_id, player_id, eligible_qsos, score, final_rank, display_callsign, recalculated_at) VALUES ('2026-10', ?1, 5, 9, 1, 'M0MEM', 1)",
+    )
+      .bind(id)
+      .run();
+    // An earlier action whose reason names the member.
+    await me.client.post(`/organiser/accounts/${id}/sign-out`, { reason: 'M0MEM left a laptop' });
+    const earlier = (await auditLog()).length;
+
+    const res = await remove(me, id, { confirm: ' m0mem ' });
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    expect((JSON.parse(text) as { account: OrganiserAccount }).account).toMatchObject({
+      callsign: null,
+      status: 'deleted',
+      aliases: [],
+      stored: { contacts: 0, uploads: 0, finalStandings: 1, unfinishedResults: 0 },
+    });
+    expect((await client.json(await client.get('/auth/me'))).authenticated).toBe(false);
+    const board = await (await new Client().get('/games/2026-10/leaderboard')).text();
+    expect(board).toContain('Deleted player');
+    expect(JSON.stringify((await auditLog()).slice(earlier))).not.toMatch(/M0MEM|GB0MEM/);
+    const everything = text + (await everythingRead(me.client, id)) + board;
+    for (const name of ['M0MEM', 'GB0MEM', 'G7OLD', 'laptop']) expect(everything).not.toContain(name);
+    expect(everything).toContain('asked to go');
+    expect((await new Client().post('/auth/register', { callsign: 'M0MEM' })).status).toBe(201);
+    // The new owner's page shows nothing of the old one.
+    expect((await read<OrganiserAccount>(me.client, `/organiser/accounts/${await idOf('M0MEM')}`)).history).toEqual([]);
+  });
+});

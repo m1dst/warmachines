@@ -118,3 +118,23 @@ test('US5: the dashboard is the first page and leads to an account that is waiti
   await expect(me.page.getByText(`${them.callsign} asked for their account to be deleted`)).toBeVisible();
   adminTool('organiser', 'remove', me.callsign, '--confirm', me.callsign);
 });
+
+test('US6: deleting an account leaves its callsign nowhere, and free to register again', async ({ browser }) => {
+  const them = await joined(browser);
+  const me = await organiserAt(browser, them.callsign);
+  await me.page.getByRole('button', { name: 'Delete the account' }).click();
+  await me.page.getByLabel(`Type ${them.callsign} to confirm`).fill(them.callsign);
+  await me.page.getByLabel('Reason').fill('asked by phone');
+  await me.page.getByLabel('Your own access key').fill(me.key);
+  await me.page.getByRole('button', { name: `Delete ${them.callsign} for good` }).click();
+  await expect(me.page.getByText('The account has been deleted.')).toBeFocused();
+  for (const path of ['/organiser', '/organiser/accounts']) {
+    await me.page.goto(path);
+    await expect(me.page.getByRole('table').first()).toBeVisible();
+    expect(await me.page.content()).not.toContain(them.callsign);
+  }
+  await joinOnly(them.page, them.callsign);
+  await them.page.reload();
+  await expect(them.page.getByRole('link', { name: them.callsign })).toBeVisible();
+  adminTool('organiser', 'remove', me.callsign, '--confirm', me.callsign);
+});

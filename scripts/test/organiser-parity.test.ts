@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
+  deleteAccount,
   issueRecoveryCode,
   restoreAccount,
   signOutEverywhere,
@@ -141,6 +142,14 @@ describe('the site does what the command line does', () => {
       [suspendAccount, restoreAccount],
     );
     expect(r.site).toEqual(r.cli);
+  }, 60_000);
+
+  it('deletion, apart from the reason, which the command line does not keep', async () => {
+    const r = await same((call) => [['player', 'delete', call, '--confirm', call]], [deleteAccount]);
+    const entry = (rows: Record<string, unknown[]>) => rows.audit_log![0] as { details_json: string };
+    expect(JSON.parse(entry(r.site).details_json)).toEqual({ ...JSON.parse(entry(r.cli).details_json), note: 'a reason' });
+    expect({ ...r.site, audit_log: null }).toEqual({ ...r.cli, audit_log: null });
+    expect(Object.keys(r.site).sort()).toEqual(['audit_log', 'game_results', 'players']); // everything else is gone
   }, 60_000);
 
   it('signing out everywhere', async () => {

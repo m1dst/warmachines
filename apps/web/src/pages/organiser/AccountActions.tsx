@@ -4,6 +4,7 @@ import type { OrganiserAccount, OrganiserChangeResponse, RecoveryCodeResponse } 
 import { Action, type ActionValues } from './ActionForm.js';
 import { RecoveryCodeDialog, type NewCode } from './RecoveryCodeDialog.js';
 import { useOrganiserApi } from './use-organiser-api.js';
+import { plural, utc } from '../../lib/format.js';
 import { nameOf } from './words.js';
 
 /** Why some or all actions are missing, or null. */
@@ -66,6 +67,34 @@ export function AccountActions({ a, onChanged }: { a: OrganiserAccount; onChange
           </Action>
         ) : null}
       </div>
+      {a.allowed.delete ? (
+        <section className="danger-zone" aria-label="Delete this account">
+          <h3 className="h4">Delete this account</h3>
+          <p>{a.deletionRequestedAt ? `${name} asked for this on ${utc(a.deletionRequestedAt)}.` : `${name} has not asked for their account to be deleted.`}</p>
+          <Action
+            label="Delete the account"
+            title={`Delete ${name}`}
+            submitLabel={`Delete ${name} for good`}
+            danger
+            typeCallsign={name}
+            ownKey
+            onSubmit={simple('delete', 'The account has been deleted.')}
+          >
+            <p>This cannot be undone on the site. It removes:</p>
+            <ul>
+              <li>their access key, sign-ins and aliases</li>
+              <li>
+                {plural(a.stored.contacts, 'contact')} and {plural(a.stored.uploads, 'upload')}
+              </li>
+              <li>{plural(a.stored.unfinishedResults, 'result')} in months that are not final, and their certificates</li>
+            </ul>
+            <p>
+              {plural(a.stored.finalStandings, 'final standing')} will stay, shown as &quot;Deleted player&quot;. Anyone can register the callsign again. Leave
+              the callsign out of the reason: the reason is kept.
+            </p>
+          </Action>
+        </section>
+      ) : null}
       {code ? <RecoveryCodeDialog {...code} onClose={() => setCode(null)} /> : null}
     </>
   );

@@ -15,7 +15,16 @@ import {
   type RecoveryCodeResponse,
   isoUtc,
 } from '@war-machines/shared';
-import { issueRecoveryCode, restoreAccount, signOutEverywhere, suspendAccount, type ChangeOptions, type Outcome, type Refused } from '../accounts/actions.js';
+import {
+  deleteAccount,
+  issueRecoveryCode,
+  restoreAccount,
+  signOutEverywhere,
+  suspendAccount,
+  type ChangeOptions,
+  type Outcome,
+  type Refused,
+} from '../accounts/actions.js';
 import { grantOrganiser, isActiveOrganiser, listOrganisers, removeOrganiser } from '../accounts/organisers.js';
 import { recentActions } from '../accounts/history.js';
 import { ACCOUNT_LABELS, PAGE_SIZE, attention, getAccount, listAccounts, monthContacts, type AccountLabel } from '../accounts/queries.js';
@@ -89,6 +98,8 @@ function refusal({ reason }: Refused): ApiError {
   // The role went between the first check and the change: from now on this address does not exist.
   if (reason === 'actor') return unknownAddress();
   if (reason === 'not_found') return new ApiError('NOT_FOUND', 'No such account');
+  if (reason === 'names_member')
+    return new ApiError('VALIDATION_FAILED', 'Leave their callsign and aliases out of the reason: it is kept after the account has gone.', { field: 'reason' });
   return new ApiError('ORGANISER_REFUSED', REFUSED[reason], { reason });
 }
 
@@ -202,6 +213,18 @@ async function recoveryCode(c: RequestContext): Promise<Response> {
   return json(answer);
 }
 
+async function removeAccount(c: RequestContext): Promise<Response> {
+  const { me, body, change } = await organiserChange(c);
+  const id = accountId(c);
+  const confirm = normalizeCallsign(requireString(body, 'confirm', 20));
+  const options = withOwnKey(c, me, body, change);
+  const member = await c.env.DB.prepare("SELECT callsign FROM players WHERE id = ?1 AND status <> 'deleted'").bind(id).first<{ callsign: string }>();
+  if (member && member.callsign !== confirm) throw new ApiError('VALIDATION_FAILED', `Type ${member.callsign} to confirm the deletion.`, { field: 'confirm' });
+  made(await deleteAccount(c.env.DB, id, options));
+  const answer: OrganiserChangeResponse = { account: await readAccount(c, me, id) };
+  return json(answer);
+}
+
 export function registerOrganiserRoutes(router: Router): void {
   const get = (path: string, handler: Handler) => router.get(`/organiser${path}`, handler);
   const post = (path: string, handler: Handler) => router.post(`/organiser${path}`, handler);
@@ -212,6 +235,7 @@ export function registerOrganiserRoutes(router: Router): void {
   post('/accounts/:id/restore', simpleChange(restoreAccount));
   post('/accounts/:id/sign-out', simpleChange(signOutEverywhere));
   post('/accounts/:id/recovery-code', recoveryCode);
+  post('/accounts/:id/delete', removeAccount);
   get('/organisers', organisers);
   post('/organisers', addOrganiser);
   post('/organisers/:id/remove', dropOrganiser);
