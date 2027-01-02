@@ -70,7 +70,7 @@ When the account has been deleted, the line says "Deleted player" and **leaves o
 
 **Consequence**: an organiser whose session has expired also gets 404. The organiser pages therefore re-read `/auth/me` on a 404 and, if signed out, show the normal sign-in prompt.
 
-The web bundle contains the organiser pages' code, as the project is open source. What must not leak is whether this club has organisers or who they are.
+The web bundle contains the organiser pages' code, as the source is public. What must not leak is whether this club has organisers or who they are.
 
 ## R7. Re-entering the key
 

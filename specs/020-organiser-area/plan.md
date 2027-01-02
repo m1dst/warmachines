@@ -48,7 +48,7 @@ No open questions remain; decisions are in [research.md](research.md).
 | VI | Security and Privacy | Role re-read per request; origin check, limits and bounded input on every change; own key for the three weightiest; codes shown once and stored as verifiers; recovery stays organiser-approved. Only the role is newly stored | PASS |
 | VII | Test-First, Verified | Access, leak, parity and concurrency tests are written before the code they check | PASS |
 | VIII | Accessible, Responsive | Existing components, text labels, focus handling, axe checks on all four pages | PASS |
-| - | Engineering constraints | Numbered migration with rollback note; typed contracts and one new stable error code; ADR-0033 supersedes part of ADR-0004 | PASS |
+| - | Engineering constraints | Numbered migration with rollback note; typed contracts and one new stable error code; ADR-0034 supersedes part of ADR-0004 | PASS |
 
 No violations, so Complexity Tracking is empty.
 
@@ -111,7 +111,7 @@ apps/web/src/
 └── styles.css                            # badges and action groups
 tests/e2e/organiser.spec.ts               # new; a11y-smoke.spec.ts extended
 docs/
-├── decisions/0033-organiser-area.md      # new; 0004 marked superseded in part
+├── decisions/0034-organiser-area.md      # new; 0004 marked superseded in part
 ├── ARCHITECTURE.md  OPERATIONS.md  FREE_TIER_BUDGET.md  TRACEABILITY.md
 specs/007-.../spec.md                     # FR-702 points to this spec
 specs/006-.../contracts/api-v1.md         # change log
@@ -129,7 +129,7 @@ Steps 1 to 3 change nothing visible. The area opens only when someone is granted
 4. **Acting on accounts** (Stories 3 and 4): recovery code, suspend, restore, sign out; parity and concurrency tests.
 5. **Dashboard** (Story 5).
 6. **Deletion and handicaps** (Stories 6 and 7).
-7. **Finish**: privacy page, export, backup count, ADR-0033, guides, traceability, cost measurements, accessibility.
+7. **Finish**: privacy page, export, backup count, ADR-0034, guides, traceability, cost measurements, accessibility.
 
 Grant the role on the live site only after step 7, when the privacy page tells members what organisers can see.
 

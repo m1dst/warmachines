@@ -148,7 +148,7 @@ function Shell() {
       </main>
       <footer className="footer">
         <p>
-          War Machines, an open-source amateur radio club competition. Game design and website by{' '}
+          War Machines, an amateur radio club competition, free for non-commercial use. Game design and website by{' '}
           <a href="https://github.com/m1dst/warmachines" rel="noopener">
             M1DST
           </a>
