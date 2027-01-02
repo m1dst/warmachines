@@ -122,10 +122,12 @@ export function toDetail(g: GameRow, now: number, rulesChanges: RulesChange[] = 
  * organiser's free-text note is not.
  */
 export async function loadRulesChanges(db: D1Database, game: Pick<GameRow, 'id' | 'starts_at'>): Promise<RulesChange[]> {
-  // Changes made before the month started simply set its rules; only later ones are announced.
+  // Changes made before the month started simply set its rules; only later ones are announced. Only
+  // organisers make them; the condition on `actor` is literal text so that the partial index of
+  // migration 0008 is used, instead of reading every audit entry since the month began.
   const { results } = await db
     .prepare(
-      "SELECT at, action, details_json FROM audit_log WHERE subject = ?1 AND at >= ?2 AND action IN ('game.set_modes', 'game.set_locator_rule') ORDER BY at, id",
+      "SELECT at, action, details_json FROM audit_log WHERE subject = ?1 AND at >= ?2 AND substr(actor, 1, 9) = 'organiser' AND action IN ('game.set_modes', 'game.set_locator_rule') ORDER BY at, id",
     )
     .bind(game.id, game.starts_at)
     .all<{ at: number; action: string; details_json: string }>();

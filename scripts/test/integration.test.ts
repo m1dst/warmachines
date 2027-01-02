@@ -758,6 +758,88 @@ describe('player handicap: a fog or thick fog handicap for one player (spec 018)
   }, 120_000);
 });
 
+describe('organiser role: who can use the organiser area (spec 020)', () => {
+  const state = join(root, 'organisers');
+  const db = new D1({ target: 'local', persistTo: state });
+  const cmd = (...argv: string[]) => admin([...argv, '--persist-to', state]);
+  const code = async (...argv: string[]) => {
+    const r = await cmd(...argv);
+    return r.error ? `${r.exitCode} ${r.error.code}` : r.exitCode;
+  };
+  const printed = async (...argv: string[]) => {
+    vi.mocked(console.log).mockClear();
+    vi.mocked(console.error).mockClear();
+    await cmd(...argv);
+    return [...vi.mocked(console.log).mock.calls, ...vi.mocked(console.error).mock.calls].flat().join('\n');
+  };
+  const entries = () => db.query(sql`SELECT actor, action, subject, details_json FROM audit_log WHERE action LIKE 'organiser.%' ORDER BY id`);
+
+  beforeAll(async () => {
+    await db.applyMigrations();
+    await db.exec([
+      sql`INSERT INTO players (id, callsign, status, created_at, updated_at) VALUES
+          (1, 'M0AAA', 'active', ${now}, ${now}), (2, 'M0BBB', 'active', ${now}, ${now}), (3, 'M0LDD', 'active', ${now}, ${now}), (4, 'M0SUS', 'suspended', ${now}, ${now})`,
+      ...[1, 2, 4].map((id) => sql`INSERT INTO credentials (player_id, kind, verifier, created_at) VALUES (${id}, 'access_key', ${`v${id}`}, ${now})`),
+    ]);
+  }, 60_000);
+  afterAll(() => db.close());
+
+  it('refuses whoever cannot be one, and lists nobody at first', async () => {
+    expect((await cmd('organiser', 'list')).data).toEqual([]);
+    expect(await code('organiser', 'add', 'M0NOB')).toBe('3 PLAYER_NOT_FOUND');
+    expect(await code('organiser', 'add', 'M0SUS')).toBe('3 PLAYER_SUSPENDED');
+    expect(await code('organiser', 'add', 'M0LDD')).toBe('3 PLAYER_HAS_NO_KEY');
+    await db.exec([sql`UPDATE credentials SET revoked_at = ${now} WHERE player_id = 2`]);
+    expect(await code('organiser', 'add', 'M0BBB')).toBe('3 PLAYER_HAS_NO_KEY');
+    await db.exec([sql`UPDATE credentials SET revoked_at = NULL WHERE player_id = 2`]);
+    expect(await code('organiser', 'remove', 'M0AAA')).toBe('3 NOT_ORGANISER');
+    expect(await code('organiser', 'frob')).toBe('2 INVALID_ARGUMENT');
+    expect(await entries()).toEqual([]);
+  }, 60_000);
+
+  it('makes the first one, shows the role, and removes others freely', async () => {
+    expect((await cmd('organiser', 'add', 'm0aaa', '--note', 'chair')).data).toEqual({ changed: true });
+    expect(await code('organiser', 'add', 'M0AAA')).toBe('3 ALREADY_ORGANISER');
+    expect(await code('organiser', 'add', 'M0BBB')).toBe(0);
+    expect((await cmd('organiser', 'list')).data).toMatchObject([
+      { callsign: 'M0AAA', status: 'active', grantedBy: 'Command line' },
+      { callsign: 'M0BBB', status: 'active', grantedBy: 'Command line' },
+    ]);
+    expect(await printed('player', 'show', 'M0AAA')).toMatch(/Organiser: yes \(since 20/);
+    expect(await printed('player', 'show', 'M0LDD')).toContain('Organiser: no');
+    expect(((await cmd('player', 'list', '--organisers')).data as { callsign: string }[]).map((p) => p.callsign)).toEqual(['M0AAA', 'M0BBB']);
+    expect((await cmd('organiser', 'remove', 'M0BBB')).data).toEqual({ changed: true });
+    expect(await entries()).toEqual([
+      { actor: 'organiser', action: 'organiser.granted', subject: 'M0AAA', details_json: '{"playerId":1,"note":"chair"}' },
+      { actor: 'organiser', action: 'organiser.granted', subject: 'M0BBB', details_json: '{"playerId":2}' },
+      { actor: 'organiser', action: 'organiser.removed', subject: 'M0BBB', details_json: '{"playerId":2}' },
+    ]);
+  }, 60_000);
+
+  it('asks for the callsign before removing the last active one', async () => {
+    expect(await code('organiser', 'remove', 'M0AAA', '--confirm', 'M0BBB')).toBe('3 CONFIRMATION_REQUIRED');
+    expect((await cmd('organiser', 'list')).data).toHaveLength(1);
+    expect(await code('organiser', 'remove', 'M0AAA', '--confirm', 'M0AAA')).toBe(0);
+    expect((await cmd('organiser', 'list')).data).toEqual([]);
+  }, 60_000);
+
+  it('warns when an organiser is suspended or deleted, and deleting takes the role', async () => {
+    await cmd('organiser', 'add', 'M0AAA');
+    await cmd('organiser', 'add', 'M0BBB');
+    const first = await printed('player', 'suspend', 'M0AAA');
+    expect(first).toContain('NOTE: M0AAA is an organiser. ');
+    expect(await printed('player', 'suspend', 'M0BBB')).toContain('the last active one');
+    expect(await printed('player', 'suspend', 'M0LDD')).not.toContain('organiser.');
+    await cmd('player', 'unsuspend', 'M0AAA');
+    expect(await printed('player', 'delete', 'M0AAA', '--confirm', 'M0AAA')).toContain('Deleting them removes the role too.');
+    expect((await cmd('organiser', 'list')).data).toMatchObject([{ callsign: 'M0BBB', status: 'suspended' }]);
+  }, 60_000);
+
+  it('the help says organisers can read notes', async () => {
+    expect(await printed('help')).toContain('Organisers can read every --note on the website');
+  });
+});
+
 describe('mode groups (spec 019)', () => {
   const rulesOf = async (id: string) =>
     JSON.parse((await dbA.first<{ rules_json: string }>(sql`SELECT rules_json FROM games WHERE id = ${id}`))!.rules_json) as GameRules;

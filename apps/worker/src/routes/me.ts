@@ -194,10 +194,16 @@ async function myQsos(c: RequestContext): Promise<Response> {
   return json(body);
 }
 
+/** The organiser role in a member's own export, for organisers only (spec 020, FR-2026). Names no other organiser. */
+function organiserRole(row: unknown): { organiser?: { grantedAt: string; grantedBy: string } } {
+  const r = row as { granted_at: number; granted_by: string } | undefined;
+  return r ? { organiser: { grantedAt: isoUtc(r.granted_at), grantedBy: r.granted_by === 'organiser' ? 'command line' : 'another organiser' } } : {};
+}
+
 async function exportData(c: RequestContext): Promise<Response> {
   const p = await requirePrincipal(c, { allowSuspended: true });
   const db = c.env.DB;
-  const [player, aliases, qsos, imports, results] = await db.batch([
+  const [player, aliases, qsos, imports, results, role] = await db.batch([
     db.prepare('SELECT callsign, status, created_at, deletion_requested_at, fog_handicap FROM players WHERE id = ?1').bind(p.playerId),
     db.prepare('SELECT callsign, status, created_at FROM player_aliases WHERE player_id = ?1').bind(p.playerId),
     db
@@ -215,6 +221,7 @@ async function exportData(c: RequestContext): Promise<Response> {
         'SELECT r.game_id, r.score, r.hits, r.machines_destroyed, r.unique_shots, r.consumed_qsos, r.final_rank, g.rules_json, g.finalised_at FROM game_results r JOIN games g ON g.id = r.game_id WHERE r.player_id = ?1 ORDER BY r.game_id',
       )
       .bind(p.playerId),
+    db.prepare('SELECT granted_at, granted_by FROM organisers WHERE player_id = ?1').bind(p.playerId),
   ]);
   // Thick fog (spec 017) or a thick fog handicap (spec 018): results of a month still in thick fog
   // stay out until its fog clears.
@@ -229,7 +236,7 @@ async function exportData(c: RequestContext): Promise<Response> {
       'Personal data held by this War Machines installation. Credentials and sessions are stored only as one-way hashes and are not included.' +
       ' Results of months in thick fog are included once their fog clears.' +
       ' The same holds for months played under a thick fog handicap.',
-    player: player?.results[0] ?? null,
+    player: player?.results[0] ? { ...player.results[0], ...organiserRole(role?.results[0]) } : null,
     aliases: aliases?.results ?? [],
     qsos: qsos?.results ?? [],
     imports: imports?.results ?? [],

@@ -5,6 +5,54 @@ stable IDs and `docs/TRACEABILITY.md` maps them to tests). Paths are from the re
 Every spec has a section, newest first. `npm run traceability` checks the links (CI runs it):
 every requirement a spec defines has a row, and every test file a row names exists.
 
+## 020 Organiser area
+
+Spec: [specs/020-organiser-area/spec.md](../specs/020-organiser-area/spec.md). Decision:
+[ADR-0034](decisions/0034-organiser-area.md).
+
+| Requirement | Summary | Tests |
+|---|---|---|
+| FR-2001 | A registered, active player with a key may be an organiser; nothing changes without one | `scripts/test/integration.test.ts` (organiser role); `apps/worker/test/organiser-access.test.ts` (refuses whoever cannot be one; /auth/me) |
+| FR-2002 | Command line grants, removes and lists; first and last organiser | `scripts/test/integration.test.ts` (organiser role); `tests/e2e/organiser.spec.ts` (US1) |
+| FR-2003 | Organisers add, remove and step down; never none left | `apps/worker/test/organiser-access.test.ts` (adding organisers; removing organisers); `apps/web/src/pages/organiser/area.test.tsx` (Organisers page) |
+| FR-2004 | Role checked on every request | `apps/worker/test/organiser-access.test.ts` (ends access on the next request); `apps/worker/test/organiser-accounts.test.ts` (loses the role while a change is under way) |
+| FR-2005 | Everyone else gets the unknown address answer | `apps/worker/test/organiser-access.test.ts` (the organiser area exists only for active organisers) |
+| FR-2006 | Link for organisers only; the public site names none | `apps/worker/test/organiser-access.test.ts` (tells nobody else who the organisers are); `apps/web/src/pages/organiser/area.test.tsx` (the way in) |
+| FR-2007 | Own key needed for adding, codes and deletion; never filled in | `apps/worker/test/organiser-accounts.test.ts` (re-entering the key; recovery codes; deletion); `apps/web/src/pages/organiser/ActionForm.test.tsx`; `apps/web/src/pages/organiser/Dashboard.test.tsx` (warns when this browser remembers the key) |
+| FR-2008 | Nothing on your own account | `apps/worker/test/organiser-accounts.test.ts` (refuses every action on the organiser's own account); `apps/web/src/pages/organiser/Account.test.tsx` (a sentence instead of actions) |
+| FR-2009 | Other organisers are protected, apart from restoring and handicap | `apps/worker/test/organiser-accounts.test.ts` (protects other organisers); `apps/web/src/pages/organiser/Account.test.tsx` (a sentence instead of actions) |
+| FR-2010 | Changing a key needs the current key | `apps/worker/test/auth.test.ts` (key rotation) |
+| FR-2011 | Same-origin check and 60 changes an hour | `apps/worker/test/organiser-access.test.ts` (refuses another origin, and the 61st change in an hour) |
+| FR-2012 | List, pages, search and filters | `apps/worker/test/organiser-accounts.test.ts` (finding accounts); `apps/web/src/pages/organiser/Accounts.test.tsx` |
+| FR-2013 | What an account page shows | `apps/worker/test/organiser-accounts.test.ts` (shows what one account holds); `apps/web/src/pages/organiser/Account.test.tsx` (account page) |
+| FR-2014 | No access key yet, explained | `apps/worker/test/organiser-accounts.test.ts` (searches and filters by label); `apps/web/src/pages/organiser/Account.test.tsx` (explains what it means) |
+| FR-2015 | Same effect and same rules as the command line | `scripts/test/organiser-parity.test.ts`; `scripts/test/account-commands.test.ts` |
+| FR-2016 | All or nothing, refused with a reason | `apps/worker/test/organiser-accounts.test.ts` (guarded change; suspending, restoring and signing out) |
+| FR-2017 | Deletion: callsign typed, consequences said, callsign not kept | `apps/worker/test/organiser-accounts.test.ts` (deletion); `apps/web/src/pages/organiser/Account.test.tsx` (deletes only with the callsign typed in); `tests/e2e/organiser.spec.ts` (US6) |
+| FR-2018 | Recovery code shown once and kept nowhere | `apps/worker/test/organiser-accounts.test.ts` (recovery codes); `apps/web/src/pages/organiser/RecoveryCodeDialog.test.tsx`; `tests/e2e/organiser.spec.ts` (US3) |
+| FR-2019 | What is waiting, with counts and links | `apps/worker/test/organiser-accounts.test.ts` (dashboard); `apps/web/src/pages/organiser/Dashboard.test.tsx`; `tests/e2e/organiser.spec.ts` (US5) |
+| FR-2020 | The month and the newest 20 actions | `apps/worker/test/organiser-accounts.test.ts` (dashboard; history of organiser actions); `apps/web/src/pages/organiser/Dashboard.test.tsx` |
+| FR-2021 | No hidden position, seed or result | `apps/worker/test/organiser-leak.test.ts` |
+| FR-2022 | No contacts, locators, keys, tokens or stored forms | `apps/worker/test/organiser-accounts.test.ts` (never a secret, a contact or a square) |
+| FR-2023 | Command-line jobs have no address | `apps/worker/test/organiser-access.test.ts` (offers only the addresses in the contract) |
+| FR-2024 | Reason of 1 to 300 characters; one entry with each change | `apps/worker/test/organiser-access.test.ts` (needs a reason); `apps/worker/test/organiser-accounts.test.ts` (guarded change; records the organiser by id) |
+| FR-2025 | Reading is not recorded; normal audit retention | `apps/worker/test/organiser-accounts.test.ts` (records nothing when read); `apps/worker/test/lifecycle.test.ts` (audit retention) |
+| FR-2026 | Role in export, backup and restore; gone with the account | `apps/worker/test/imports.test.ts` (exports the organiser role to organisers only); `scripts/test/integration.test.ts` (backup and restore); `apps/worker/test/organiser-accounts.test.ts` (deleting takes the role with it) |
+| FR-2027 | Privacy page | `apps/web/src/pages/Privacy.test.tsx` (says what organisers can see and do) |
+| FR-2028 | Theme, phone, keyboard, accessibility | `tests/e2e/a11y-smoke.spec.ts` (the organiser area); `apps/web/src/contrast.test.ts` |
+| FR-2029 | Normal dashes only | A search of every added line for the em dash (U+2014) finds none (checked by hand, task T065) |
+| FR-2030 | Operations guide | [OPERATIONS.md](OPERATIONS.md) section 3.8, checked by hand |
+| FR-2031 | ADR, and pointers from ADR-0004, spec 007 and the architecture | [ADR-0034](decisions/0034-organiser-area.md), checked by hand |
+| SC-2001 | Recovery code within a minute on a phone | To be timed by hand (task T066); the steps are in `tests/e2e/organiser.spec.ts` (US3) |
+| SC-2002 | Suspend within 30 seconds of opening the dashboard | To be timed by hand (task T066); the steps are in `tests/e2e/organiser.spec.ts` (US4, US5) |
+| SC-2003 | Site and command line leave the same data | `scripts/test/organiser-parity.test.ts` |
+| SC-2004 | No leak in any kind of month | `apps/worker/test/organiser-leak.test.ts` |
+| SC-2005 | Same answer as an unknown address for every address and method | `apps/worker/test/organiser-access.test.ts` (answers everyone else exactly as an unknown address does) |
+| SC-2006 | A session without the key is not enough | `apps/worker/test/organiser-access.test.ts` (needs the organiser's own key); `apps/worker/test/organiser-accounts.test.ts` (recovery codes; deletion); `apps/worker/test/auth.test.ts` (key rotation) |
+| SC-2007 | Always an active organiser left | `apps/worker/test/organiser-access.test.ts` (keeps at least one when two act at the same moment) |
+| SC-2008 | Cost for 250 accounts | `apps/worker/test/organiser-accounts.test.ts` (cost); figures in [FREE_TIER_BUDGET.md](FREE_TIER_BUDGET.md) |
+| SC-2009 | Existing tests unchanged without organisers | Every existing test passes unchanged (`npm test`, `npm run test:e2e`); checked by hand (task T065) |
+
 ## 019 Mode groups
 
 Spec: [specs/019-mode-groups/spec.md](../specs/019-mode-groups/spec.md). Decision:
@@ -337,7 +385,7 @@ Spec: [specs/007-organiser-operations-and-data-recovery/spec.md](../specs/007-or
 | Requirement | Summary | Tests |
 |---|---|---|
 | FR-701 | One organiser command, local by default, prints the target | `scripts/test/unit.test.ts` (admin main rejects invalid input with exit 2: unknown command, `--env staging`); `scripts/test/integration.test.ts` (organiser workflow on isolated local D1); printing the target checked by hand |
-| FR-702 | No admin web interface, endpoint or stored organiser credential | Design rule (ADR-0004): no admin route in `apps/worker/src`; checked by hand |
+| FR-702 | Superseded by spec 020: organisers can look after accounts on the website, nothing else | `apps/worker/test/organiser-access.test.ts` (offers only the addresses in the contract) |
 | FR-703 | One audit event per state change, atomic with it | `scripts/test/integration.test.ts` (set-modes: audited; deletes a player per C-14: `player.deleted` audit without the callsign; game load audited; qso remove audits); one event for every command checked by hand |
 | FR-704 | Destructive commands need typed confirmation | `scripts/test/integration.test.ts` (set-modes, finalise and player delete refuse a wrong or missing `--confirm`; game load and qso remove refuse `--confirm wrong`; game replace validates before changing anything) |
 | FR-705 | JSON output and exit statuses 0-4 | `scripts/test/unit.test.ts` (maps errors to exit codes; admin main rejects invalid input with exit 2); `scripts/test/integration.test.ts` (verify exits 1 on a difference; refusals exit 3) |

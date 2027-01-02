@@ -59,6 +59,28 @@ one player's kept contacts once, as the public board route does, and stores the 
 `GET /me/certificates` is one query. Drawing the certificate, the PNG and the PDF all happen in
 the browser, so downloads cost the Worker nothing.
 
+### Organiser area (spec 020, ADR-0034)
+
+Measured 2027-01-02 by `apps/worker/test/organiser-accounts.test.ts` (block "cost"), which fails above
+20 queries or 7,000 rows for any page. The test club has 250 accounts, a year of finished months with
+everyone in them, 20 uploads and 20 audit entries per member, and opens an account with 1,000 contacts.
+
+| Page | Queries | D1 rows read |
+|---|---|---|
+| Dashboard | 10 | 1,706 |
+| Accounts, one page of 25 | 5 | 1,600 |
+| Accounts, search or label | 5 | up to 1,770 |
+| One account | 9 | 4,860 |
+| Organisers | 4 | 507 |
+
+Ten of each in a day read about 105,000 rows, 2.1% of the free 5,000,000. Normal use, about ten page
+views on a busy day, stays near 30,000 (0.6%). An account's cost grows by one row for each stored
+contact. Deleting a member writes several rows for each contact, the same as from the command line.
+
+The same work found that reading a month's rule changes went through every audit entry since the month
+began, on every public page that shows the month. It now uses an index from migration 0008, so
+it reads only the organisers' own entries for that month instead of about 5,000 rows in the test club.
+
 ## Still to do
 
 Spec 008 (FR-829) also asks for verification dates and source links for every limit, a

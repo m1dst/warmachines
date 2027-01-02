@@ -41,6 +41,15 @@ describe('privacy page', () => {
     expect(show({ leaderboardVisibility: 'members', qsoRetentionMonths: 1 })).toMatch(/signed-in members only.*about 1 month after/);
   });
 
+  it('says what organisers can see and do, what they cannot, and that it is recorded (spec 020)', () => {
+    const text = show();
+    expect(text).toMatch(/organisers are members who look after accounts.*last signed in.*results in finished months/);
+    expect(text).toContain('They cannot see your access key or your individual contacts.');
+    expect(text).toMatch(/suspend, restore or delete.*recorded with the organiser's name and a reason/);
+    expect(text).toContain('Whoever runs this installation for the club can see everything stored.');
+    expect(text).not.toContain('organisers can see everything stored');
+  });
+
   it('mentions optional services only when they are in use', () => {
     expect(show()).not.toMatch(/Web Analytics|Turnstile|PSKReporter/);
     expect(document.body.textContent).toContain('show its results, keep accounts secure and keep the site working.');

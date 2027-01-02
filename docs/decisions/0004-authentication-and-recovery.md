@@ -1,6 +1,6 @@
 # ADR-0004: Callsign + access key, cookie sessions, organiser-approved recovery
 
-- **Status:** Accepted
+- **Status:** Accepted; "there are no admin endpoints" is superseded by [ADR-0034](0034-organiser-area.md)
 - **Date:** 2026-11-27
 - **Features:** [004-player-identity-credentials-and-sessions](../../specs/004-player-identity-credentials-and-sessions/spec.md), [007](../../specs/007-organiser-operations-and-data-recovery/spec.md)
 
@@ -24,7 +24,8 @@ callsigns. The Worker has 10 ms CPU per request.
 - Recovery: the organiser CLI issues a one-time recovery code valid for 72 h (stored hashed) and
   revokes the player's sessions; the member exchanges the code for a new key. The player row is
   never deleted, so a callsign is never reopened. Organiser authority = access to the club's
-  Cloudflare account; there are no admin endpoints.
+  Cloudflare account; there are no admin endpoints. (Superseded in part by
+  [ADR-0034](0034-organiser-area.md): organisers can also work on the website.)
 - Registration is open first-claim by default, with allowlist and closed modes and optional
   Turnstile. Players the organiser loaded, who have never had a credential, can be claimed the same
   way ([ADR-0032](0032-claim-loaded-players.md)).

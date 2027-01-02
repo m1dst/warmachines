@@ -70,22 +70,22 @@ description: "Task list for 020 organiser area (stage 1)"
 
 ### Tests for User Story 1
 
-- [ ] T013 [P] [US1] Write failing tests in `apps/worker/test/organiser-access.test.ts`: every registered `/organiser` path, the bare `/organiser` and an unknown path below it, with GET, HEAD, POST, PUT, PATCH, DELETE and an invented method, as a visitor, a player, an expired session, a suspended organiser and a former organiser, all pass `expectUnknownAddress`, also with a foreign `Origin`, a malformed body and no body (SC-2005). Take the paths from `router.list()` so new routes are covered automatically. Also assert that `router.list()` holds only the `/organiser` routes in contracts/api.md, so no command-line-only job gains an address (FR-2023), and that no public or player response names an organiser (FR-2006)
-- [ ] T014 [P] [US1] Write failing tests in `apps/worker/test/organiser-access.test.ts` for adding and removing (contracts/api.md): success with one audit entry each; missing, blank and 301-character reasons refused; wrong key gives `INVALID_CREDENTIALS`, counts towards the sign-in limits and changes nothing (SC-2006); `not_registered`, `not_active`, `no_key`, `already_organiser` and `not_organiser`; the removed person's next request is a 404 while `/auth/me` still shows them signed in; `last_organiser` on giving up the only active role, also when the other organiser is suspended; two organisers removing each other at the same moment, and two giving up at the same moment, leave at least one active (SC-2007); the 61st change in an hour is a 429
-- [ ] T015 [P] [US1] Write failing tests in `scripts/test/integration.test.ts` for `organiser list|add|remove` with every refusal code in contracts/admin-cli.md, the typed confirmation for the last one, the `Organiser:` line in `player show`, `player list --organisers`, the warnings in `player suspend` and `player delete`, and the role going on deletion
-- [ ] T016 [P] [US1] Write failing tests in `apps/web/src/web.test.tsx`: the Organiser link shows only with `principal.organiser`; `/organiser` shows "Square not found" without it; after signing in, the app re-reads `/auth/me` and the link appears without a reload
+- [X] T013 [P] [US1] Write failing tests in `apps/worker/test/organiser-access.test.ts`: every registered `/organiser` path, the bare `/organiser` and an unknown path below it, with GET, HEAD, POST, PUT, PATCH, DELETE and an invented method, as a visitor, a player, an expired session, a suspended organiser and a former organiser, all pass `expectUnknownAddress`, also with a foreign `Origin`, a malformed body and no body (SC-2005). Take the paths from `router.list()` so new routes are covered automatically. Also assert that `router.list()` holds only the `/organiser` routes in contracts/api.md, so no command-line-only job gains an address (FR-2023), and that no public or player response names an organiser (FR-2006)
+- [X] T014 [P] [US1] Write failing tests in `apps/worker/test/organiser-access.test.ts` for adding and removing (contracts/api.md): success with one audit entry each; missing, blank and 301-character reasons refused; wrong key gives `INVALID_CREDENTIALS`, counts towards the sign-in limits and changes nothing (SC-2006); `not_registered`, `not_active`, `no_key`, `already_organiser` and `not_organiser`; the removed person's next request is a 404 while `/auth/me` still shows them signed in; `last_organiser` on giving up the only active role, also when the other organiser is suspended; two organisers removing each other at the same moment, and two giving up at the same moment, leave at least one active (SC-2007); the 61st change in an hour is a 429
+- [X] T015 [P] [US1] Write failing tests in `scripts/test/integration.test.ts` for `organiser list|add|remove` with every refusal code in contracts/admin-cli.md, the typed confirmation for the last one, the `Organiser:` line in `player show`, `player list --organisers`, the warnings in `player suspend` and `player delete`, and the role going on deletion
+- [X] T016 [P] [US1] Write failing tests in `apps/web/src/web.test.tsx`: the Organiser link shows only with `principal.organiser`; `/organiser` shows "Square not found" without it; after signing in, the app re-reads `/auth/me` and the link appears without a reload
 
 ### Implementation for User Story 1
 
-- [ ] T017 [US1] Create `apps/worker/src/accounts/organisers.ts`: `isActiveOrganiser`, `listOrganisers` (`grantedBy` resolved to a current callsign, "Command line" or "Deleted player"), `grant` and `remove`, both through `guardedBatch` with the rules in data-model.md "Organiser role" and audit actions `organiser.granted` and `organiser.removed`. Removal by a site actor requires another active organiser to remain
-- [ ] T018 [US1] In `scripts/admin.ts` add `cmdOrganiser` and the changes to `player show`, `list`, `suspend` and `delete`, the usage strings and `HELP`, including the line that organisers can read notes on the site. Pass T015
-- [ ] T019 [US1] In `apps/worker/src/http/router.ts` override `match` so `METHOD_NOT_ALLOWED` at or below `/organiser` becomes the router's own `NOT_FOUND` ("No such API endpoint")
-- [ ] T020 [US1] Create `apps/worker/src/routes/organiser.ts` with `requireOrganiser` (uses `auth.getPrincipal`, never `requireSession`; throws the same `NOT_FOUND`), `organiserChange` (the check order in contracts/api.md; reason trimmed, 1 to 300 characters, no control characters), and `GET /organiser/organisers`, `POST /organiser/organisers`, `POST /organiser/organisers/:id/remove`. Register it in `apps/worker/src/index.ts`. Pass T013 and T014
-- [ ] T021 [US1] In `apps/worker/src/routes/auth.ts` `me`, read the role in the query it already makes and add `organiser: true` only for active organisers. Test in `apps/worker/test/auth.test.ts` that the response for everyone else has no such field
-- [ ] T022 [P] [US1] In `apps/web/src/lib/app-state.tsx` add `signedIn()`, which re-reads `/auth/me` and sets the principal, and use it in `apps/web/src/pages/Auth.tsx` (sign-in, join, recover) and after signing in with a remembered key. If the read fails, fall back to the principal already received
-- [ ] T023 [P] [US1] Create `apps/web/src/pages/organiser/ActionForm.tsx` and `ActionForm.test.tsx` per contracts/ui.md: explanation, reason (1 to 300 characters, with the personal details hint), optional typed callsign, optional "Your own access key" (`type="password"`, `autoComplete="off"`, never filled from the remembered key), danger style, focus into the form on open and back to the button on Cancel, errors in place, key cleared after an error
-- [ ] T024 [US1] Create `apps/web/src/pages/organiser/index.tsx` (default export, the area's small menu and routes) and `Organisers.tsx` per contracts/ui.md. On a 404 re-read `/auth/me` and, if signed out, show the sign-in prompt. In `apps/web/src/App.tsx` load it lazily for `/organiser` and below only when `principal.organiser`, and add the menu link. Pass T016
-- [ ] T025 [US1] Create `tests/e2e/organiser.spec.ts`: grant through the local admin tool, see the link, add a second organiser, and watch the first lose access after being removed
+- [X] T017 [US1] Create `apps/worker/src/accounts/organisers.ts`: `isActiveOrganiser`, `listOrganisers` (`grantedBy` resolved to a current callsign, "Command line" or "Deleted player"), `grant` and `remove`, both through `guardedBatch` with the rules in data-model.md "Organiser role" and audit actions `organiser.granted` and `organiser.removed`. Removal by a site actor requires another active organiser to remain
+- [X] T018 [US1] In `scripts/admin.ts` add `cmdOrganiser` and the changes to `player show`, `list`, `suspend` and `delete`, the usage strings and `HELP`, including the line that organisers can read notes on the site. Pass T015
+- [X] T019 [US1] In `apps/worker/src/http/router.ts` override `match` so `METHOD_NOT_ALLOWED` at or below `/organiser` becomes the router's own `NOT_FOUND` ("No such API endpoint")
+- [X] T020 [US1] Create `apps/worker/src/routes/organiser.ts` with `requireOrganiser` (uses `auth.getPrincipal`, never `requireSession`; throws the same `NOT_FOUND`), `organiserChange` (the check order in contracts/api.md; reason trimmed, 1 to 300 characters, no control characters), and `GET /organiser/organisers`, `POST /organiser/organisers`, `POST /organiser/organisers/:id/remove`. Register it in `apps/worker/src/index.ts`. Pass T013 and T014
+- [X] T021 [US1] In `apps/worker/src/routes/auth.ts` `me`, read the role in the query it already makes and add `organiser: true` only for active organisers. Test in `apps/worker/test/auth.test.ts` that the response for everyone else has no such field
+- [X] T022 [P] [US1] In `apps/web/src/lib/app-state.tsx` add `signedIn()`, which re-reads `/auth/me` and sets the principal, and use it in `apps/web/src/pages/Auth.tsx` (sign-in, join, recover) and after signing in with a remembered key. If the read fails, fall back to the principal already received
+- [X] T023 [P] [US1] Create `apps/web/src/pages/organiser/ActionForm.tsx` and `ActionForm.test.tsx` per contracts/ui.md: explanation, reason (1 to 300 characters, with the personal details hint), optional typed callsign, optional "Your own access key" (`type="password"`, `autoComplete="off"`, never filled from the remembered key), danger style, focus into the form on open and back to the button on Cancel, errors in place, key cleared after an error
+- [X] T024 [US1] Create `apps/web/src/pages/organiser/index.tsx` (default export, the area's small menu and routes) and `Organisers.tsx` per contracts/ui.md. On a 404 re-read `/auth/me` and, if signed out, show the sign-in prompt. In `apps/web/src/App.tsx` load it lazily for `/organiser` and below only when `principal.organiser`, and add the menu link. Pass T016
+- [X] T025 [US1] Create `tests/e2e/organiser.spec.ts`: grant through the local admin tool, see the link, add a second organiser, and watch the first lose access after being removed
 
 **Checkpoint**: the role works end to end. No account can be seen or changed on the site yet.
 
@@ -99,18 +99,18 @@ description: "Task list for 020 organiser area (stage 1)"
 
 ### Tests for User Story 2
 
-- [ ] T026 [P] [US2] Write failing tests in `apps/worker/test/organiser-accounts.test.ts`, block "finding": paging at 25 by callsign; `q` by part of a callsign and by approved alias, not by revoked alias; `%` and `_` refused, not treated as wildcards; each `status` and `label`; `contactsCounted`; `lastSeenAt` null when no session remains; the account page's fields, `allowed` flags and counts; a deleted account has `callsign: null`; unknown id is a 404; no response contains a verifier, token hash, locator or worked callsign; reading any page writes no audit entry (FR-2025)
-- [ ] T027 [P] [US2] Write failing tests in `apps/worker/test/organiser-accounts.test.ts`, block "history" (research R5): only time, actor, action, account or month and reason are returned, even when `details_json` holds commitments and callsign lists; an unknown action is "Other change"; an entry without `playerId` is matched only if the account existed when it was written; a deleted account's older entries lose callsign and reason; a deleted organiser shows as "Deleted player"
-- [ ] T028 [P] [US2] Write `apps/worker/test/organiser-leak.test.ts` (SC-2004), failing first: for normal, fog, thick-fog, hidden-fleet, team and shared-hit months, with and without handicapped players, request every GET route from `router.list()` under `/organiser`. Assert that no machine cells, seed, unfinished score or rank appear, and that responses are byte-identical for two different fleets (the method in `apps/worker/test/handicap.test.ts`). Later stories' routes are covered automatically
-- [ ] T029 [P] [US2] Write failing tests in `apps/web/src/pages/organiser/Accounts.test.tsx` and `Account.test.tsx`: filters, result count announced, paging, text labels, the "No access key yet" explanation, and sentences instead of buttons for your own and other organisers' accounts
+- [X] T026 [P] [US2] Write failing tests in `apps/worker/test/organiser-accounts.test.ts`, block "finding": paging at 25 by callsign; `q` by part of a callsign and by approved alias, not by revoked alias; `%` and `_` refused, not treated as wildcards; each `status` and `label`; `contactsCounted`; `lastSeenAt` null when no session remains; the account page's fields, `allowed` flags and counts; a deleted account has `callsign: null`; unknown id is a 404; no response contains a verifier, token hash, locator or worked callsign; reading any page writes no audit entry (FR-2025)
+- [X] T027 [P] [US2] Write failing tests in `apps/worker/test/organiser-accounts.test.ts`, block "history" (research R5): only time, actor, action, account or month and reason are returned, even when `details_json` holds commitments and callsign lists; an unknown action is "Other change"; an entry without `playerId` is matched only if the account existed when it was written; a deleted account's older entries lose callsign and reason; a deleted organiser shows as "Deleted player"
+- [X] T028 [P] [US2] Write `apps/worker/test/organiser-leak.test.ts` (SC-2004), failing first: for normal, fog, thick-fog, hidden-fleet, team and shared-hit months, with and without handicapped players, request every GET route from `router.list()` under `/organiser`. Assert that no machine cells, seed, unfinished score or rank appear, and that responses are byte-identical for two different fleets (the method in `apps/worker/test/handicap.test.ts`). Later stories' routes are covered automatically
+- [X] T029 [P] [US2] Write failing tests in `apps/web/src/pages/organiser/Accounts.test.tsx` and `Account.test.tsx`: filters, result count announced, paging, text labels, the "No access key yet" explanation, and sentences instead of buttons for your own and other organisers' accounts
 
 ### Implementation for User Story 2
 
-- [ ] T030 [P] [US2] Create `apps/worker/src/accounts/history.ts`: `recentActions(db, limit)` and `accountHistory(db, account, limit)` with the allowlist of actions and the rules in research R5. Repeat `substr(actor, 1, 9) = 'organiser'` as literal SQL text so the partial indexes are used. Pass T027
-- [ ] T031 [US2] Create `apps/worker/src/accounts/queries.ts`: `listAccounts` (25 a page; `q` up to 12 of `A-Z 0-9 /`; contacts from `SUM(game_results.eligible_qsos)`; last seen and contacts read only for the 25 shown) and `getAccount` (one batch, exact contact count, newest 50 uploads, finalised results only, `handicapRemovalReveals`)
-- [ ] T032 [US2] In `apps/worker/src/routes/organiser.ts` add `GET /organiser/accounts` and `GET /organiser/accounts/:id`. Pass T026 and T028
-- [ ] T033 [P] [US2] Create `apps/web/src/pages/organiser/Accounts.tsx` per contracts/ui.md, keeping the search in page state and out of the address
-- [ ] T034 [US2] Create `apps/web/src/pages/organiser/Account.tsx` per contracts/ui.md: details, a place for actions, aliases, uploads, finished months, history. Pass T029
+- [X] T030 [P] [US2] Create `apps/worker/src/accounts/history.ts`: `recentActions(db, limit)` and `accountHistory(db, account, limit)` with the allowlist of actions and the rules in research R5. Repeat `substr(actor, 1, 9) = 'organiser'` as literal SQL text so the partial indexes are used. Pass T027
+- [X] T031 [US2] Create `apps/worker/src/accounts/queries.ts`: `listAccounts` (25 a page; `q` up to 12 of `A-Z 0-9 /`; contacts from `SUM(game_results.eligible_qsos)`; last seen and contacts read only for the 25 shown) and `getAccount` (one batch, exact contact count, newest 50 uploads, finalised results only, `handicapRemovalReveals`)
+- [X] T032 [US2] In `apps/worker/src/routes/organiser.ts` add `GET /organiser/accounts` and `GET /organiser/accounts/:id`. Pass T026 and T028
+- [X] T033 [P] [US2] Create `apps/web/src/pages/organiser/Accounts.tsx` per contracts/ui.md, keeping the search in page state and out of the address
+- [X] T034 [US2] Create `apps/web/src/pages/organiser/Account.tsx` per contracts/ui.md: details, a place for actions, aliases, uploads, finished months, history. Pass T029
 
 **Checkpoint**: organisers can answer "am I registered?" on the site. Read only.
 
@@ -124,15 +124,15 @@ description: "Task list for 020 organiser area (stage 1)"
 
 ### Tests for User Story 3
 
-- [ ] T035 [P] [US3] Write failing tests in `apps/worker/test/organiser-accounts.test.ts`, block "recovery": the code is redeemable at `/auth/recover` for an account with a key and a loaded one; it lasts 72 hours; earlier unused codes stop working; the member is signed out; a loaded callsign can no longer be claimed; refused for `self`, `target_organiser`, `not_active` and `deleted`; no key or a wrong key changes nothing; neither the code nor its verifier is in the audit log, log lines or any later response
-- [ ] T036 [P] [US3] Create `scripts/test/organiser-parity.test.ts` (SC-2003) with a helper that runs one action as a site actor through `accounts/actions.ts` and as the command line on identical accounts, then compares every table, ignoring ids, secrets and who did it. Cover recovery codes
-- [ ] T037 [P] [US3] Write failing tests in `apps/web/src/pages/organiser/RecoveryCodeDialog.test.tsx`: code, expiry and advice shown; Close disabled until the box is ticked; nothing written to `localStorage` or `sessionStorage`; gone after closing
+- [X] T035 [P] [US3] Write failing tests in `apps/worker/test/organiser-accounts.test.ts`, block "recovery": the code is redeemable at `/auth/recover` for an account with a key and a loaded one; it lasts 72 hours; earlier unused codes stop working; the member is signed out; a loaded callsign can no longer be claimed; refused for `self`, `target_organiser`, `not_active` and `deleted`; no key or a wrong key changes nothing; neither the code nor its verifier is in the audit log, log lines or any later response
+- [X] T036 [P] [US3] Create `scripts/test/organiser-parity.test.ts` (SC-2003) with a helper that runs one action as a site actor through `accounts/actions.ts` and as the command line on identical accounts, then compares every table, ignoring ids, secrets and who did it. Cover recovery codes
+- [X] T037 [P] [US3] Write failing tests in `apps/web/src/pages/organiser/RecoveryCodeDialog.test.tsx`: code, expiry and advice shown; Close disabled until the box is ticked; nothing written to `localStorage` or `sessionStorage`; gone after closing
 
 ### Implementation for User Story 3
 
-- [ ] T038 [US3] In `apps/worker/src/routes/organiser.ts` add `POST /organiser/accounts/:id/recovery-code`, with the site-only conditions and `requireOwnKey` last. Pass T035
-- [ ] T039 [P] [US3] Create `apps/web/src/pages/organiser/RecoveryCodeDialog.tsx` per contracts/ui.md. Pass T037
-- [ ] T040 [US3] Add the action to `apps/web/src/pages/organiser/Account.tsx` using `ActionForm`, and extend `tests/e2e/organiser.spec.ts`: issue a code, reload, see it is gone, redeem a new one as the member
+- [X] T038 [US3] In `apps/worker/src/routes/organiser.ts` add `POST /organiser/accounts/:id/recovery-code`, with the site-only conditions and `requireOwnKey` last. Pass T035
+- [X] T039 [P] [US3] Create `apps/web/src/pages/organiser/RecoveryCodeDialog.tsx` per contracts/ui.md. Pass T037
+- [X] T040 [US3] Add the action to `apps/web/src/pages/organiser/Account.tsx` using `ActionForm`, and extend `tests/e2e/organiser.spec.ts`: issue a code, reload, see it is gone, redeem a new one as the member
 
 **Checkpoint**: the most common reason for needing an organiser is covered.
 
@@ -146,13 +146,13 @@ description: "Task list for 020 organiser area (stage 1)"
 
 ### Tests for User Story 4
 
-- [ ] T041 [P] [US4] Write failing tests in `apps/worker/test/organiser-accounts.test.ts`, block "access": suspend ends sessions, blocks sign-in and hides the player from the live leaderboard; restore lets the old key in and revives no session; sign-out keeps the key working; repeating each gives `unchanged`, `not_active` or `not_suspended` and no audit entry; `self` and `target_organiser` refusals; restoring a suspended organiser is allowed; two organisers suspending at the same moment give one change and one entry; an organiser losing the role between check and change gets a 404 and changes nothing
-- [ ] T042 [P] [US4] Extend `scripts/test/organiser-parity.test.ts` with suspend, restore and sign out
+- [X] T041 [P] [US4] Write failing tests in `apps/worker/test/organiser-accounts.test.ts`, block "access": suspend ends sessions, blocks sign-in and hides the player from the live leaderboard; restore lets the old key in and revives no session; sign-out keeps the key working; repeating each gives `unchanged`, `not_active` or `not_suspended` and no audit entry; `self` and `target_organiser` refusals; restoring a suspended organiser is allowed; two organisers suspending at the same moment give one change and one entry; an organiser losing the role between check and change gets a 404 and changes nothing
+- [X] T042 [P] [US4] Extend `scripts/test/organiser-parity.test.ts` with suspend, restore and sign out
 
 ### Implementation for User Story 4
 
-- [ ] T043 [US4] In `apps/worker/src/routes/organiser.ts` add `POST /organiser/accounts/:id/suspend`, `/restore` and `/sign-out`. Pass T041
-- [ ] T044 [US4] Add the three actions to `apps/web/src/pages/organiser/Account.tsx` with the wording in contracts/ui.md, and extend `Account.test.tsx` and `tests/e2e/organiser.spec.ts` (suspend, see the member signed out, restore)
+- [X] T043 [US4] In `apps/worker/src/routes/organiser.ts` add `POST /organiser/accounts/:id/suspend`, `/restore` and `/sign-out`. Pass T041
+- [X] T044 [US4] Add the three actions to `apps/web/src/pages/organiser/Account.tsx` with the wording in contracts/ui.md, and extend `Account.test.tsx` and `tests/e2e/organiser.spec.ts` (suspend, see the member signed out, restore)
 
 **Checkpoint**: all P1 stories work.
 
@@ -166,13 +166,13 @@ description: "Task list for 020 organiser area (stage 1)"
 
 ### Tests for User Story 5
 
-- [ ] T045 [P] [US5] Write failing tests in `apps/worker/test/organiser-accounts.test.ts`, block "dashboard": each group's count, accounts and limit of 50; a claim drops off after 14 days or when the account is suspended; a request from an organiser carries `organiser: true`; the current month equals the public `GameDetail` plus two counts; the newest 20 actions from the site and the command line, newest first
-- [ ] T046 [P] [US5] Write failing tests in `apps/web/src/pages/organiser/Dashboard.test.tsx`: groups and links, "Nothing needs your attention.", "No reason recorded", and the warning with its "Forget it on this device" button when this browser remembers the organiser's key
+- [X] T045 [P] [US5] Write failing tests in `apps/worker/test/organiser-accounts.test.ts`, block "dashboard": each group's count, accounts and limit of 50; a claim drops off after 14 days or when the account is suspended; a request from an organiser carries `organiser: true`; the current month equals the public `GameDetail` plus two counts; the newest 20 actions from the site and the command line, newest first
+- [X] T046 [P] [US5] Write failing tests in `apps/web/src/pages/organiser/Dashboard.test.tsx`: groups and links, "Nothing needs your attention.", "No reason recorded", and the warning with its "Forget it on this device" button when this browser remembers the organiser's key
 
 ### Implementation for User Story 5
 
-- [ ] T047 [US5] Add `attention(db, now)` to `apps/worker/src/accounts/queries.ts` using the rules in data-model.md "Worked out, never stored", with `action = 'player.claimed'` as literal SQL text, and add `GET /organiser/dashboard` to `apps/worker/src/routes/organiser.ts`, taking the month from `toDetail`. Pass T045
-- [ ] T048 [US5] Create `apps/web/src/pages/organiser/Dashboard.tsx` per contracts/ui.md as the area's first page. Pass T046
+- [X] T047 [US5] Add `attention(db, now)` to `apps/worker/src/accounts/queries.ts` using the rules in data-model.md "Worked out, never stored", with `action = 'player.claimed'` as literal SQL text, and add `GET /organiser/dashboard` to `apps/worker/src/routes/organiser.ts`, taking the month from `toDetail`. Pass T045
+- [X] T048 [US5] Create `apps/web/src/pages/organiser/Dashboard.tsx` per contracts/ui.md as the area's first page. Pass T046
 
 **Checkpoint**: organisers have a starting point for their routine.
 
@@ -186,13 +186,13 @@ description: "Task list for 020 organiser area (stage 1)"
 
 ### Tests for User Story 6
 
-- [ ] T049 [P] [US6] Write failing tests in `apps/worker/test/organiser-accounts.test.ts`, block "deletion": wrong or missing `confirm`, missing reason and wrong key change nothing; a reason containing the callsign or any alias is refused, whatever its case, spaces or punctuation (`m0 abc`, `M0-ABC`); `self`, `target_organiser` and `deleted` refusals; final standings show "Deleted player"; the callsign can register again; after deletion the callsign is in no new audit entry and nowhere in the dashboard, list or account responses, including reasons of earlier actions
-- [ ] T050 [P] [US6] Extend `scripts/test/organiser-parity.test.ts` with deletion of accounts that have contacts in a finalised and an unfinished month
+- [X] T049 [P] [US6] Write failing tests in `apps/worker/test/organiser-accounts.test.ts`, block "deletion": wrong or missing `confirm`, missing reason and wrong key change nothing; a reason containing the callsign or any alias is refused, whatever its case, spaces or punctuation (`m0 abc`, `M0-ABC`); `self`, `target_organiser` and `deleted` refusals; final standings show "Deleted player"; the callsign can register again; after deletion the callsign is in no new audit entry and nowhere in the dashboard, list or account responses, including reasons of earlier actions
+- [X] T050 [P] [US6] Extend `scripts/test/organiser-parity.test.ts` with deletion of accounts that have contacts in a finalised and an unfinished month
 
 ### Implementation for User Story 6
 
-- [ ] T051 [US6] Add the reason check to `deleteAccount` in `apps/worker/src/accounts/actions.ts` and `POST /organiser/accounts/:id/delete` to `apps/worker/src/routes/organiser.ts`. Pass T049
-- [ ] T052 [US6] Add Delete to `apps/web/src/pages/organiser/Account.tsx` in its own labelled group: what goes with counts, what stays, that the callsign can be registered again, and the sentence when there was no request. Extend `Account.test.tsx` and `tests/e2e/organiser.spec.ts`
+- [X] T051 [US6] Add the reason check to `deleteAccount` in `apps/worker/src/accounts/actions.ts` and `POST /organiser/accounts/:id/delete` to `apps/worker/src/routes/organiser.ts`. Pass T049
+- [X] T052 [US6] Add Delete to `apps/web/src/pages/organiser/Account.tsx` in its own labelled group: what goes with counts, what stays, that the callsign can be registered again, and the sentence when there was no request. Extend `Account.test.tsx` and `tests/e2e/organiser.spec.ts`
 
 **Checkpoint**: privacy requests no longer wait for one person.
 
@@ -206,12 +206,12 @@ description: "Task list for 020 organiser area (stage 1)"
 
 ### Tests for User Story 7
 
-- [ ] T053 [P] [US7] Write failing tests in `apps/worker/test/organiser-accounts.test.ts`, block "handicap": set, change and remove; `unchanged`; invalid values are a 400; `self` refused; allowed on another organiser; `handicapRemovalReveals` true only for a thick handicap hiding results in an open month. Extend `scripts/test/organiser-parity.test.ts` with the same three changes
+- [X] T053 [P] [US7] Write failing tests in `apps/worker/test/organiser-accounts.test.ts`, block "handicap": set, change and remove; `unchanged`; invalid values are a 400; `self` refused; allowed on another organiser; `handicapRemovalReveals` true only for a thick handicap hiding results in an open month. Extend `scripts/test/organiser-parity.test.ts` with the same three changes
 
 ### Implementation for User Story 7
 
-- [ ] T054 [US7] Add `POST /organiser/accounts/:id/handicap` to `apps/worker/src/routes/organiser.ts`. Pass T053
-- [ ] T055 [US7] Add the handicap action to `apps/web/src/pages/organiser/Account.tsx`, with the warning before removal when results will be revealed, and extend `Account.test.tsx`
+- [X] T054 [US7] Add `POST /organiser/accounts/:id/handicap` to `apps/worker/src/routes/organiser.ts`. Pass T053
+- [X] T055 [US7] Add the handicap action to `apps/web/src/pages/organiser/Account.tsx`, with the warning before removal when results will be revealed, and extend `Account.test.tsx`
 
 **Checkpoint**: every story works.
 
@@ -221,16 +221,16 @@ description: "Task list for 020 organiser area (stage 1)"
 
 **Purpose**: what must be true before anyone is granted the role on a live site.
 
-- [ ] T056 [P] Add the role to the member's export in `apps/worker/src/routes/me.ts` (`grantedAt`, and `grantedBy` as "command line" or "another organiser"), for organisers only, with tests in `apps/worker/test/imports.test.ts` (FR-2026)
-- [ ] T057 [P] Update "Who can see it" in `apps/web/src/pages/Privacy.tsx` per contracts/ui.md and extend `Privacy.test.tsx` (FR-2027)
-- [ ] T058 [P] Styles in `apps/web/src/styles.css` for labels and the dangerous actions group, with their colour pairs added to `apps/web/src/contrast.test.ts` (FR-2028)
-- [ ] T059 [P] Extend `tests/e2e/a11y-smoke.spec.ts` with the four organiser pages and an open action form: axe, keyboard only, and no sideways page scrolling at 360 px (FR-2028)
-- [ ] T060 [P] Write the cost test in `apps/worker/test/organiser-accounts.test.ts`, block "cost": 250 accounts with typical history; at most 20 queries and 7,000 rows read (`meta.rows_read`) per organiser page. Record the results in `docs/FREE_TIER_BUDGET.md` (SC-2008)
-- [ ] T061 [P] Write `docs/decisions/0034-organiser-area.md`, including the recovery code risk in research R8; add it to `docs/decisions/README.md`; mark the "no admin endpoints" part of `docs/decisions/0004-authentication-and-recovery.md` as superseded; point FR-702 in `specs/007-organiser-operations-and-data-recovery/spec.md` to spec 020 (FR-2031)
-- [ ] T062 [P] Update `docs/OPERATIONS.md` (FR-2030): making the first organiser, what each page does, what stays on the command line, a lost or stolen organiser key (remove the role, revoke sessions, issue a code), who should get the role, and that notes are visible to organisers, so never put a machine's position in one
-- [ ] T063 [P] Update `docs/ARCHITECTURE.md` (the "no admin web UI" line, routes, table, shared rules) and the change log in `specs/006-leaderboards-history-and-game-lifecycle/contracts/api-v1.md`
-- [ ] T064 Add section 020 to `docs/TRACEABILITY.md` with a row for FR-2001 to FR-2031 and SC-2001 to SC-2009, and update the FR-702 row. Record SC-2001 and SC-2002 as timed by hand. `npm run traceability` passes
-- [ ] T065 Run everything in `package.json` that CI runs, in parallel where independent: the vitest projects, the full Playwright suite, typecheck, lint, `format:check`, `migrations:check`, `check:portability`, `check:no-duplicates`, `check:rollback-note` and the audit gate. Search all changed files for the em dash and find none (FR-2029)
+- [X] T056 [P] Add the role to the member's export in `apps/worker/src/routes/me.ts` (`grantedAt`, and `grantedBy` as "command line" or "another organiser"), for organisers only, with tests in `apps/worker/test/imports.test.ts` (FR-2026)
+- [X] T057 [P] Update "Who can see it" in `apps/web/src/pages/Privacy.tsx` per contracts/ui.md and extend `Privacy.test.tsx` (FR-2027)
+- [X] T058 [P] Styles in `apps/web/src/styles.css` for labels and the dangerous actions group, with their colour pairs added to `apps/web/src/contrast.test.ts` (FR-2028)
+- [X] T059 [P] Extend `tests/e2e/a11y-smoke.spec.ts` with the four organiser pages and an open action form: axe, keyboard only, and no sideways page scrolling at 360 px (FR-2028)
+- [X] T060 [P] Write the cost test in `apps/worker/test/organiser-accounts.test.ts`, block "cost": 250 accounts with typical history; at most 20 queries and 7,000 rows read (`meta.rows_read`) per organiser page. Record the results in `docs/FREE_TIER_BUDGET.md` (SC-2008)
+- [X] T061 [P] Write `docs/decisions/0034-organiser-area.md`, including the recovery code risk in research R8; add it to `docs/decisions/README.md`; mark the "no admin endpoints" part of `docs/decisions/0004-authentication-and-recovery.md` as superseded; point FR-702 in `specs/007-organiser-operations-and-data-recovery/spec.md` to spec 020 (FR-2031)
+- [X] T062 [P] Update `docs/OPERATIONS.md` (FR-2030): making the first organiser, what each page does, what stays on the command line, a lost or stolen organiser key (remove the role, revoke sessions, issue a code), who should get the role, and that notes are visible to organisers, so never put a machine's position in one
+- [X] T063 [P] Update `docs/ARCHITECTURE.md` (the "no admin web UI" line, routes, table, shared rules) and the change log in `specs/006-leaderboards-history-and-game-lifecycle/contracts/api-v1.md`
+- [X] T064 Add section 020 to `docs/TRACEABILITY.md` with a row for FR-2001 to FR-2031 and SC-2001 to SC-2009, and update the FR-702 row. Record SC-2001 and SC-2002 as timed by hand. `npm run traceability` passes
+- [X] T065 Run everything in `package.json` that CI runs, in parallel where independent: the vitest projects, the full Playwright suite, typecheck, lint, `format:check`, `migrations:check`, `check:portability`, `check:no-duplicates`, `check:rollback-note` and the audit gate. Search all changed files for the em dash and find none (FR-2029)
 - [ ] T066 Go through the ten steps in `specs/020-organiser-area/quickstart.md` by hand on `npm run dev`, timing SC-2001 and SC-2002 on a phone-sized screen, and set the status in `specs/020-organiser-area/spec.md` to Implemented
 
 ---

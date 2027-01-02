@@ -19,8 +19,11 @@ export function actorName(actor: Actor): string {
   return actor.kind === 'cli' ? 'organiser' : `organiser:${actor.playerId}`;
 }
 
-/** `actor`: the organiser no longer has the role. `not_found`: no such account. */
-export type Refusal = OrganiserRefusal | 'actor' | 'not_found';
+/**
+ * `actor`: the organiser no longer has the role. `not_found`: no such account. `names_member`: the
+ * reason for a deletion contains a callsign of the member.
+ */
+export type Refusal = OrganiserRefusal | 'actor' | 'not_found' | 'names_member';
 export type Refused = { result: 'refused'; reason: Refusal };
 export type Outcome<Changed = object, Unchanged = object> = ({ result: 'changed' } & Changed) | ({ result: 'unchanged' } & Unchanged) | Refused;
 
@@ -30,6 +33,11 @@ export interface ChangeOptions {
   actor: Actor;
   /** Stored as the audit entry's `note`. Required on the site (the route checks), optional on the command line. */
   reason?: string | undefined;
+  /**
+   * The last check before the change, after every rule has passed: throws to stop it. The site asks for
+   * the organiser's own key here, so a change that would be refused anyway costs no attempt (research R7).
+   */
+  confirm?: (() => Promise<void>) | undefined;
 }
 
 /** SQL that must be true for a change to happen, with its values for anonymous `?` placeholders. */
@@ -103,7 +111,7 @@ interface Plan<Changed, Unchanged> {
   changed: (t: Target) => Changed;
 }
 
-const refused = (reason: Refusal): Refused => ({ result: 'refused', reason });
+export const refused = (reason: Refusal): Refused => ({ result: 'refused', reason });
 
 function readTarget(db: D1Database, playerId: number, now: number): Promise<Target | null> {
   return db
@@ -118,7 +126,8 @@ function readTarget(db: D1Database, playerId: number, now: number): Promise<Targ
     .first<Target>();
 }
 
-async function actorHasRole(db: D1Database, actor: Actor): Promise<boolean> {
+/** Whether the actor may still act: the command line always, an organiser while active and in the role. */
+export async function actorHasRole(db: D1Database, actor: Actor): Promise<boolean> {
   if (actor.kind === 'cli') return true;
   const row = await db
     .prepare("SELECT 1 AS ok FROM organisers o JOIN players p ON p.id = o.player_id WHERE o.player_id = ?1 AND p.status = 'active'")
@@ -149,6 +158,7 @@ async function perform<Changed extends object, Unchanged extends object>(
     if (onSite && protectOrganisers && t.organiser) return refused('target_organiser');
     const stop = plan.check(t);
     if (stop) return stop;
+    if (attempt === 0) await o.confirm?.();
     const rule = plan.condition(t);
     const condition: Condition =
       onSite && protectOrganisers
@@ -284,8 +294,8 @@ export async function storedCounts(db: D1Database, playerId: number): Promise<St
     .prepare(
       `SELECT (SELECT COUNT(*) FROM qsos WHERE player_id = ?1) AS qsos,
               (SELECT COUNT(*) FROM imports WHERE player_id = ?1) AS imports,
-              (SELECT COUNT(*) FROM game_results r JOIN games g ON g.id = r.game_id WHERE r.player_id = ?1 AND g.finalised_at IS NOT NULL) AS finalised,
-              (SELECT COUNT(*) FROM game_results r JOIN games g ON g.id = r.game_id WHERE r.player_id = ?1 AND g.finalised_at IS NULL) AS open`,
+              (SELECT COUNT(*) FROM games g CROSS JOIN game_results r ON r.game_id = g.id AND r.player_id = ?1 WHERE g.finalised_at IS NOT NULL) AS finalised,
+              (SELECT COUNT(*) FROM games g CROSS JOIN game_results r ON r.game_id = g.id AND r.player_id = ?1 WHERE g.finalised_at IS NULL) AS open`,
     )
     .bind(playerId)
     .first<StoredCounts>();
@@ -294,7 +304,8 @@ export async function storedCounts(db: D1Database, playerId: number): Promise<St
 
 /**
  * C-14 deletion: removes personal data, anonymises the row and keeps completed standings. The
- * audit entry names the account by id only: the log must not keep the deleted callsign.
+ * audit entry names the account by id only: the log must not keep the deleted callsign, so a reason
+ * that contains it or any alias is refused, however it is written (research R5).
  */
 export async function deleteAccount(
   db: D1Database,
@@ -302,10 +313,16 @@ export async function deleteAccount(
   o: ChangeOptions,
 ): Promise<Outcome<{ anonymisedCallsign: string; qsosDeleted: number; standingsKept: number }>> {
   const counts = await storedCounts(db, playerId);
+  const plain = (text: string) => text.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const reason = plain(o.reason ?? '');
+  const { results: aliases } = reason
+    ? await db.prepare('SELECT callsign FROM player_aliases WHERE player_id = ?1').bind(playerId).all<{ callsign: string }>()
+    : { results: [] };
+  const namesMember = (callsign: string) => [callsign, ...aliases.map((a) => a.callsign)].some((name) => reason.includes(plain(name)));
   const anon = `DELETED-${playerId}`;
   const remove = (text: string) => db.prepare(text).bind(playerId);
   return perform(db, playerId, o, true, {
-    check: (t) => (t.status === 'deleted' ? refused('deleted') : null),
+    check: (t) => (t.status === 'deleted' ? refused('deleted') : namesMember(t.callsign) ? refused('names_member') : null),
     condition: () => notDeleted(playerId),
     action: () => 'player.deleted',
     subject: () => `player:${playerId}`,

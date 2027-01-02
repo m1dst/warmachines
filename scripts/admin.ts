@@ -78,6 +78,7 @@ import {
   type ChangeOptions,
   type Refusal,
 } from '../apps/worker/src/accounts/actions.js';
+import { grantOrganiser, listOrganisers, removeOrganiser } from '../apps/worker/src/accounts/organisers.js';
 import { parseArgs, type ParsedArgs } from './lib/args.js';
 import {
   CliError,
@@ -248,7 +249,10 @@ function change(ctx: Ctx): ChangeOptions {
 function refuseChange(reason: Refusal, call: string): never {
   if (reason === 'deleted') refuse('PLAYER_DELETED', `${call} has been deleted.`);
   if (reason === 'not_active') refuse('PLAYER_SUSPENDED', `${call} is suspended; reinstate them first.`);
-  if (reason === 'not_found') refuse('PLAYER_NOT_FOUND', `No player with callsign ${call}.`);
+  if (reason === 'not_found' || reason === 'not_registered') refuse('PLAYER_NOT_FOUND', `No player with callsign ${call}.`);
+  if (reason === 'no_key') refuse('PLAYER_HAS_NO_KEY', `${call} has no access key yet. They must register, or redeem a recovery code, first.`);
+  if (reason === 'already_organiser') refuse('ALREADY_ORGANISER', `${call} is already an organiser.`);
+  if (reason === 'not_organiser') refuse('NOT_ORGANISER', `${call} is not an organiser.`);
   return refuse('PLAYER_CHANGED', `${call} could not be changed (${reason}).`);
 }
 
@@ -751,6 +755,7 @@ async function cmdPlayer(ctx: Ctx, sub: string | undefined, rest: string[]): Pro
       const limit = intFlag(ctx, 'limit', 200, 1, 5000);
       // Spec 018: only the players with a fog handicap, with its strength and when it was set.
       const handicapped = ctx.args.flags.handicapped === true ? 1 : 0;
+      const organisers = ctx.args.flags.organisers === true ? 1 : 0; // spec 020
       const rows = await ctx.db.query(
         sql`SELECT p.id, p.callsign, p.status, p.created_at, p.deletion_requested_at, p.fog_handicap, p.fog_handicap_set_at,
                    (SELECT COUNT(*) FROM qsos q WHERE q.player_id = p.id) AS qsos,
@@ -759,6 +764,7 @@ async function cmdPlayer(ctx: Ctx, sub: string | undefined, rest: string[]): Pro
               FROM players p
              WHERE (${status ?? null} IS NULL OR p.status = ${status ?? null}) AND p.callsign LIKE ${search}
                AND (${handicapped} = 0 OR p.fog_handicap IS NOT NULL)
+               AND (${organisers} = 0 OR EXISTS (SELECT 1 FROM organisers o WHERE o.player_id = p.id))
              ORDER BY p.callsign LIMIT ${limit}`,
       );
       ctx.print(
@@ -781,17 +787,20 @@ async function cmdPlayer(ctx: Ctx, sub: string | undefined, rest: string[]): Pro
     case 'show': {
       const call = parseCallsignArg(rest[0]);
       const p = await findPlayer(ctx, call);
-      const [creds = [], sessions = [], aliases = [], results = []] = await ctx.db.queryMany([
+      const [creds = [], sessions = [], aliases = [], results = [], roles = []] = await ctx.db.queryMany([
         sql`SELECT id, kind, created_at, created_by, expires_at, used_at, revoked_at FROM credentials WHERE player_id = ${p.id} ORDER BY id`,
         sql`SELECT id, created_at, last_seen_at, expires_at, revoked_at FROM sessions WHERE player_id = ${p.id} ORDER BY id DESC LIMIT 20`,
         sql`SELECT callsign, status, created_at FROM player_aliases WHERE player_id = ${p.id} ORDER BY callsign`,
         sql`SELECT game_id, eligible_qsos, consumed_qsos, score, hits, machines_destroyed, final_rank FROM game_results WHERE player_id = ${p.id} ORDER BY game_id DESC`,
+        sql`SELECT granted_at FROM organisers WHERE player_id = ${p.id}`,
       ]);
+      const organiserSince = roles[0] ? iso(roles[0].granted_at as number) : null;
       ctx.print(`${p.callsign} (id ${p.id}) — ${p.status}${p.display_name ? `, display name "${p.display_name}"` : ''}`);
       ctx.print(
         `Created ${iso(p.created_at)}, updated ${iso(p.updated_at)}${p.deletion_requested_at ? `, DELETION REQUESTED ${iso(p.deletion_requested_at)}` : ''}`,
       );
       ctx.print(p.fog_handicap ? `Handicap: ${p.fog_handicap === 'thick' ? 'thick fog' : 'fog'} (since ${iso(p.fog_handicap_set_at)})` : 'Handicap: none');
+      ctx.print(organiserSince ? `Organiser: yes (since ${organiserSince})` : 'Organiser: no');
       ctx.print('\nCredentials (verifiers are never shown):');
       ctx.print(
         table(
@@ -824,6 +833,7 @@ async function cmdPlayer(ctx: Ctx, sub: string | undefined, rest: string[]): Pro
         player: p,
         fogHandicap: p.fog_handicap,
         fogHandicapSetAt: p.fog_handicap_set_at === null ? null : iso(p.fog_handicap_set_at),
+        organiserSince,
         credentials: creds,
         sessions,
         aliases,
@@ -833,12 +843,15 @@ async function cmdPlayer(ctx: Ctx, sub: string | undefined, rest: string[]): Pro
     case 'suspend': {
       const call = parseCallsignArg(rest[0]);
       const p = await findPlayer(ctx, call);
+      const warning =
+        p.status === 'active' ? await organiserWarning(ctx, p, 'Suspending them closes the organiser area to them until they are reinstated.') : null;
       const done = await suspendAccount(await ctx.db.binding(), p.id, change(ctx));
       if (done.result === 'refused') refuseChange(done.reason, call);
       if (done.result === 'unchanged') {
         ctx.print(`${call} is already suspended.`);
         return { changed: false };
       }
+      if (warning) ctx.warn(warning);
       ctx.print(`✔ ${call} suspended; ${done.sessionsRevoked} session(s) revoked. Their results are hidden from live leaderboards and they cannot sign in.`);
       return { changed: true, sessionsRevoked: done.sessionsRevoked };
     }
@@ -889,10 +902,12 @@ async function deletePlayer(ctx: Ctx, call: string): Promise<unknown> {
   const p = await findPlayer(ctx, call);
   if (p.status === 'deleted') refuse('PLAYER_DELETED', `${call} has already been deleted.`);
   const counts = await storedCounts(await ctx.db.binding(), p.id);
+  const organiser = await organiserWarning(ctx, p, 'Deleting them removes the role too.');
   ctx.warn(
     `${targetLine(ctx.target)}\nDeleting ${call} (id ${p.id}): credentials, sessions, aliases, ${counts.imports} import(s), ${counts.qsos} QSO(s) and ${counts.open} provisional result(s) will be removed.\n` +
       `${counts.finalised} completed-game standing(s) are kept and shown as "Deleted player". This cannot be undone (except by restoring a backup).` +
-      (p.deletion_requested_at ? '' : '\nNOTE: no deletion request is recorded for this player (organiser-initiated deletion).'),
+      (p.deletion_requested_at ? '' : '\nNOTE: no deletion request is recorded for this player (organiser-initiated deletion).') +
+      (organiser ? `\n${organiser}` : ''),
   );
   await confirmTyped(ctx.args, call, `Permanently delete ${call}?`);
   // The note is not stored: a deletion's audit entry must not keep the callsign.
@@ -902,6 +917,51 @@ async function deletePlayer(ctx: Ctx, call: string): Promise<unknown> {
     `✔ Deleted. The player row is now ${done.anonymisedCallsign}; completed standings show "Deleted player". Re-run "game rebuild" is not needed (provisional results were removed).`,
   );
   return { playerId: p.id, anonymisedCallsign: done.anonymisedCallsign, qsosDeleted: done.qsosDeleted, standingsKept: done.standingsKept };
+}
+
+/** Said before an account with the organiser role is suspended or deleted (spec 020); null without the role. */
+async function organiserWarning(ctx: Ctx, p: PlayerRow, effect: string): Promise<string | null> {
+  const all = await listOrganisers(await ctx.db.binding());
+  if (!all.some((o) => o.id === p.id)) return null;
+  const last = p.status === 'active' && !all.some((o) => o.id !== p.id && o.status === 'active');
+  return `NOTE: ${p.callsign} is an organiser${last ? ', and the last active one: nobody will be able to use the organiser area' : ''}. ${effect}`;
+}
+
+/** The organiser role on the website (spec 020, FR-2002). The only way to make the first one or remove the last. */
+async function cmdOrganiser(ctx: Ctx, sub: string | undefined, rest: string[]): Promise<unknown> {
+  const db = await ctx.db.binding();
+  switch (sub) {
+    case 'list': {
+      const all = await listOrganisers(db);
+      ctx.print(all.length ? table(all.map(({ id: _id, ...o }) => o)) : 'No organisers. Make the first one with: npm run admin -- organiser add <CALL>');
+      return all;
+    }
+    case 'add': {
+      const call = parseCallsignArg(rest[0]);
+      const p = await findPlayer(ctx, call);
+      const done = await grantOrganiser(db, p.id, change(ctx));
+      if (done.result === 'refused') return refuseChange(done.reason, call);
+      ctx.print(`✔ ${call} is now an organiser. They see the Organiser link the next time they load the site.`);
+      ctx.print('Organisers can read the reasons and notes of organiser actions, including --note from this tool.');
+      return { changed: true };
+    }
+    case 'remove': {
+      const call = parseCallsignArg(rest[0]);
+      const p = await findPlayer(ctx, call);
+      const all = await listOrganisers(db);
+      if (!all.some((o) => o.id === p.id)) refuse('NOT_ORGANISER', `${call} is not an organiser.`);
+      if (p.status === 'active' && !all.some((o) => o.id !== p.id && o.status === 'active')) {
+        ctx.warn(`${targetLine(ctx.target)}\n${call} is the last active organiser. Without one, nobody can use the organiser area until you add another here.`);
+        await confirmTyped(ctx.args, call, `Remove the last organiser, ${call}?`);
+      }
+      const done = await removeOrganiser(db, p.id, change(ctx));
+      if (done.result === 'refused') return refuseChange(done.reason, call);
+      ctx.print(`✔ ${call} is no longer an organiser. Their account is unchanged.`);
+      return { changed: true };
+    }
+    default:
+      return usage('organiser list|add <CALL>|remove <CALL>');
+  }
 }
 
 async function cmdAlias(ctx: Ctx, sub: string | undefined, rest: string[]): Promise<unknown> {
@@ -2247,8 +2307,9 @@ export const HELP = `War Machines organiser tool
 Usage: npm run admin -- <group> <command> [args] [--env local|remote] [--json] [--yes] [--confirm <value>] [--note <text>]
 
   status
-  player list [--status S] [--search T] [--handicapped] | show <CALL> | suspend <CALL> | unsuspend <CALL> | delete <CALL>
+  player list [--status S] [--search T] [--handicapped] [--organisers] | show <CALL> | suspend <CALL> | unsuspend <CALL> | delete <CALL>
          | handicap <CALL> fog|thick|none
+  organiser list | add <CALL> | remove <CALL>  (who can use the organiser area on the website)
   alias add <CALL> <ALIAS> | revoke <ALIAS> | list
   allowlist add <CALL>... [--note T] | remove <CALL>... | list
   registration mode <open|allowlist|closed>
@@ -2264,6 +2325,8 @@ Usage: npm run admin -- <group> <command> [args] [--env local|remote] [--json] [
   qso list <CALL> <YYYY-MM> | remove <CALL> <YYYY-MM> [--ids 12,15]  (correct a member's log; members can only add)
   retention apply [--yes]
   audit list [--limit N] [--action prefix] [--actor A]
+
+Organisers can read every --note on the website, and they also play: never put a machine's position in one.
 
 See docs/OPERATIONS.md for the full runbook.`;
 
@@ -2310,6 +2373,9 @@ export async function main(argv: string[]): Promise<AdminResult> {
         break;
       case 'player':
         data = await cmdPlayer(ctx, sub, rest);
+        break;
+      case 'organiser':
+        data = await cmdOrganiser(ctx, sub, rest);
         break;
       case 'alias':
         data = await cmdAlias(ctx, sub, rest);

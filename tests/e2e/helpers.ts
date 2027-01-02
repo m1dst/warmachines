@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import type { Page } from '@playwright/test';
 
 /** Builds a synthetic WSJT-X style ADIF for the current UTC month (dates are always valid "now"). */
@@ -59,4 +60,37 @@ export async function joinWithLog(page: Page, callsign: string, contacts = STAND
   await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByRole('heading', { name: 'Upload complete' }).waitFor();
   return key;
+}
+
+/** Runs one command of the organiser tool on the local database behind the test server. */
+export function adminTool(...args: string[]): void {
+  const port = process.env.WM_E2E_PORT ?? '8788';
+  execFileSync(process.execPath, ['node_modules/tsx/dist/cli.mjs', 'scripts/admin.ts', ...args, '--persist-to', `.wrangler/e2e-state-${port}`], {
+    stdio: 'pipe',
+  });
+}
+
+let address = 0;
+/**
+ * Registers a member without a log, as the join page's first request does, in this page's browser.
+ * Each one comes from an address of its own, as members do: the site allows 10 registrations an hour
+ * from one address, which all browser tests together would exceed. (Cloudflare sets this header
+ * itself, so on a real site nobody can choose it.) Returns the access key.
+ */
+export async function joinOnly(page: Page, callsign: string): Promise<string> {
+  await page.goto('/privacy');
+  address++;
+  const res = await page.evaluate(
+    async ([call, ip]) => {
+      const r = await fetch('/api/v1/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': ip! },
+        body: JSON.stringify({ callsign: call }),
+      });
+      return { status: r.status, body: (await r.json()) as { accessKey: string } };
+    },
+    [callsign, `2001:db8:${(Date.now() % 65_536).toString(16)}:${address.toString(16)}::1`],
+  );
+  if (res.status !== 201) throw new Error(`Registering ${callsign}: ${res.status} ${JSON.stringify(res.body)}`);
+  return res.body.accessKey;
 }
