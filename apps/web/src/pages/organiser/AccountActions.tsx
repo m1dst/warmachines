@@ -22,6 +22,9 @@ export function AccountActions({ a, onChanged }: { a: OrganiserAccount; onChange
   const why = whyNot(a);
   const post = <T extends OrganiserChangeResponse>(action: string, values: ActionValues) => send<T>('POST', `/accounts/${a.id}/${action}`, values);
 
+  /** Sends a change that needs only what its form asks for, and announces it. */
+  const simple = (action: string, message: string) => async (values: ActionValues) => onChanged((await post(action, values)).account, message);
+
   const issueCode = async (values: ActionValues) => {
     const res = await post<RecoveryCodeResponse>('recovery-code', values);
     setCode({ callsign: name, code: res.recoveryCode, expiresAt: res.expiresAt });
@@ -40,6 +43,26 @@ export function AccountActions({ a, onChanged }: { a: OrganiserAccount; onChange
               {a.noKey ? 'Nobody else can register the callsign afterwards.' : 'Their present key works until the code is used.'} The code works once, for 72
               hours.
             </p>
+          </Action>
+        ) : null}
+        {a.allowed.signOut ? (
+          <Action
+            label="Sign out everywhere"
+            title={`Sign out ${name} everywhere`}
+            submitLabel={`Sign out ${name}`}
+            onSubmit={simple('sign-out', `${name} is signed out everywhere.`)}
+          >
+            <p>Ends every session of {name}. Their key still works, so they can sign in again. If someone else has the key, issue a recovery code instead.</p>
+          </Action>
+        ) : null}
+        {a.allowed.suspend ? (
+          <Action label="Suspend" title={`Suspend ${name}`} submitLabel={`Suspend ${name}`} danger onSubmit={simple('suspend', `${name} is suspended.`)}>
+            <p>Signs {name} out everywhere, stops them signing in and hides them from the live leaderboard. Nothing is deleted, and it can be undone.</p>
+          </Action>
+        ) : null}
+        {a.allowed.restore ? (
+          <Action label="Restore" title={`Restore ${name}`} submitLabel={`Restore ${name}`} onSubmit={simple('restore', `${name} can sign in again.`)}>
+            <p>{name} can sign in again with the key they had and is back on the live leaderboard. They stay signed out until they do.</p>
           </Action>
         ) : null}
       </div>

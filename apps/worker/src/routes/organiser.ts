@@ -9,11 +9,12 @@ import {
   type OrganiserAccount,
   type OrganiserAccountList,
   type OrganiserList,
+  type OrganiserChangeResponse,
   type OrganiserRefusal,
   type RecoveryCodeResponse,
   isoUtc,
 } from '@war-machines/shared';
-import { issueRecoveryCode, type ChangeOptions, type Outcome, type Refused } from '../accounts/actions.js';
+import { issueRecoveryCode, restoreAccount, signOutEverywhere, suspendAccount, type ChangeOptions, type Outcome, type Refused } from '../accounts/actions.js';
 import { grantOrganiser, isActiveOrganiser, listOrganisers, removeOrganiser } from '../accounts/organisers.js';
 import { ACCOUNT_LABELS, PAGE_SIZE, getAccount, listAccounts, type AccountLabel } from '../accounts/queries.js';
 import { auth } from '../auth/auth.js';
@@ -160,6 +161,17 @@ function made<T extends object>(done: Outcome<T>): { result: 'changed' } & T {
   throw refusal(done.result === 'unchanged' ? { result: 'refused', reason: 'unchanged' } : done);
 }
 
+/** A change that needs nothing but a reason, answered with the account as it is afterwards. */
+function simpleChange(act: (db: D1Database, id: number, o: ChangeOptions) => Promise<Outcome>): Handler {
+  return async (c) => {
+    const { me, change } = await organiserChange(c);
+    const id = accountId(c);
+    made(await act(c.env.DB, id, change));
+    const answer: OrganiserChangeResponse = { account: await readAccount(c, me, id) };
+    return json(answer);
+  };
+}
+
 async function recoveryCode(c: RequestContext): Promise<Response> {
   const { me, body, change } = await organiserChange(c);
   const id = accountId(c);
@@ -174,6 +186,9 @@ export function registerOrganiserRoutes(router: Router): void {
   const post = (path: string, handler: Handler) => router.post(`/organiser${path}`, handler);
   get('/accounts', accounts);
   get('/accounts/:id', account);
+  post('/accounts/:id/suspend', simpleChange(suspendAccount));
+  post('/accounts/:id/restore', simpleChange(restoreAccount));
+  post('/accounts/:id/sign-out', simpleChange(signOutEverywhere));
   post('/accounts/:id/recovery-code', recoveryCode);
   get('/organisers', organisers);
   post('/organisers', addOrganiser);

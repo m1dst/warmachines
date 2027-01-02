@@ -6,7 +6,14 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { issueRecoveryCode, type ChangeOptions, type Outcome } from '../../apps/worker/src/accounts/actions.js';
+import {
+  issueRecoveryCode,
+  restoreAccount,
+  signOutEverywhere,
+  suspendAccount,
+  type ChangeOptions,
+  type Outcome,
+} from '../../apps/worker/src/accounts/actions.js';
 import { D1, SqlLiteral, sql } from '../lib/d1.js';
 import { main as admin } from '../admin.js';
 
@@ -117,6 +124,27 @@ async function same(commands: (call: string) => string[][], acts: ((db: D1Databa
 describe('the site does what the command line does', () => {
   it('recovery codes', async () => {
     const r = await same((call) => [['recovery', 'issue', call]], [issueRecoveryCode]);
+    expect(r.site).toEqual(r.cli);
+  }, 60_000);
+
+  it('suspending', async () => {
+    const r = await same((call) => [['player', 'suspend', call]], [suspendAccount]);
+    expect(r.site).toEqual(r.cli);
+  }, 60_000);
+
+  it('restoring', async () => {
+    const r = await same(
+      (call) => [
+        ['player', 'suspend', call],
+        ['player', 'unsuspend', call],
+      ],
+      [suspendAccount, restoreAccount],
+    );
+    expect(r.site).toEqual(r.cli);
+  }, 60_000);
+
+  it('signing out everywhere', async () => {
+    const r = await same((call) => [['sessions', 'revoke', call]], [signOutEverywhere]);
     expect(r.site).toEqual(r.cli);
   }, 60_000);
 });

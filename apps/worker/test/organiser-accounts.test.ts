@@ -469,3 +469,89 @@ describe('recovery codes (US3)', () => {
     expect((await client.json(await client.get('/auth/me'))).authenticated).toBe(true);
   });
 });
+
+describe('suspending, restoring and signing out (US4)', () => {
+  const act = (client: Client, id: number, action: string, body: object = { reason: 'a reason' }) => client.post(`/organiser/accounts/${id}/${action}`, body);
+  const status = async (client: Client, id: number, action: string) => {
+    const res = await act(client, id, action);
+    return res.status === 200 ? ((await res.json()) as { account: OrganiserAccount }).account : refusalOf(res);
+  };
+  const signedIn = async (client: Client) => (await client.json(await client.get('/auth/me'))).authenticated as boolean;
+  const ranked = async () => {
+    const body = (await (await new Client().get('/games/2026-11/leaderboard')).json()) as { entries: { callsign: string }[] };
+    return body.entries.map((e) => e.callsign);
+  };
+
+  it('suspending signs the member out, stops sign-in and hides them from the live leaderboard; restoring undoes it', async () => {
+    const me = await organiser();
+    const { client, accessKey } = await register('M0MEM');
+    const id = await idOf('M0MEM');
+    await client.post('/imports', importBody([qso({ grid: 'JO31' })]));
+    expect(await ranked()).toContain('M0MEM');
+    expect(await status(me.client, id, 'suspend')).toMatchObject({ status: 'suspended', signedInDevices: 0, allowed: { restore: true, suspend: false } });
+    expect(await signedIn(client)).toBe(false);
+    expect((await new Client().post('/auth/login', { callsign: 'M0MEM', accessKey })).status).not.toBe(200);
+    expect(await ranked()).not.toContain('M0MEM');
+    expect(await status(me.client, id, 'restore')).toMatchObject({ status: 'active', signedInDevices: 0 });
+    expect(await signedIn(client)).toBe(false); // the old session stays ended
+    expect((await new Client().post('/auth/login', { callsign: 'M0MEM', accessKey })).status).toBe(200);
+    expect(await ranked()).toContain('M0MEM');
+  });
+
+  it('signing out ends every session and leaves the key working', async () => {
+    const me = await organiser();
+    const { client, accessKey } = await register('M0MEM');
+    const second = new Client();
+    await second.post('/auth/login', { callsign: 'M0MEM', accessKey });
+    expect(await status(me.client, await idOf('M0MEM'), 'sign-out')).toMatchObject({ signedInDevices: 0, status: 'active' });
+    expect([await signedIn(client), await signedIn(second)]).toEqual([false, false]);
+    expect((await second.post('/auth/login', { callsign: 'M0MEM', accessKey })).status).toBe(200);
+  });
+
+  it('says when there is nothing to do or it is not allowed, and then records nothing', async () => {
+    const me = await organiser();
+    await register('M0MEM');
+    const id = await idOf('M0MEM');
+    await register('M0TWO');
+    const other = await makeOrganiser('M0TWO');
+    const gone = await loadedPlayer('M0GON');
+    await deleteAccount(env.DB, gone, { now: NOV_15, actor: CLI });
+    const no = (reason: string) => `409 ORGANISER_REFUSED ${reason}`;
+    for (const action of ['suspend', 'restore', 'sign-out']) {
+      expect(await status(me.client, me.id, action)).toBe(no('self'));
+      expect(await status(me.client, gone, action)).toBe(no('deleted'));
+      expect(await status(me.client, 999_999, action)).toBe('404 NOT_FOUND');
+      expect(await refusalOf(await act(me.client, id, action, {}))).toBe('400 VALIDATION_FAILED');
+    }
+    expect(await status(me.client, other, 'suspend')).toBe(no('target_organiser'));
+    expect(await status(me.client, other, 'sign-out')).toBe(no('target_organiser'));
+    expect(await status(me.client, id, 'restore')).toBe(no('not_suspended'));
+    await act(me.client, id, 'sign-out');
+    expect(await status(me.client, id, 'sign-out')).toBe(no('unchanged'));
+    await act(me.client, id, 'suspend');
+    expect(await status(me.client, id, 'suspend')).toBe(no('unchanged'));
+    expect((await auditLog()).map((a) => a.action)).toEqual(['player.deleted', 'sessions.revoked', 'player.suspended']);
+    // An organiser suspended from the command line can be let back in by another.
+    await suspendAccount(env.DB, other, { now: NOV_15, actor: CLI });
+    expect(await status(me.client, other, 'restore')).toMatchObject({ status: 'active', organiser: true });
+  });
+
+  it('two organisers at the same moment make one change and one entry', async () => {
+    const [a, b] = [await organiser('M0AAA'), await organiser('M0BBB')];
+    const id = await loadedPlayer('M0MEM');
+    const both = await Promise.all([act(a.client, id, 'suspend'), act(b.client, id, 'suspend')]);
+    expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(await auditLog()).toHaveLength(1);
+  });
+
+  it('an organiser who loses the role while a change is under way gets the unknown address and changes nothing', async () => {
+    const me = await organiser();
+    const id = await loadedPlayer('M0MEM');
+    // The role goes after the first check and before the batch.
+    const o = { now: NOV_15, actor: site(me.id), reason: 'x', confirm: async () => void (await env.DB.prepare('DELETE FROM organisers').run()) };
+    expect(await suspendAccount(env.DB, id, o)).toEqual({ result: 'refused', reason: 'actor' });
+    expect((await player(id))!.status).toBe('active');
+    expect(await auditLog()).toEqual([]);
+    await expectUnknownAddress(await act(me.client, id, 'suspend'), 'POST');
+  });
+});

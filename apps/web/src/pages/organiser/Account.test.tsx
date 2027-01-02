@@ -98,4 +98,31 @@ describe('actions', () => {
     expect(document.body.textContent).not.toContain('WM-CODE');
     expect(screen.getByText(/Recovery code issued for M0MEM/)).toBeTruthy();
   });
+
+  it('signs out, suspends and restores, saying first what will happen', async () => {
+    const site = await page();
+    site.answers['POST /organiser/accounts/7/sign-out'] = { account: account({ allowed: { ...account().allowed, signOut: false } }) };
+    expect(await act('Sign out everywhere', 'Sign out M0MEM')).toContain('Their key still works');
+    await announced(/M0MEM is signed out everywhere/);
+    expect(screen.queryByRole('button', { name: 'Sign out everywhere' })).toBeNull();
+
+    const suspended = account({ status: 'suspended', allowed: { ...NOTHING_ALLOWED, restore: true, handicap: true, delete: true } });
+    site.answers['POST /organiser/accounts/7/suspend'] = { account: suspended };
+    expect(await act('Suspend', 'Suspend M0MEM')).toContain('hides them from the live leaderboard');
+    await announced(/M0MEM is suspended/);
+    expect(detail('Status')).toBe('Suspended');
+
+    site.answers['POST /organiser/accounts/7/restore'] = { account: account() };
+    await act('Restore', 'Restore M0MEM');
+    await announced(/^M0MEM can sign in again\.$/);
+    expect(site.asked.at(-1)).toEqual({ method: 'POST', path: '/organiser/accounts/7/restore', body: { reason: 'a reason' } });
+  });
+
+  it('keeps the form and the reason when the site refuses', async () => {
+    const site = await page();
+    site.answers['POST /organiser/accounts/7/suspend'] = new Refuse(409, 'ORGANISER_REFUSED', 'The account is already like that. Nothing was changed.');
+    await act('Suspend', 'Suspend M0MEM');
+    expect((await screen.findByRole('alert')).textContent).toContain('Nothing was changed');
+    expect(screen.getByLabelText<HTMLInputElement>('Reason').value).toBe('a reason');
+  });
 });

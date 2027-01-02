@@ -146,13 +146,13 @@ description: "Task list for 020 organiser area (stage 1)"
 
 ### Tests for User Story 4
 
-- [ ] T041 [P] [US4] Write failing tests in `apps/worker/test/organiser-accounts.test.ts`, block "access": suspend ends sessions, blocks sign-in and hides the player from the live leaderboard; restore lets the old key in and revives no session; sign-out keeps the key working; repeating each gives `unchanged`, `not_active` or `not_suspended` and no audit entry; `self` and `target_organiser` refusals; restoring a suspended organiser is allowed; two organisers suspending at the same moment give one change and one entry; an organiser losing the role between check and change gets a 404 and changes nothing
-- [ ] T042 [P] [US4] Extend `scripts/test/organiser-parity.test.ts` with suspend, restore and sign out
+- [X] T041 [P] [US4] Write failing tests in `apps/worker/test/organiser-accounts.test.ts`, block "access": suspend ends sessions, blocks sign-in and hides the player from the live leaderboard; restore lets the old key in and revives no session; sign-out keeps the key working; repeating each gives `unchanged`, `not_active` or `not_suspended` and no audit entry; `self` and `target_organiser` refusals; restoring a suspended organiser is allowed; two organisers suspending at the same moment give one change and one entry; an organiser losing the role between check and change gets a 404 and changes nothing
+- [X] T042 [P] [US4] Extend `scripts/test/organiser-parity.test.ts` with suspend, restore and sign out
 
 ### Implementation for User Story 4
 
-- [ ] T043 [US4] In `apps/worker/src/routes/organiser.ts` add `POST /organiser/accounts/:id/suspend`, `/restore` and `/sign-out`. Pass T041
-- [ ] T044 [US4] Add the three actions to `apps/web/src/pages/organiser/Account.tsx` with the wording in contracts/ui.md, and extend `Account.test.tsx` and `tests/e2e/organiser.spec.ts` (suspend, see the member signed out, restore)
+- [X] T043 [US4] In `apps/worker/src/routes/organiser.ts` add `POST /organiser/accounts/:id/suspend`, `/restore` and `/sign-out`. Pass T041
+- [X] T044 [US4] Add the three actions to `apps/web/src/pages/organiser/Account.tsx` with the wording in contracts/ui.md, and extend `Account.test.tsx` and `tests/e2e/organiser.spec.ts` (suspend, see the member signed out, restore)
 
 **Checkpoint**: all P1 stories work.
 

@@ -80,3 +80,28 @@ test('US3: an organiser issues a recovery code, which is gone after a reload, an
   await expect(them.page.getByTestId('access-key')).toBeVisible();
   adminTool('organiser', 'remove', me.callsign, '--confirm', me.callsign);
 });
+
+test('US4: suspending signs the member out at once, and restoring lets their key work again', async ({ browser }) => {
+  const them = await joined(browser);
+  const me = await organiserAt(browser, them.callsign);
+  const act = async (button: string, submit: string) => {
+    await me.page.getByRole('button', { name: button, exact: true }).click();
+    await me.page.getByLabel('Reason').fill('wrong claim');
+    await me.page.getByRole('button', { name: submit }).click();
+  };
+  await them.page.goto('/privacy');
+  await expect(them.page.getByRole('link', { name: them.callsign })).toBeVisible();
+  await act('Suspend', `Suspend ${them.callsign}`);
+  await expect(me.page.getByText(`${them.callsign} is suspended.`)).toBeFocused();
+  await them.page.reload();
+  await expect(them.page.getByRole('link', { name: them.callsign })).toHaveCount(0);
+
+  await act('Restore', `Restore ${them.callsign}`);
+  await expect(me.page.getByText(`${them.callsign} can sign in again.`)).toBeFocused();
+  await them.page.goto('/signin');
+  await them.page.getByLabel('Callsign').fill(them.callsign);
+  await them.page.getByLabel('Access key', { exact: true }).fill(them.key);
+  await them.page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(them.page.getByRole('link', { name: them.callsign }).first()).toBeVisible();
+  adminTool('organiser', 'remove', me.callsign, '--confirm', me.callsign);
+});
